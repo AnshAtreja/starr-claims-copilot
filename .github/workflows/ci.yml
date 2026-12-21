@@ -8,6 +8,18 @@ on:
 jobs:
   python:
     runs-on: ubuntu-latest
+    services:
+      postgres: # the database tests run against a real Postgres, as in production
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: starr
+          POSTGRES_PASSWORD: starr
+          POSTGRES_DB: starr
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -U starr -d starr"
+          --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5

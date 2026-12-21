@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     public_base_url: str = "http://localhost:8080"
 
-    database_url: str = "postgresql+psycopg://starr:starr@localhost:5433/starr"
+    database_url: str = "postgresql+psycopg://starr:starr@localhost:15432/starr"
 
     storage_backend: str = "local"
     storage_local_root: str = "./storage"
@@ -66,6 +66,11 @@ class Settings(BaseSettings):
     core_soap_password: SecretStr | None = None
     core_timeout_seconds: float = 15.0
     core_mock_url: str = "http://localhost:8090/"
+
+    extract_with_model: bool = True  # false: OCR only (free; local smoke tests, kill switch)
+    worker_concurrency: int = Field(default=2, ge=1)  # claims processed at once per worker
+    worker_page_concurrency: int = Field(default=4, ge=1)  # pages worked on at once per claim
+    worker_poll_seconds: float = Field(default=1.0, gt=0)
 
     eval_hook_enabled: bool = False
     eval_hook_max_files: int = Field(default=20, ge=1)

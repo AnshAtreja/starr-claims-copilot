@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: starr
       POSTGRES_DB: starr
     ports:
-      - "5433:5432" # host 5433 so a local Homebrew Postgres on 5432 never clashes
+      - "${POSTGRES_HOST_PORT:-15432}:5432" # not 5432/5433, which local installs often hold
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

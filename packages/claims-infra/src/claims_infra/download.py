@@ -1,0 +1,135 @@
+"""Download claim files from URLs sent to the eval hook, without opening an SSRF hole.
+
+- http or https on the standard ports only, no credentials in the URL. Plain http is accepted
+  because the brief does not promise https links and the danger of SSRF is the destination, which
+  the next rule closes; the workbench's own uploads never use this path;
+- the host must resolve only to public addresses: no loopback, private, link-local, carrier-grade
+  NAT, multicast or reserved ranges, IPv4 or IPv6 (cloud metadata at 169.254.169.254 included);
+- redirects are followed by hand, at most three, and every hop is checked the same way;
+- the body is streamed and cut off at the size limit; it must sniff as PDF, JPEG or PNG;
+- the client must be built with trust_env=False, so no .netrc credentials or proxy settings from
+  the environment are ever sent to a host a request named.
+
+Residual risk: DNS can change between the check and the connection (rebinding). In production
+an egress proxy enforces the same rule at connect time; this check is the first line, not the only.
+"""
+
+import asyncio
+import ipaddress
+import socket
+from collections.abc import Awaitable, Callable
+from urllib.parse import urljoin, urlsplit
+
+import httpx2
+
+from claims_infra.documents.render import sniff_media_type
+from claims_infra.errors import InfraError
+
+MAX_REDIRECTS = 3
+_SHARED = ipaddress.ip_network("100.64.0.0/10")  # carrier-grade NAT, not "private" to ipaddress
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")  # IPv6 addresses that carry an IPv4 address
+
+type Resolver = Callable[[str, int], Awaitable[list[str]]]
+
+
+class DownloadError(InfraError):
+    def __init__(self, message: str, *, retryable: bool) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+
+
+async def resolve(host: str, port: int) -> list[str]:
+    infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    return sorted({str(info[4][0]) for info in infos})
+
+
+def is_public(address: str) -> bool:
+    ip = ipaddress.ip_address(address)
+    if isinstance(ip, ipaddress.IPv6Address):
+        embedded = _embedded_ipv4(ip)
+        if embedded is not None:
+            return _public(embedded)
+    return _public(ip)
+
+
+def _public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return ip.is_global and not ip.is_multicast and ip not in _SHARED
+
+
+def _embedded_ipv4(ip: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
+    """The IPv4 address inside an IPv4-mapped, 6to4, Teredo or NAT64 address, which would
+    otherwise let '::ffff:127.0.0.1' or '64:ff9b::a9fe:a9fe' slip past the IPv4 checks."""
+    if ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped
+    if ip.sixtofour is not None:
+        return ip.sixtofour
+    if ip.teredo is not None:
+        return ip.teredo[1]
+    if ip in _NAT64:
+        return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    return None
+
+
+def check_url(url: str) -> tuple[str, int]:
+    """The host and port, if the URL is acceptable; raises otherwise."""
+    parts = urlsplit(url)
+    if parts.scheme not in ("https", "http"):
+        raise DownloadError("only http and https URLs are accepted", retryable=False)
+    if parts.username or parts.password or not parts.hostname:
+        raise DownloadError("URL must name a host and carry no credentials", retryable=False)
+    try:
+        port = parts.port
+    except ValueError as exc:
+        raise DownloadError("URL has an invalid port", retryable=False) from exc
+    if port not in (None, 80, 443):
+        raise DownloadError("only the standard web ports are accepted", retryable=False)
+    return parts.hostname, port or (443 if parts.scheme == "https" else 80)
+
+
+async def check_host(host: str, port: int, resolver: Resolver) -> None:
+    try:
+        addresses = await resolver(host, port)
+    except OSError as exc:
+        raise DownloadError(f"cannot resolve host: {exc}", retryable=True) from exc
+    if not addresses or not all(is_public(address) for address in addresses):
+        raise DownloadError("host resolves to a non-public address", retryable=False)
+
+
+async def download(
+    url: str, client: httpx2.AsyncClient, *, max_bytes: int, resolver: Resolver = resolve
+) -> bytes:
+    for _ in range(MAX_REDIRECTS + 1):
+        await check_host(*check_url(url), resolver)
+        try:
+            async with client.stream("GET", url, follow_redirects=False) as response:
+                if response.is_redirect and "location" in response.headers:
+                    url = urljoin(url, response.headers["location"])
+                    continue
+                _check_status(response.status_code)
+                data = await _read_limited(response, max_bytes)
+        except httpx2.TransportError as exc:
+            raise DownloadError(f"network error: {type(exc).__name__}", retryable=True) from exc
+        if sniff_media_type(data) is None:
+            raise DownloadError("not a PDF, JPEG or PNG file", retryable=False)
+        return data
+    raise DownloadError("too many redirects", retryable=False)
+
+
+def _check_status(status: int) -> None:
+    if status >= 400:
+        retryable = status in (408, 425, 429) or status >= 500
+        raise DownloadError(f"HTTP {status}", retryable=retryable)
+
+
+async def _read_limited(response: httpx2.Response, max_bytes: int) -> bytes:
+    declared = response.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > max_bytes:
+        raise DownloadError(f"file larger than {max_bytes} bytes", retryable=False)
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in response.aiter_bytes():
+        size += len(chunk)
+        if size > max_bytes:
+            raise DownloadError(f"file larger than {max_bytes} bytes", retryable=False)
+        chunks.append(chunk)
+    return b"".join(chunks)
