@@ -35,3 +35,10 @@ class LlmUnavailableError(LlmError):
     def __init__(self, message: str, *, retryable: bool) -> None:
         super().__init__(message)
         self.retryable = retryable
+
+
+class DocumentError(InfraError):
+    """A claim file that cannot be read: unsupported type, corrupt, too large or too many pages.
+
+    Not retryable: the same bytes fail the same way. The claim goes to an officer instead.
+    """

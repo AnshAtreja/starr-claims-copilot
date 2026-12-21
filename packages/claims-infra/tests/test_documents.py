@@ -1,0 +1,69 @@
+"""Page rendering, deskew and OCR on images generated here: no claim documents involved."""
+
+import shutil
+from io import BytesIO
+
+import pytest
+from PIL import Image, ImageDraw, ImageFont
+
+from claims_infra.documents.deskew import skew_angle
+from claims_infra.documents.render import render_file, sniff_media_type
+from claims_infra.errors import DocumentError
+
+
+def text_lines_image(angle: float = 0.0) -> Image.Image:
+    """A white page with dark bars where lines of text would be, tilted by `angle` degrees."""
+    image = Image.new("RGB", (1200, 900), "white")
+    draw = ImageDraw.Draw(image)
+    for row in range(10):
+        y = 120 + row * 60
+        for x in range(150, 1050, 110):
+            draw.rectangle((x, y, x + 90, y + 22), fill="black")
+    return image.rotate(angle, resample=Image.Resampling.BICUBIC, fillcolor="white")
+
+
+def encode(image: Image.Image, kind: str) -> bytes:
+    buffer = BytesIO()
+    image.save(buffer, format=kind)
+    return buffer.getvalue()
+
+
+def test_file_type_comes_from_the_bytes_not_the_name() -> None:
+    assert sniff_media_type(encode(text_lines_image(), "JPEG")) == "image/jpeg"
+    assert sniff_media_type(encode(text_lines_image(), "PDF")) == "application/pdf"
+    assert sniff_media_type(b"MZ\x90\x00 not a document") is None
+
+
+def test_unsupported_files_are_refused() -> None:
+    with pytest.raises(DocumentError):
+        render_file(b"<html>not a claim document</html>")
+
+
+def test_a_pdf_renders_one_png_per_page_deterministically() -> None:
+    pdf = encode(text_lines_image(), "PDF")
+    first, again = render_file(pdf), render_file(pdf)
+    assert len(first) == 1
+    assert first[0].png.startswith(b"\x89PNG")
+    assert first[0].sha256 == again[0].sha256  # same bytes in, same page key out
+
+
+@pytest.mark.parametrize("tilt", [-4.0, 1.0, 3.0])
+def test_skew_is_measured_to_within_half_a_degree(tilt: float) -> None:
+    assert abs(skew_angle(text_lines_image(tilt)) + tilt) <= 0.5
+
+
+def test_a_straight_page_is_left_alone() -> None:
+    assert skew_angle(text_lines_image(0.0)) == 0.0
+
+
+@pytest.mark.skipif(shutil.which("tesseract") is None, reason="tesseract is not installed")
+def test_tesseract_returns_words_with_boxes_and_line_numbers() -> None:
+    from claims_infra.documents.ocr import TesseractOcr
+
+    image = Image.new("RGB", (1400, 300), "white")
+    font = ImageFont.load_default(size=56)
+    ImageDraw.Draw(image).text((60, 100), "Patient: Venkat Pillai", fill="black", font=font)
+    page = TesseractOcr().read(encode(image, "PNG"))
+    assert "Patient: Venkat Pillai" in page.text
+    assert all(word.box.x1 > word.box.x0 for word in page.words)
+    assert len({word.line for word in page.words}) == 1
