@@ -1,0 +1,82 @@
+# Discovery: Starr Health claims copilot
+
+Owner: Ansh Atreja · Started 21 Dec 2026 · Living document (updated as answers arrive)
+
+## 1. The problem in one paragraph
+
+Starr Health receives ~40,000 claims a month. Each claim is a bundle of 10 to 40 pages that an
+officer reads end to end, re-keys, checks against one of three policy wordings, checks for fraud
+and decides. Turnaround is 4 days and the regulator wants it faster. The work is mostly reading
+and arithmetic under rules that are written down: exactly where software can take the load off,
+as long as an officer stays accountable and can see why every number is what it is.
+
+## 2. Stakeholders
+
+| Who | What they need from the copilot | How we involve them |
+|---|---|---|
+| Claims officers (5 in the pilot) | Less re-keying, fewer missed deductions, confidence in every number | Shadowing in week 1, daily feedback in the pilot, override reasons |
+| Head of claims / medical adjudicator | Correct rule interpretation, consistency across officers | Signs off the rulesets and every rule change |
+| Fraud / SIU team | Early, explainable signals with few false alarms | Reviews flag precision weekly; supplies known fraud patterns |
+| IT (core system owners) | A safe integration with the SOAP core; no duplicate postings | WSDL, UAT access, session limits, change windows |
+| Compliance / DPO | Data in India, auditability, DPDP and IRDAI obligations | Approves the residency design and model providers |
+| Finance | Correct payouts, no leakage | QA sampling results |
+| Policyholders and hospitals (indirect) | Faster, consistent decisions | Turnaround and grievance metrics |
+
+## 3. Current process (as-is, to validate on site)
+
+1. Claim pack arrives (scans, photos) and is indexed against the policy number.
+2. Officer reads every page, re-keys patient, dates, diagnosis and bill lines.
+3. Officer looks up the member in the core system: plan, age, sum insured, policy start date.
+4. Officer applies waiting periods, exclusions, non-payables, room-rent limit with proportionate
+   deduction, sub-limits and co-pay, usually in a spreadsheet.
+5. Officer checks for duplicates and inconsistencies from memory and by eye.
+6. Officer decides; the decision is keyed into the core system.
+
+Hypothesis on where the 4 days go: most of it is queue wait plus document chasing, not reading
+time. We will measure: arrival → first touch → decision → posted, per officer, in week 1.
+
+## 4. Constraints from the brief
+
+- The core system is a legacy SOAP service with 2 to 6 second responses and sessions that expire.
+- Data must stay in India.
+- The client will change scope mid-week (change request lands Wed 23 Dec, 10:00).
+- Automated tests call an exact eval hook contract on our deployment with hidden claims,
+  including planted fraud, one after another.
+
+## 5. What the data showed
+
+Summary below; details and worked examples in `data-findings.md`.
+
+- All 144 claim PDFs are single-page image scans with no text layer, and 142 more files are phone
+  photos (skew, background, handwriting). OCR or a vision model is mandatory for everything.
+- The three policy wordings are one page each, with numbered clauses that differ on room-rent
+  limit, cataract sub-limit and co-pay. Our arithmetic reproduces the gold payable amounts to the
+  rupee for every case checked so far.
+- The gold set's `total_billed` is the sum of line items, even when the printed total was
+  tampered (CLM008). Its dates are the true dates even when the documents were tampered (CLM016).
+- "approve" allows small non-payable deductions; "partial" starts somewhere between 1.5% and 9.1%
+  deducted. We calibrate a materiality threshold and confirm it with the client.
+- No two files are byte-identical, so duplicates must be found by content, not by file hash.
+
+## 6. Questions for the client (prioritised)
+
+| # | Question | Why it matters | Assumption until answered |
+|---|---|---|---|
+| 1 | The core sandbox URL has no DNS record (checked 21 Dec 23:45 IST). What is the correct endpoint and WSDL? | Member data (plan, age, sum insured, first policy start date) lives only there | Build to a mock that matches the brief; read plan, DOB and sum insured from the ID card as unverified |
+| 2 | Which operations exist (login, member lookup, decision push, status)? Does the core honour an idempotency key? | Safe retries without double posting | Assume no idempotency support: check status before any re-send |
+| 3 | When is a claim "approve" vs "partial" if only small non-payables are deducted? | Decision accuracy | Approve when payable ≥ 95% of billed |
+| 4 | Rounding: per line or on the total? Half-up? | Payable accuracy | Half-up, whole rupees, on the total |
+| 5 | What does `"network": true` in the test payload mean: network hospital (clause 1.2)? | A co-pay or limit may depend on it | Network-hospital flag; stored and available to rules |
+| 6 | For a "query", should the payable amount still be computed? | The gold set shows amounts on queries | Yes, always compute it |
+| 7 | Is a duplicate bill only across claims, or also a resubmission of the same claim? | Avoid flagging legitimate resubmissions | Across different claims; same-claim duplicate pages are de-duplicated |
+| 8 | Does the core return the remaining sum insured for the policy year? | Clause 1.3 cap | Cap at the full sum insured |
+| 9 | Annexure II (day-care procedures) is not in the pack. Is cataract day care? | Clause 1.1 (24-hour rule) | Cataract treated as admissible day care |
+| 10 | Which model providers and regions are approved? Can de-identified text leave India? | Residency design | Only synthetic data leaves India in the pilot |
+| 11 | Who may override, up to what amount? | Workbench permissions | Officers override with a reason; above ₹1,00,000 needs a supervisor |
+| 12 | Turnaround clock: from upload, from the last document, or from registration? | The success metric | From receipt of the last document |
+
+## 7. Blocker log
+
+| Date | Blocker | Evidence | Action | Mitigation |
+|---|---|---|---|---|
+| 21 Dec | Core SOAP sandbox unreachable | `d1qs58m00pgcoj.cloudfront.net` returns NOERROR with no A, AAAA or CNAME record from the system resolver, 8.8.8.8 and 1.1.1.1; the claims-pack host on the same CDN resolves | Raised with the organisers with the evidence | Built to an interface plus a mock core (ADR-0005); switch by configuration when it is back |

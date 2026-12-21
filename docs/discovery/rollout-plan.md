@@ -1,0 +1,70 @@
+# Rollout plan: pilot with 5 officers
+
+The copilot earns autonomy with evidence. Every phase has entry criteria, and any guardrail
+breach moves us one phase back.
+
+## 1. Phases
+
+| Phase | When | What the officers do | What the copilot does | Exit criteria |
+|---|---|---|---|---|
+| 0. Discovery and integration | Week 1 | Show us how they work today (shadowing, timed) | Runs on 200 historical claims with known outcomes; connects to core UAT | Baseline metrics measured; rulesets signed off by the head of claims; core UAT pushes work end to end |
+| 1. Shadow | Weeks 2-3 | Decide as usual, in the old tools | Processes the same live claims in parallel; no writes to core | Decision agreement ≥ 90%; payable within ₹1 on ≥ 90% of agreed claims; no residency or security findings |
+| 2. Assisted | Weeks 4-6 | Work in the workbench; every decision is theirs; overrides need a reason | Pre-fills fields, lines, citations and flags; pushes officer decisions to core | Handling time down ≥ 40%; override rate falling week on week; fraud flag precision ≥ 70% |
+| 3. Narrow straight-through | Week 7+ | Review a 10% random QA sample | Auto-decides only clean, high-confidence claims under ₹50,000 with no flags | QA error rate below the human baseline for 2 consecutive weeks; supervisor sign-off |
+
+Five officers is enough to see variance between people without risking the claims queue. We
+pick a mix of tenure and give each pilot officer a normal share of claims, not hand-picked easy
+ones.
+
+## 2. Success metrics
+
+| Metric | Baseline | Pilot target | Source |
+|---|---|---|---|
+| Turnaround (last document received → decision) | 4 days (brief) | Median under 1 working day for pilot claims | Claim timestamps |
+| Officer handling time per claim | Measured in week 1 | −50% by the end of phase 2 | Workbench session times |
+| Decision agreement (copilot draft vs final decision) | n/a | ≥ 90% in shadow, ≥ 95% to enter phase 3 | `decisions` table |
+| Payable accuracy | n/a | Within ₹1 on ≥ 90% of claims where the decision agrees | Evals + officer outcomes |
+| Field accuracy (F1) | n/a | ≥ 0.95 printed documents, ≥ 0.85 handwriting | Evals |
+| Fraud flags | n/a | Recall ≥ 90% on known cases, precision ≥ 70% | SIU review |
+| Override rate and reasons | n/a | Falling week on week; top reasons fixed | `decisions` + reasons |
+| Cost per claim | n/a | Model and infra cost reported per claim in rupees | `llm_calls` + infra bill |
+
+**Guardrails (any breach rolls back one phase):** a systematic overpayment found in QA; a false
+rejection reaching a customer; any personal data processed outside approved regions; audit trail
+gaps; core double-postings.
+
+## 3. Risks and mitigations
+
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| Extraction errors on handwriting, photos or Hindi | High | Medium | Vision model plus OCR cross-check; confidence routing; field-level source highlights so officers catch errors fast |
+| LLM misreads a clause or invents a category | Medium | High | LLM never computes money; citations verified verbatim; unverifiable answers go to an officer; cached answers for consistency |
+| Rule interpretation differs from Starr's practice (rounding, approve vs partial) | Medium | High | Rulesets signed off by the head of claims; versioned; gold set expanded from historical claims |
+| Core system slow, flaky or sessions expiring | High | Medium | Outbox, retries with backoff and jitter, single-flight re-login, circuit breaker, status check before re-send, nightly reconciliation |
+| Scope changes mid-pilot | High | Medium | Rules as versioned configuration; evals as the regression net; change log per release |
+| Automation bias (officers rubber-stamp drafts) | Medium | High | Flags demand an explicit acknowledgement; random QA sampling; override reasons reviewed weekly |
+| Officer distrust or low adoption | Medium | High | Every number explainable on screen; champions among the pilot officers; weekly feedback loop |
+| Data residency or privacy breach | Low | Very high | India hosting; residency guard in the LLM gateway; PII-free logs; encryption at rest; access audit |
+| Prompt injection inside a document | Low | Medium | Documents treated as data; the LLM cannot change rules or decisions; injected text is surfaced as a warning |
+| Model or vendor change shifts behaviour | Medium | Medium | Pinned model ids; evals gate every model or prompt change |
+
+## 4. Data residency approach
+
+1. **Storage and compute in India.** The pilot runs on an AWS ap-south-1 (Mumbai) VM: database,
+   documents, logs and backups stay there. The same Docker Compose install runs in Starr's own
+   data centre if they prefer on-prem.
+2. **OCR in-region.** Tesseract runs inside the deployment, so page text and word boxes never
+   leave it.
+3. **Model calls through one gateway with a residency guard.** Each provider adapter declares
+   where it processes data; requests carrying document content are refused unless that region is
+   approved (`LLM_ALLOWED_REGIONS`). Every call is logged with its region.
+4. **Pilot exception, stated openly:** the take-home uses synthetic documents with the Claude API,
+   which cannot pin processing to India (its geography options are global or US).
+5. **Production path, in order of preference:** (a) Claude through Amazon Bedrock in ap-south-1,
+   if the chosen model is served in-region, to be verified with AWS before go-live; (b) a
+   self-hosted open-weights vision model on in-region GPUs for reading documents, with only
+   de-identified text (line descriptions, diagnosis, clause text) sent onwards for clause
+   reasoning; (c) no LLM for the PII-heavy steps, with OCR and templates only and a lower
+   automation rate.
+6. **Regulation:** IRDAI's records rules and the DPDP Act, 2023 shape retention, consent and
+   cross-border transfer. Starr's DPO signs off the design before phase 1.
