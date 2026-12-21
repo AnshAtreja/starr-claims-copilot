@@ -59,3 +59,8 @@ files = [
   "evals/src",
   "scripts",
 ]
+
+[[tool.mypy.overrides]]
+# Neither ships type information; both are used only inside claims_infra.documents.
+module = ["pytesseract", "pypdfium2"]
+ignore_missing_imports = true

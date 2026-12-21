@@ -3,11 +3,12 @@ name = "claims-evals"
 version = "0.1.0"
 description = "Reproducible evals: field F1, payable error, decision accuracy, fraud precision/recall, cost and latency"
 requires-python = ">=3.12,<3.13"
-dependencies = ["claims-core", "claims-infra"]
+dependencies = ["claims-core", "claims-infra", "claims-worker"]
 
 [tool.uv.sources]
 claims-core = { workspace = true }
 claims-infra = { workspace = true }
+claims-worker = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
