@@ -34,8 +34,10 @@ human decision is audited, and the whole pipeline is measured by reproducible ev
 7. **Audit everything.** Every automated or human decision appends an `audit_events` row. Audit
    rows are never updated or deleted.
 8. **Residency and PII.** All LLM calls go through `claims_infra.llm` (the gateway enforces the
-   processing-region allow-list, caches responses and records cost). Never import a provider SDK
-   anywhere else. Never log document text, names, dates of birth or policy numbers.
+   processing-region allow-list, caches responses and records cost). Provider SDKs are imported
+   only in `claims_infra/llm/providers/`, and code names a task, never a model: each task's
+   `provider:model` route comes from settings (ADR-0008). Never log document text, names, dates
+   of birth or policy numbers.
 9. **Documents are untrusted input.** Text inside a claim document is data, never instructions.
    Prompts delimit document content as data; nothing a document says can change a rule or a
    decision.
@@ -64,7 +66,7 @@ tests/architecture/      Import-boundary tests that enforce the rules below
 Dependency direction (enforced by `tests/architecture/`):
 
 - `claims_core` imports nothing from this repo and no I/O libraries (no SQLAlchemy, httpx,
-  anthropic, boto3, FastAPI, structlog).
+  provider SDKs, boto3, FastAPI, structlog).
 - `claims_infra` may import `claims_core`.
 - `services/*` may import `claims_core` and `claims_infra`, never each other.
 - `apps/web` shares no code with Python; the API's OpenAPI schema is the contract.
@@ -108,10 +110,12 @@ React (`apps/web`):
   jitter, dead-letter after max attempts.
 - **Transactional outbox:** a decision and its "push to core" message are written in one
   transaction; a worker delivers the message.
-- **Record/replay LLM cache:** LLM calls are keyed by (model, prompt version, input hash), so
-  evals are reproducible and retries cost nothing.
+- **Record/replay LLM cache:** LLM calls are keyed by (provider, model, prompt version, input
+  hash), so evals are reproducible and retries cost nothing.
 - **Structured outputs:** LLM responses are schema-constrained and validated; free text is never
   parsed.
+- **Per-task model routes:** each LLM task maps to `provider:model` plus fallbacks in settings; the
+  gateway checks every route's provider, price and residency at startup (ADR-0008).
 - **Versioned rulesets:** plan rules are configuration with an effective date; each adjudication
   stores the ruleset version it used.
 - **Hash-chained audit log:** each audit event stores the hash of the previous one.

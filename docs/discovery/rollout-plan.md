@@ -59,13 +59,16 @@ gaps; core double-postings.
 3. **Model calls through one gateway with a residency guard.** Each provider adapter declares
    where it processes data; requests carrying document content are refused unless that region is
    approved (`LLM_ALLOWED_REGIONS`). Every call is logged with its region.
-4. **Pilot exception, stated openly:** the take-home uses synthetic documents with the Claude API,
-   which cannot pin processing to India (its geography options are global or US).
-5. **Production path, in order of preference:** (a) Claude through Amazon Bedrock in ap-south-1,
-   if the chosen model is served in-region, to be verified with AWS before go-live; (b) a
-   self-hosted open-weights vision model on in-region GPUs for reading documents, with only
+4. **Pilot exception, stated openly:** the take-home sends synthetic documents to global API
+   endpoints (`LLM_ALLOWED_REGIONS=global`). The Claude API and the Gemini API cannot pin
+   processing to India, and OpenAI can for one model only (ADR-0004).
+5. **Production path, in order of preference:** (a) Bedrock's India cross-Region inference, which
+   keeps processing between Mumbai and Hyderabad, to be confirmed with AWS before go-live;
+   (b) OpenAI's India project with `gpt-6-luna` reading pages, once image input is approved;
+   (c) a self-hosted open-weights vision model on in-region GPUs for reading documents, with only
    de-identified text (line descriptions, diagnosis, clause text) sent onwards for clause
-   reasoning; (c) no LLM for the PII-heavy steps, with OCR and templates only and a lower
-   automation rate.
+   reasoning; (d) no LLM for the PII-heavy steps, with OCR and templates only and a lower
+   automation rate. Model routes are set per task (ADR-0008), so each step can take its own
+   path.
 6. **Regulation:** IRDAI's records rules and the DPDP Act, 2023 shape retention, consent and
    cross-border transfer. Starr's DPO signs off the design before stage 1.

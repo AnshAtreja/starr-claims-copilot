@@ -51,7 +51,7 @@ flowchart LR
     PG[("Postgres<br/>state, job queue, audit log")]
     FS[("Document store<br/>originals + page images")]
   end
-  LLM["Claude API<br/>(only via the LLM gateway:<br/>residency guard, cache, cost)"]
+  LLM["LLM providers: OpenAI, Gemini, Claude<br/>(only via the LLM gateway: per-task<br/>routes, residency guard, cache, cost)"]
   TESTS["Automated tests"]
 
   OFF --> CADDY --> API
@@ -73,7 +73,7 @@ flowchart LR
 | `services/worker` | Claim pipeline stages; core-sync outbox; reconciliation; periodic jobs | asyncio workers on the Postgres queue |
 | `services/core-mock` | Mirror of the published core contract (`Login`, `GetPolicy`, `SubmitClaimDecision`, `GetClaimStatus`) with latency, session limits and fault injection | FastAPI + lxml |
 | `packages/claims-core` | Pure domain: models, rules engine, fraud detectors, field resolution, policy clause index | Python, pydantic |
-| `packages/claims-infra` | Adapters: SQLAlchemy repositories, job queue, storage, Tesseract OCR, LLM gateway, SOAP client, audit writer, settings | SQLAlchemy, httpx2, lxml, anthropic |
+| `packages/claims-infra` | Adapters: SQLAlchemy repositories, job queue, storage, Tesseract OCR, LLM gateway, SOAP client, audit writer, settings | SQLAlchemy, httpx2, lxml, provider SDKs (adapters only) |
 | Postgres | System of record, job queue, audit log, bill-fingerprint registry | Postgres 17 |
 | Document store | Original files (content-addressed by SHA-256) and rendered page images | Local volume (VM/on-prem) or S3 ap-south-1 |
 
@@ -122,8 +122,9 @@ concurrently inside a stage (bounded semaphore), and every stage writes a `stage
 ## 6. Extraction (hybrid: vision LLM + OCR grounding)
 
 - **Reading:** a vision model is the primary reader because the pack mixes clean scans, skewed
-  phone photos and handwriting. Each document type has its own strict JSON schema (structured
-  outputs): bill (hospital, bill no, dates, patient, age/sex, policy no, room type, rate and days,
+  phone photos and handwriting. Which model reads is a per-task setting (ADR-0008): a mid-tier model
+  reads every page and a stronger one re-reads only the pages that fail a check. Each document type
+  has its own strict JSON schema (structured outputs): bill (hospital, bill no, dates, patient, age/sex, policy no, room type, rate and days,
   line items, printed total), discharge summary (name, age, sex, dates, diagnosis + ICD-10,
   procedure), prescription (doctor, patient, date, drugs), ID card (member, policy no, plan, DOB,
   sum insured), lab report (patient, collection date, tests).
@@ -285,7 +286,7 @@ erDiagram
 | `core_outbox` | Pushes to the core: idempotency key (unique), payload, status, attempts, next attempt, core reference |
 | `jobs` | Queue: kind, payload, status, attempts, run-after, lease owner and expiry, last error, idempotency key |
 | `stage_runs` | Per stage: start, end, duration, attempt, error |
-| `llm_calls` | Model, purpose, prompt version, tokens, cost, latency, cache hit, request hash |
+| `llm_calls` | Provider and model, task, region, prompt version, tokens, cost, latency, outcome (ok, cache hit, invalid output, incomplete, provider error) with its reason, request hash |
 | `bill_fingerprints` | Normalised hospital, bill no, patient, dates, total, perceptual hash; indexed for cross-claim lookup |
 | `audit_events` | Append-only, hash-chained: time, actor, claim, event type, payload, previous hash, hash |
 | `users` | Officers, supervisors, admins: password hash, role |
@@ -294,11 +295,12 @@ erDiagram
 
 - **Hosting:** AWS ap-south-1 (Mumbai) VM; database, documents and backups stay in India. The
   same Compose stack installs on-prem.
-- **LLM residency guard:** each provider adapter declares its processing region; requests that
-  carry document content are refused unless that region is in `LLM_ALLOWED_REGIONS`. The pilot
-  runs synthetic data on the Claude API (`global`) as a documented exception. The production path
-  is in ADR-0004 (in-region Bedrock where the model is offered in ap-south-1, or a self-hosted
-  vision model in-region, with only de-identified text leaving the extraction step).
+- **LLM residency guard:** each provider account declares where it processes data
+  (`LLM_REGION_<PROVIDER>`). The gateway refuses to start if any route, fallbacks included, could
+  reach a region outside `LLM_ALLOWED_REGIONS`, and every call record carries its region. The
+  pilot runs synthetic data on global endpoints as a documented exception. ADR-0004 lists which
+  providers can process in India and the production order (Bedrock India inference profiles,
+  OpenAI's India project for `gpt-6-luna`, Vertex AI in Mumbai, or a self-hosted model).
 - **Untrusted input:** SSRF-safe downloader; file type sniffing and size limits; documents are
   data, never instructions, and no model output can change a rule or a decision.
 - **Access:** officer accounts with hashed passwords, short-lived JWTs, roles (officer,
@@ -333,6 +335,7 @@ erDiagram
 |---|---|---|---|
 | Queue | Postgres `SKIP LOCKED` | Redis/RQ, Celery, Kafka, SQS | Enqueue in the same transaction as state; one less system; ample for this volume |
 | Extraction | Vision LLM + OCR grounding | OCR + regex; LLM only | Regex breaks on photos and handwriting; LLM-only gives no pixel-level provenance |
+| Model access | One gateway, a `provider:model` route per task | One vendor's SDK; a hosted router | Price is set by tier and residency by provider; fallbacks ride out outages; evals compare routes (ADR-0008) |
 | Adjudication | Deterministic engine, LLM for semantic mapping | LLM computes the amount | Money must be reproducible, testable and auditable |
 | Core integration | Outbox + idempotency + reconcile | Synchronous call from the UI | The core is slow and sessions expire; officers must not wait on it |
 | Frontend | React SPA | Next.js | Internal tool behind a login; static files; nothing extra to run |

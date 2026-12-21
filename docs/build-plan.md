@@ -32,7 +32,7 @@ Phase 7 hardens a running system instead of deploying for the first time.
 | 4. Core integration | Push decisions safely to the legacy SOAP core | M6 | Contract published; planned |
 | 5. Workbench and audit | Officers can trust a number, decide and be accountable | M5, G2 | Planned |
 | 6. Change request | Ship the client's mid-week change safely | M7 | Unlocks Wed 23 Dec, 10:00 |
-| 7. Deploy and harden | The live link survives evaluation unattended | G1, live link | AWS profile ready; waiting for sign-in |
+| 7. Deploy and harden | The live link survives evaluation unattended | G1, live link | AWS access works (22 Dec); next: walking skeleton |
 | 8. Bonus | Extra points once the core is solid | Bonus | If time allows |
 | 9. Submission | Hand in a complete, public, explainable repo | Checklist | Planned |
 
@@ -48,11 +48,13 @@ Phase 7 hardens a running system instead of deploying for the first time.
 
 - **Scope:** Postgres schema and migrations; job queue (leases, backoff, dead letter); document
   storage; intake (multi-file upload and SSRF-safe URL download); page rendering; Tesseract OCR
-  with word boxes; page classifier; LLM gateway (residency guard, record/replay cache, cost
-  tracking); extraction schemas per document type; grounding values to OCR boxes; field
-  resolution across documents; eval hook wired end to end; field-level evals.
-- **Exit criteria:** `make eval` reports field F1 on the 20 gold claims; the eval hook returns
-  `ready` for a local claim.
+  with word boxes; page classifier; LLM gateway (per-task provider routes, residency guard,
+  record/replay cache, cost tracking: built 22 Dec with the Gemini adapter); extraction
+  schemas per document type; grounding values to OCR boxes; field resolution across documents;
+  eval hook wired end to end; field-level evals.
+- **Exit criteria:** `make eval` reports field F1 on the 20 gold claims; the report compares at
+  least two route configurations on field F1 and ₹ per claim; the eval hook returns `ready` for
+  a local claim.
 
 ### Phase 2: Adjudication
 

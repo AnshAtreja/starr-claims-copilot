@@ -14,7 +14,7 @@ evals. Designed to run in India: an AWS Mumbai VM, or on-prem with the same Dock
 | Area | Requirement | Status |
 |---|---|---|
 | M1 | Discovery, architecture, rollout plan, data residency | Drafted: [`docs/discovery/`](docs/discovery/), [`ARCHITECTURE.md`](ARCHITECTURE.md) |
-| M2 | Ingestion: multi-file upload, page classification, structured extraction, async with retries and progress | Phase 1 (next) |
+| M2 | Ingestion: multi-file upload, page classification, structured extraction, async with retries and progress | Phase 1 (next); LLM gateway and Gemini adapter ready, live smoke test passed 22 Dec |
 | M3 | Adjudication: deterministic rules + LLM clause interpretation with citations, reason on every line | Phase 2 |
 | M4 | Fraud and quality signals | Phase 3 |
 | M5 | Officer workbench: queue, source-linked fields, approve/override, turnaround metrics | Phase 5 |
@@ -44,6 +44,7 @@ Prerequisites: Python 3.12 with [uv](https://docs.astral.sh/uv/), Docker, Tesser
 ```bash
 cp .env.example .env          # then fill in secrets (never commit .env)
 make install                  # Python workspace + dev tools
+make llm-check                # LLM keys, routes and model ids (free); needs GEMINI_API_KEY
 make data FROM=~/Downloads/starr_claims_v1   # or plain `make data` to download the pack
 make check                    # lint, format check, strict types, tests
 make up                       # local stack (Postgres today; services join as they land)
@@ -97,3 +98,4 @@ documents under my direction; I review the changes and keep the decisions in `do
 |---|---|---|
 | 21-22 Dec | Surveyed the claims pack (page renders, OCR sample, hash checks), diagnosed the unreachable SOAP host, recomputed gold-set amounts from the documents, drafted the discovery, architecture and ADR documents, scaffolded the workspace, CI and agent rules | Chose the stack (Python + React/Vite), the Claude API for the pilot, a Mumbai VM for hosting, and a private repo until submission |
 | 22 Dec | Read the relocated SOAP sandbox's published contract (without credentials) and updated the integration design; researched the AWS free-plan limits and sized the deployment; created a local AWS CLI profile; reworked the build plan into phases | Asked for a phased plan; supplied the new sandbox URL; opened the AWS account on the free plan; does every sign-in personally |
+| 22 Dec | Compared OpenAI, Gemini and Claude prices and India-residency options from the providers' own documentation; designed per-task model routes; built the provider-neutral LLM gateway core with tests; then compared Gemini models per task, built the Gemini adapter, timeouts and fallbacks, and checked Bedrock's India profiles with read-only AWS calls | Raised the cost question and asked for switchable providers; chose Gemini as the first provider; created and funded the key, kept it out of chat, and approved the live smoke test (3 calls, $0.0032) |

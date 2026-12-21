@@ -19,6 +19,10 @@ credits, and how access works. Account details (ids, emails) stay out of the rep
 - **EC2:** for accounts opened after 15 July 2025 the free-tier-eligible instance types are
   t3.micro, t3.small, t4g.micro, t4g.small, c7i-flex.large and m7i-flex.large; their usage is paid
   from the credits.
+- **Bedrock (22 Dec):** listed as available on both plans, but this account's Bedrock inference
+  quotas are 0 and every model call is refused ("Operation not allowed"); a support case is open
+  (ADR-0004). EC2 is not affected: the account may run 8 vCPUs of on-demand standard instances in
+  Mumbai (the default is 5).
 
 Sources: [AWS Free Tier FAQs](https://aws.amazon.com/free/free-tier-faqs/),
 [Choosing a Free Tier plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html),
