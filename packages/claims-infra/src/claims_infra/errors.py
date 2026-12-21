@@ -1,0 +1,37 @@
+"""Errors raised by the adapters in `claims_infra` (AGENTS.md, section 6)."""
+
+
+class InfraError(Exception):
+    """Base class for every `claims_infra` error."""
+
+
+class LlmError(InfraError):
+    """Base class for LLM gateway errors."""
+
+
+class LlmConfigError(LlmError):
+    """Unusable LLM configuration: a malformed route, an unknown provider or an unpriced model."""
+
+
+class ResidencyError(LlmError):
+    """A route could send claim data to a provider outside the allowed regions."""
+
+
+class ProviderError(LlmError):
+    """A provider call failed. `retryable` says whether the same call may succeed later."""
+
+    def __init__(self, message: str, *, retryable: bool) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+
+
+class CacheMissError(LlmError):
+    """Replay-only mode found no recorded reply, so no model was called."""
+
+
+class LlmUnavailableError(LlmError):
+    """No model on the task's route returned a valid reply."""
+
+    def __init__(self, message: str, *, retryable: bool) -> None:
+        super().__init__(message)
+        self.retryable = retryable

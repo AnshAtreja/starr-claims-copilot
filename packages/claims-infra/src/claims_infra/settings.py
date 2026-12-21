@@ -32,12 +32,30 @@ class Settings(BaseSettings):
     s3_bucket: str = ""
     s3_region: str = "ap-south-1"
 
+    # LLM routes (ADR-0008): which provider:model answers each task. The first entry is the
+    # primary; further comma-separated entries are fallbacks, tried in order. Defaults: Gemini
+    # 3.5 Flash-Lite for easy jobs, Gemini Helium for reading pages, Gemini 4 Neon for hard
+    # re-reads and clauses; each task falls back to a neighbouring model.
+    llm_route_classify_page: str = "gemini:gemini-3.5-flash-lite,gemini:gemini-helium"
+    llm_route_extract_page: str = "gemini:gemini-helium,gemini:gemini-4-neon"
+    llm_route_reread_page: str = "gemini:gemini-4-neon,gemini:gemini-helium"
+    llm_route_categorise_lines: str = "gemini:gemini-3.5-flash-lite,gemini:gemini-helium"
+    llm_route_interpret_clause: str = "gemini:gemini-4-neon,gemini:gemini-helium"
+    llm_route_chat: str = "gemini:gemini-helium,gemini:gemini-3.5-flash-lite"
+    llm_fallback_route: str = ""  # appended to every route: the last resort, e.g. another provider
+    llm_timeout_seconds: float = Field(default=120.0, gt=0)  # per model attempt, retries included
+    # LLM provider accounts: keys, and where each account processes data (ADR-0004).
+    openai_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    # Declares that the key's Google project has billing on. On the free tier Google may use
+    # prompts and responses to improve its products, so the gateway refuses Gemini without it.
+    gemini_paid_tier: bool = False
     anthropic_api_key: SecretStr | None = None
-    llm_model_extraction: str = "claude-opus-5-5"
-    llm_model_reasoning: str = "claude-opus-5-5"
-    llm_cache_mode: LlmCacheMode = LlmCacheMode.READ_WRITE
-    llm_provider_region: str = "global"
+    llm_region_openai: str = "global"
+    llm_region_gemini: str = "global"
+    llm_region_anthropic: str = "global"
     llm_allowed_regions: str = "global"
+    llm_cache_mode: LlmCacheMode = LlmCacheMode.READ_WRITE
     usd_inr_rate: Decimal = Decimal("88.0")
 
     ocr_languages: str = "eng"
