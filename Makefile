@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test check data up down logs eval llm-check llm-smoke
+.PHONY: help install lint fmt typecheck test check data up down logs api worker submit eval llm-check llm-smoke
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-11s %s\n", $$1, $$2}'
@@ -34,6 +34,15 @@ down: ## Stop the local stack
 
 logs: ## Follow stack logs
 	docker compose logs -f --tail=100
+
+api: ## Run the API on :8080 (needs `make up` for Postgres)
+	uv run uvicorn claims_api.main:app --host 127.0.0.1 --port 8080
+
+worker: ## Run a claim worker (EXTRACT_WITH_MODEL=false for free OCR-only runs)
+	uv run python -m claims_worker
+
+submit: ## Send one pack claim to the local eval hook and wait (CLAIM=CLM001)
+	uv run python scripts/submit_claim.py $(CLAIM)
 
 eval: ## Run the evals and write a report to evals/reports/ (replays recorded model answers: free)
 	uv run python -m claims_evals.run $(ARGS)

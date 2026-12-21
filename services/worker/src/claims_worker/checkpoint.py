@@ -1,0 +1,117 @@
+"""Saves each stage's output to Postgres as the stage finishes, and rebuilds a claim from those
+saves on a retry, so the pipeline resumes after the last completed stage."""
+
+from collections.abc import Awaitable, Callable
+from typing import Any
+from uuid import UUID
+
+from psycopg import AsyncConnection
+from psycopg_pool import AsyncConnectionPool
+
+from claims_infra.db.claims_repo import record_stage, set_status
+from claims_infra.db.pages_repo import (
+    NewPage,
+    insert_pages,
+    load_pages,
+    save_class,
+    save_ocr,
+    save_reading,
+    set_duplicates,
+)
+from claims_infra.documents.render import RenderedPage
+from claims_infra.storage import LocalStorage
+from claims_worker.context import ClaimFile, ClaimRun, Page, StageResult
+
+type Conn = AsyncConnection[dict[str, Any]]
+
+PROGRESS = {"normalise": 15, "ocr": 35, "classify": 45, "extract": 85, "resolve": 95}
+
+
+class ClaimStore:
+    def __init__(
+        self,
+        pool: AsyncConnectionPool[Any],
+        storage: LocalStorage,
+        claim_id: UUID,
+        *,
+        attempt: int,
+        file_ids: dict[str, UUID],  # ClaimFile name -> claim_files.id
+    ) -> None:
+        self._pool, self._storage, self._claim_id = pool, storage, claim_id
+        self._attempt, self._file_ids = attempt, file_ids
+        self.page_ids: dict[str, UUID] = {}  # page key -> pages.id
+
+    async def load(self, files: list[ClaimFile]) -> ClaimRun:
+        run = ClaimRun(str(self._claim_id), files)
+        names = {file_id: name for name, file_id in self._file_ids.items()}
+        async with self._pool.connection() as conn:
+            stored = await load_pages(conn, self._claim_id)
+        for page in stored:
+            png = await self._storage.get(page.image_key)
+            rendered = RenderedPage(
+                page.page_index, png, page.width, page.height, page.sha256, page.dhash
+            )
+            run.pages.append(
+                Page(page.page_key, names[page.file_id], rendered, ocr=page.ocr,
+                     doc_type=page.doc_type, classified_by=page.classified_by or "",
+                     reading=page.reading, read_by=page.read_by or "", notes=list(page.notes))
+            )  # fmt: skip
+            self.page_ids[page.page_key] = page.id
+        return run
+
+    async def on_stage(self, run: ClaimRun, result: StageResult) -> None:
+        async with self._pool.connection() as conn:
+            await _SAVERS[result.stage](self, conn, run)
+            await record_stage(
+                conn, self._claim_id, stage=result.stage, attempt=self._attempt,
+                duration_ms=run.stage_ms.get(result.stage, 0), detail=result.detail,
+            )  # fmt: skip
+            progress = PROGRESS.get(result.stage)
+            await set_status(
+                conn, self._claim_id, "processing", stage=result.stage, progress=progress
+            )
+
+    async def _save_pages(self, conn: Conn, run: ClaimRun) -> None:
+        new: list[NewPage] = []
+        for page in run.pages:
+            if page.page_id in self.page_ids:
+                continue
+            image_key = await self._storage.put(page.rendered.png, prefix="pages", suffix=".png")
+            r = page.rendered
+            new.append(NewPage(self._file_ids[page.file_name], r.index, page.page_id, image_key,
+                               r.width, r.height, r.sha256, r.dhash))  # fmt: skip
+        self.page_ids |= await insert_pages(conn, self._claim_id, new)
+
+    async def _save_ocr(self, conn: Conn, run: ClaimRun) -> None:
+        for page in run.pages:
+            if page.ocr is not None:
+                await save_ocr(conn, self.page_ids[page.page_id], page.ocr)
+
+    async def _save_classes(self, conn: Conn, run: ClaimRun) -> None:
+        for page in run.pages:
+            if page.doc_type is not None:
+                await save_class(
+                    conn, self.page_ids[page.page_id], page.doc_type, page.classified_by
+                )
+
+    async def _save_readings(self, conn: Conn, run: ClaimRun) -> None:
+        for page in run.pages:
+            if page.reading is not None:
+                await save_reading(
+                    conn, self.page_ids[page.page_id], page.reading,
+                    read_by=page.read_by, notes=page.notes,
+                )  # fmt: skip
+
+    async def _save_duplicates(self, conn: Conn, run: ClaimRun) -> None:
+        if run.facts is not None:
+            ids = self.page_ids
+            await set_duplicates(conn, {ids[k]: ids[v] for k, v in run.facts.duplicates.items()})
+
+
+_SAVERS: dict[str, Callable[[ClaimStore, Conn, ClaimRun], Awaitable[None]]] = {
+    "normalise": ClaimStore._save_pages,
+    "ocr": ClaimStore._save_ocr,
+    "classify": ClaimStore._save_classes,
+    "extract": ClaimStore._save_readings,
+    "resolve": ClaimStore._save_duplicates,
+}

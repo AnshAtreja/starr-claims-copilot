@@ -1,0 +1,247 @@
+"""A claim's whole path: the eval hook queues it, a worker processes it, the status URL reports it.
+
+Real Postgres, storage, PDF rendering, page classification, OCR reading and field resolution; only
+the OCR engine is a stand-in (it returns fixed words), so the test is fast and deterministic.
+Skipped when no Postgres is reachable.
+"""
+
+import asyncio
+import base64
+import io
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+from uuid import UUID
+
+import httpx2
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from claims_api.main import create_app
+from claims_core.ocr import Box, OcrPage, OcrWord
+from claims_core.ports import PageReader
+from claims_infra.db.claims_repo import NewClaim, NewFile, create_claim, get_claim
+from claims_infra.db.pages_repo import load_pages
+from claims_infra.db.pool import Pool
+from claims_infra.queue import JobQueue
+from claims_infra.settings import Settings
+from claims_infra.storage import LocalStorage
+from claims_worker.calls import ClaimCallSink
+from claims_worker.context import Deps
+from claims_worker.process import WorkerContext, process_claim
+
+type PoolFactory = Callable[[], AbstractAsyncContextManager[Pool]]
+
+BILL = (
+    "CITY CARE HOSPITAL",
+    "FINAL BILL",
+    "Bill No: B-1001",
+    "Patient Name: Ravi Kumar",
+    "Date of Admission: 10/11/2026",
+    "Date of Discharge: 12/11/2026",
+    "Particulars Amount",
+    "Room Rent General Ward @ 2,000/day x 2 4,000.00",
+    "Consultation Charges 1,500.00",
+    "Grand Total 5,500.00",
+)
+SUMMARY = (
+    "CITY CARE HOSPITAL",
+    "DISCHARGE SUMMARY",
+    "Patient Name: Ravi Kumar",
+    "Date of Admission: 10/11/2026",
+    "Date of Discharge: 12/11/2026",
+    "Diagnosis: Acute gastroenteritis (A09)",
+)
+EXPECTED_FIELDS = {
+    "patient_name": "Ravi Kumar",
+    "admission_date": "2026-11-10",
+    "discharge_date": "2026-11-12",
+    "diagnosis": "Acute gastroenteritis",
+    "total_billed": 5500,
+}
+
+
+def pdf(width_pt: int) -> bytes:
+    """A blank one-page PDF; its width tells the stand-in OCR which page it is."""
+    buffer = io.BytesIO()
+    Image.new("RGB", (width_pt, 480), "white").save(buffer, format="PDF", resolution=72)
+    return buffer.getvalue()
+
+
+BILL_PDF, SUMMARY_PDF = pdf(360), pdf(432)  # rendered about 1000 and 1200 pixels wide
+
+
+class StandInOcr:
+    """Returns the words of the bill or the summary, laid out in rows, by the page's width."""
+
+    engine = "stand-in"
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def read(self, image: bytes) -> OcrPage:
+        self.calls += 1
+        with Image.open(io.BytesIO(image)) as page:
+            width, height = page.size
+        rows = BILL if width < 1100 else SUMMARY
+        words: list[OcrWord] = []
+        for line, text in enumerate(rows):
+            x, y = 60, 80 + line * 60
+            for word in text.split():
+                words.append(OcrWord(word, 0.95, Box(x, y, x + 18 * len(word), y + 36), line))
+                x += 18 * len(word) + 20
+        return OcrPage(width, height, tuple(words), self.engine)
+
+
+class BrokenReader:
+    async def classify(self, page_id: str, image: bytes) -> Any:
+        raise RuntimeError("model down")
+
+    async def read(self, page_id: str, image: bytes, doc_type: Any, *, reread: bool = False) -> Any:
+        raise RuntimeError("worker crashed while reading")
+
+
+def settings_for(database_url: str, storage: Path, **overrides: Any) -> Settings:
+    values: dict[str, Any] = {
+        "database_url": database_url,
+        "storage_local_root": str(storage),
+        "public_base_url": "https://claims.example",
+        "eval_hook_enabled": True,
+    }
+    return Settings(**(values | overrides))
+
+
+async def work_one_job(settings: Settings, pool: Pool, ocr: StandInOcr,
+                       reader: PageReader | None = None) -> None:  # fmt: skip
+    queue = JobQueue(pool, owner="test")
+    job = await queue.lease()
+    assert job is not None
+    async with httpx2.AsyncClient(trust_env=False) as client:
+        storage = LocalStorage(Path(settings.storage_local_root))
+        deps = Deps(ocr, reader, concurrency=1)
+        ctx = WorkerContext(pool, storage, client, deps, ClaimCallSink(), settings)
+        await process_claim(job, ctx)
+    await queue.complete(job)
+
+
+def test_the_eval_hook_returns_ready_with_the_contract_shape(
+    database_url: str, db: PoolFactory, tmp_path: Path
+) -> None:
+    settings = settings_for(database_url, tmp_path)
+    body = {
+        "claim_id": "CLM-T1",
+        "policy_number": "SH-12345",
+        "files": [
+            base64.b64encode(BILL_PDF).decode(),
+            {"name": "discharge.pdf", "content": base64.b64encode(SUMMARY_PDF).decode()},
+        ],
+        "network": True,
+    }
+    with TestClient(create_app(settings)) as client:
+        accepted = client.post("/api/eval/claims", json=body)
+        assert accepted.status_code == 200
+        assert set(accepted.json()) == {"status_url"}
+        status_url = accepted.json()["status_url"]
+        assert status_url.startswith("https://claims.example/api/eval/claims/")
+        assert client.post("/api/eval/claims", json=body).json()["status_url"] == status_url
+        path = urlsplit(status_url).path
+        assert client.get(path).json() == {"status": "queued", "result": None}
+
+        async def work() -> None:
+            async with db() as pool:
+                await work_one_job(settings, pool, StandInOcr())
+
+        asyncio.run(work())
+        status = client.get(path)
+
+    assert status.status_code == 200
+    payload = status.json()
+    assert set(payload) == {"status", "result"}
+    assert payload["status"] == "ready"
+    assert set(payload["result"]) == {"decision", "payable_amount", "fields", "fraud_flags"}
+    assert payload["result"]["fields"] == EXPECTED_FIELDS
+    assert payload["result"]["decision"] in {"approve", "partial", "reject", "query"}
+    assert isinstance(payload["result"]["payable_amount"], int | float)
+    assert payload["result"]["fraud_flags"] == []
+
+
+def test_the_hook_is_hidden_unless_enabled(database_url: str, tmp_path: Path) -> None:
+    settings = settings_for(database_url, tmp_path, eval_hook_enabled=False)
+    with TestClient(create_app(settings)) as client:
+        body = {"claim_id": "C", "policy_number": "P", "files": ["https://f.test/a.pdf"]}
+        assert client.post("/api/eval/claims", json=body).status_code == 404
+        assert (
+            client.get("/api/eval/claims/00000000-0000-0000-0000-000000000000").status_code == 404
+        )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"claim_id": "C", "policy_number": "P", "files": []},
+        {"claim_id": "C", "policy_number": "P", "files": ["ftp://f.test/a.pdf"]},
+        {"claim_id": "C", "policy_number": "P", "files": ["https://f.test/a.pdf"] * 21},
+        {"policy_number": "P", "files": ["https://f.test/a.pdf"]},
+    ],
+)
+def test_bad_requests_are_refused_with_422(
+    database_url: str, tmp_path: Path, body: dict[str, Any]
+) -> None:
+    with TestClient(create_app(settings_for(database_url, tmp_path))) as client:
+        assert client.post("/api/eval/claims", json=body).status_code == 422
+
+
+def test_an_unknown_claim_is_404(database_url: str, tmp_path: Path) -> None:
+    with TestClient(create_app(settings_for(database_url, tmp_path))) as client:
+        assert (
+            client.get("/api/eval/claims/00000000-0000-0000-0000-000000000000").status_code == 404
+        )
+
+
+def test_a_retried_claim_resumes_from_its_last_checkpoint(
+    database_url: str, db: PoolFactory, tmp_path: Path
+) -> None:
+    settings = settings_for(database_url, tmp_path)
+    storage = LocalStorage(tmp_path)
+
+    async def scenario() -> None:
+        async with db() as pool:
+            files = []
+            for name, data in (("bill.pdf", BILL_PDF), ("summary.pdf", SUMMARY_PDF)):
+                key = await storage.put(data, prefix="files")
+                files.append(NewFile(name, sha256="x", media_type="application/pdf",
+                                     size_bytes=len(data), storage_key=key))  # fmt: skip
+            async with pool.connection() as conn:
+                claim_id, _ = await create_claim(
+                    conn, NewClaim("CLM-T2", "P", "seed", None, "resume-test", files)
+                )
+            first_ocr = StandInOcr()
+            with pytest.raises(RuntimeError, match="crashed"):  # dies in the extract stage
+                await work_one_job(settings, pool, first_ocr, BrokenReader())
+            assert first_ocr.calls == 2
+            async with pool.connection() as conn:  # the crashed job's lease runs out
+                await conn.execute("update jobs set lease_expires_at = now() - interval '1 s'")
+                claim = await get_claim(conn, claim_id)
+                assert claim is not None
+                assert (claim.status, claim.stage) == ("processing", "classify")
+
+            second_ocr = StandInOcr()
+            await work_one_job(settings, pool, second_ocr)
+            assert second_ocr.calls == 0  # pages, OCR and page types came back from Postgres
+            async with pool.connection() as conn:
+                claim = await get_claim(conn, claim_id)
+                assert claim is not None
+                assert claim.status == "ready"
+                assert claim.result is not None
+                assert claim.result["fields"] == EXPECTED_FIELDS
+                pages = await load_pages(conn, claim_id)
+            bill = next(p for p in pages if p.doc_type is not None and p.doc_type.value == "bill")
+            assert bill.reading is not None
+            assert [str(item.amount) for item in bill.reading.line_items] == ["4000.00", "1500.00"]
+            assert bill.reading.fields["patient_name"].box is not None
+            assert isinstance(UUID(str(bill.id)), UUID)
+
+    asyncio.run(scenario())

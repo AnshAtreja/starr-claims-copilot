@@ -1,0 +1,66 @@
+"""The eval hook (ARCHITECTURE.md section 10): the automated tests submit claims here and poll the
+status URL. Enabled only when EVAL_HOOK_ENABLED=true; otherwise both routes answer 404."""
+
+from uuid import UUID
+
+import structlog
+from fastapi import APIRouter, Depends, HTTPException
+
+from claims_api.eval_dto import EvalClaimAccepted, EvalClaimRequest, EvalClaimStatus, EvalResult
+from claims_api.eval_files import FileRefError, request_key, to_new_files
+from claims_api.runtime import RuntimeDep
+from claims_core.contract import EvalStatus
+from claims_core.eval_result import eval_status
+from claims_infra.db.claims_repo import NewClaim, create_claim, get_claim
+
+log = structlog.get_logger()
+
+
+def require_eval_hook(runtime: RuntimeDep) -> None:
+    if not runtime.settings.eval_hook_enabled:
+        raise HTTPException(status_code=404, detail="Not Found")
+
+
+router = APIRouter(
+    prefix="/api/eval", tags=["eval hook"], dependencies=[Depends(require_eval_hook)]
+)
+
+
+@router.post("/claims")
+async def submit_claim(body: EvalClaimRequest, runtime: RuntimeDep) -> EvalClaimAccepted:
+    """Queues the claim and answers at once (200; the brief names no code and every client accepts
+    200). Sending the same request again returns the same status URL."""
+    settings = runtime.settings
+    if len(body.files) > settings.eval_hook_max_files:
+        raise HTTPException(422, f"at most {settings.eval_hook_max_files} files per claim")
+    max_bytes = settings.eval_hook_max_file_mb * 1024 * 1024
+    try:
+        files = await to_new_files(body.files, runtime.storage, max_bytes=max_bytes)
+    except FileRefError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    claim = NewClaim(
+        external_id=body.claim_id,
+        policy_number=body.policy_number,
+        source="eval_hook",
+        network=body.network,
+        idempotency_key=request_key(body, files),
+        files=files,
+    )
+    async with runtime.pool.connection() as conn:
+        claim_id, created = await create_claim(conn, claim)
+    log.info("eval_claim_received", claim_id=str(claim_id), created=created, files=len(files))
+    base = settings.public_base_url.rstrip("/")
+    return EvalClaimAccepted(status_url=f"{base}/api/eval/claims/{claim_id}")
+
+
+@router.get("/claims/{claim_id}")
+async def claim_status(claim_id: UUID, runtime: RuntimeDep) -> EvalClaimStatus:
+    async with runtime.pool.connection() as conn:
+        claim = await get_claim(conn, claim_id)
+    if claim is None:
+        raise HTTPException(404, "unknown claim")
+    status = eval_status(claim.status)
+    result = None
+    if status is EvalStatus.READY and claim.result is not None:
+        result = EvalResult.model_validate(claim.result)
+    return EvalClaimStatus(status=status, result=result)
