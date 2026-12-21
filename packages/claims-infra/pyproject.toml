@@ -5,6 +5,7 @@ description = "Adapters: Postgres, job queue, storage, OCR, LLM gateway, SOAP co
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "claims-core",
+  "google-genai>=3.12.0",
   "pydantic-settings>=2.6",
 ]
 

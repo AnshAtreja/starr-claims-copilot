@@ -1,8 +1,8 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test check data up down logs eval
+.PHONY: help install lint fmt typecheck test check data up down logs eval llm-check llm-smoke
 
 help: ## List targets
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-11s %s\n", $$1, $$2}'
 
 install: ## Install all Python workspace packages and dev tools
 	uv sync --all-packages
@@ -37,3 +37,9 @@ logs: ## Follow stack logs
 
 eval: ## Run the evals and write a report to evals/reports/
 	uv run python -m claims_evals.run
+
+llm-check: ## Check LLM keys, routes, prices and model ids (free calls only)
+	uv run python -m claims_infra.llm.check
+
+llm-smoke: ## One tiny live request per routed model (well under one US cent)
+	uv run python -m claims_infra.llm.check --live
