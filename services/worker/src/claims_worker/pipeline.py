@@ -1,0 +1,43 @@
+"""Runs the claim stages in order, timing each one (the latency-per-step metric).
+
+Every stage skips work whose output already exists, so running the pipeline again on a partly
+processed claim resumes where it stopped. The worker persists the claim between stages; the eval
+runner runs the same stages in memory.
+"""
+
+import time
+from collections.abc import Awaitable, Callable, Sequence
+
+from claims_worker.context import ClaimRun, Deps, StageContext, StageResult
+from claims_worker.stages import classify, extract, normalise, ocr, resolve
+
+type Stage = Callable[[StageContext], Awaitable[StageResult]]
+type OnStage = Callable[[ClaimRun, StageResult], Awaitable[None]]
+
+STAGES: tuple[tuple[str, Stage], ...] = (
+    ("normalise", normalise.run),
+    ("ocr", ocr.run),
+    ("classify", classify.run),
+    ("extract", extract.run),
+    ("resolve", resolve.run),
+)
+
+
+async def run_pipeline(
+    claim: ClaimRun,
+    deps: Deps,
+    *,
+    stages: Sequence[tuple[str, Stage]] = STAGES,
+    on_stage: OnStage | None = None,
+) -> list[StageResult]:
+    """`on_stage` runs after each stage: the worker uses it to checkpoint the claim."""
+    ctx = StageContext(claim, deps)
+    results: list[StageResult] = []
+    for name, stage in stages:
+        started = time.perf_counter()
+        result = await stage(ctx)
+        claim.stage_ms[name] = round((time.perf_counter() - started) * 1000)
+        results.append(result)
+        if on_stage is not None:
+            await on_stage(claim, result)
+    return results

@@ -1,0 +1,136 @@
+"""The pipeline end to end on generated images, with a scripted OCR engine and model reader."""
+
+import asyncio
+from io import BytesIO
+
+from PIL import Image
+
+from claims_core.contract import DocType
+from claims_core.ocr import Box, OcrPage, OcrWord
+from claims_core.readings import PageReading, reading_from_text
+from claims_infra.errors import LlmUnavailableError
+from claims_worker.context import ClaimFile, ClaimRun, Deps
+from claims_worker.pipeline import run_pipeline
+
+SUMMARY = [
+    "Apollo Lite Clinic",
+    "DISCHARGE SUMMARY",
+    "Name: Venkat Pillai",
+    "Date of admission: 2026-11-21",
+    "Date of discharge: 2026-11-27",
+    "Diagnosis: Dengue fever (A90)",
+]
+BILL = [
+    "Apollo Lite Clinic",
+    "FINAL BILL / INVOICE",
+    "Bill No: APO/2026/31199",
+    "Patient: Venkat Pillai",
+    "Particulars Amount (Rs)",
+    "Room rent 108,000.00",
+    "Diagnostics 4,800.90",
+    "TOTAL 112,800.00",
+]
+
+
+def ocr_page(rows: list[str]) -> OcrPage:
+    words = [
+        OcrWord(token, 0.9, Box(100 + 150 * i, 100 + 60 * r, 240 + 150 * i, 130 + 60 * r), r)
+        for r, row in enumerate(rows)
+        for i, token in enumerate(row.split())
+    ]
+    return OcrPage(2000, 2000, tuple(words), "fake-ocr")
+
+
+def blank(width: int) -> bytes:
+    buffer = BytesIO()
+    Image.new("RGB", (width, 400), "white").save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+class FakeOcr:
+    """Answers by page width: each test file is a blank image of a different width."""
+
+    def __init__(self, pages: dict[int, OcrPage]) -> None:
+        self.pages = pages
+        self.calls = 0
+
+    @property
+    def engine(self) -> str:
+        return "fake-ocr"
+
+    def read(self, image: bytes) -> OcrPage:
+        self.calls += 1
+        with Image.open(BytesIO(image)) as page:
+            return self.pages[page.width]
+
+
+class FakeReader:
+    def __init__(self, first: dict[str, PageReading], second: dict[str, PageReading]) -> None:
+        self.first, self.second = first, second
+        self.reads: list[tuple[str, bool]] = []
+
+    async def classify(self, page_id: str, image: bytes) -> DocType:
+        return DocType.OTHER
+
+    async def read(
+        self, page_id: str, image: bytes, doc_type: DocType, *, reread: bool = False
+    ) -> PageReading:
+        self.reads.append((page_id, reread))
+        source = self.second if reread else self.first
+        if page_id not in source:
+            raise LlmUnavailableError("scripted outage", retryable=True)
+        return source[page_id]
+
+
+def claim() -> ClaimRun:
+    files = [ClaimFile("summary.png", blank(600)), ClaimFile("bill.png", blank(640))]
+    return ClaimRun("CLM-T1", files)
+
+
+OCR = {600: ocr_page(SUMMARY), 640: ocr_page(BILL)}
+
+
+def test_ocr_only_reads_every_field_and_times_every_stage() -> None:
+    run = claim()
+    asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), None)))
+    assert run.facts is not None
+    assert run.facts.value("patient_name") == "Venkat Pillai"
+    assert run.facts.value("diagnosis") == "Dengue fever"
+    assert run.facts.value("total_billed") == "112800.90"  # OCR alone keeps its misread digit
+    assert set(run.stage_ms) == {"normalise", "ocr", "classify", "extract", "resolve"}
+    assert {page.read_by for page in run.pages} == {"ocr"}
+
+
+def test_a_bill_that_does_not_add_up_is_reread_by_the_stronger_route() -> None:
+    lines = (("Room rent", "1,08,000.00"), ("Diagnostics", "4,800.90"))
+    fixed = (("Room rent", "1,08,000.00"), ("Diagnostics", "4,800.00"))
+    total = {"printed_total": "1,12,800.00"}
+    first = {
+        "summary.png#1": reading_from_text("summary.png#1", DocType.DISCHARGE_SUMMARY, {}),
+        "bill.png#1": reading_from_text("bill.png#1", DocType.BILL, total, lines),
+    }
+    second = {"bill.png#1": reading_from_text("bill.png#1", DocType.BILL, total, fixed)}
+    reader = FakeReader(first, second)
+    run = claim()
+    asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), reader)))
+    assert run.facts is not None
+    assert run.facts.value("total_billed") == "112800.00"
+    assert ("bill.png#1", True) in reader.reads
+    assert run.pages[1].read_by == "model+ocr, reread"
+
+
+def test_when_the_model_is_unavailable_the_page_keeps_its_ocr_reading() -> None:
+    reader = FakeReader({}, {})
+    run = claim()
+    asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), reader)))
+    assert run.facts is not None
+    assert run.facts.value("patient_name") == "Venkat Pillai"
+    assert all(page.read_by == "ocr" and page.notes for page in run.pages)
+
+
+def test_running_again_resumes_instead_of_repeating_work() -> None:
+    ocr = FakeOcr(OCR)
+    run = claim()
+    asyncio.run(run_pipeline(run, Deps(ocr, None)))
+    asyncio.run(run_pipeline(run, Deps(ocr, None)))
+    assert ocr.calls == 2  # one per page, from the first run only
