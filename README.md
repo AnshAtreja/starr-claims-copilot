@@ -14,15 +14,15 @@ evals. Designed to run in India: an AWS Mumbai VM, or on-prem with the same Dock
 | Area | Requirement | Status |
 |---|---|---|
 | M1 | Discovery, architecture, rollout plan, data residency | Drafted: [`docs/discovery/`](docs/discovery/), [`ARCHITECTURE.md`](ARCHITECTURE.md) |
-| M2 | Ingestion: multi-file upload, page classification, structured extraction, async with retries and progress | Planned (22 Dec) |
-| M3 | Adjudication: deterministic rules + LLM clause interpretation with citations, reason on every line | Planned (23 Dec) |
-| M4 | Fraud and quality signals | Planned (24 Dec) |
-| M5 | Officer workbench: queue, source-linked fields, approve/override, turnaround metrics | Planned (25 Dec) |
-| M6 | SOAP core adapter: sessions, retries, idempotency, reconciliation | Planned (24 Dec), mock core first |
-| M7 | Change request: new claim type and co-pay rule | Unlocks 23 Dec 10:00 |
-| G1 | Reproducible evals: field F1, payable error, decision accuracy, rupee cost, latency per step | Planned (from 22 Dec) |
-| G2 | Audit trail of every automated and human decision | Planned (from 22 Dec) |
-| Bonus | Hindi handwriting, grounded officer chat, Docker Compose on-prem install | Planned (26 Dec) |
+| M2 | Ingestion: multi-file upload, page classification, structured extraction, async with retries and progress | Phase 1 (next) |
+| M3 | Adjudication: deterministic rules + LLM clause interpretation with citations, reason on every line | Phase 2 |
+| M4 | Fraud and quality signals | Phase 3 |
+| M5 | Officer workbench: queue, source-linked fields, approve/override, turnaround metrics | Phase 5 |
+| M6 | SOAP core adapter: sessions, retries, idempotency, reconciliation | Phase 4; sandbox contract published: [`docs/integration/core-soap-contract.md`](docs/integration/core-soap-contract.md) |
+| M7 | Change request: new claim type and co-pay rule | Phase 6; unlocks Wed 23 Dec, 10:00 IST |
+| G1 | Reproducible evals: field F1, payable error, decision accuracy, rupee cost, latency per step | From Phase 1 |
+| G2 | Audit trail of every automated and human decision | From Phase 1; timeline in Phase 5 |
+| Bonus | Hindi handwriting, grounded officer chat, Docker Compose on-prem install | Phase 8 |
 
 ## How it works
 
@@ -73,7 +73,7 @@ services/api/           FastAPI: workbench API and eval hook
 services/worker/        claim pipeline and core-sync workers
 services/core-mock/     mock of the legacy SOAP core (sessions, latency, faults)
 evals/                  eval runner and committed reports
-docs/                   discovery, rollout plan, build plan, ADRs
+docs/                   discovery, rollout plan, build plan, ADRs, integration, deployment
 ```
 
 ## Documentation
@@ -82,7 +82,9 @@ docs/                   discovery, rollout plan, build plan, ADRs
 - [`docs/discovery/discovery.md`](docs/discovery/discovery.md): stakeholders, process, open questions, blockers
 - [`docs/discovery/data-findings.md`](docs/discovery/data-findings.md): what the claims pack taught us, with worked examples
 - [`docs/discovery/rollout-plan.md`](docs/discovery/rollout-plan.md): 5-officer pilot, success metrics, risks, data residency
-- [`docs/build-plan.md`](docs/build-plan.md): day-by-day plan and cut list
+- [`docs/build-plan.md`](docs/build-plan.md): phased build plan and cut list
+- [`docs/integration/core-soap-contract.md`](docs/integration/core-soap-contract.md): the core system's SOAP contract and how we use it
+- [`docs/deployment/aws.md`](docs/deployment/aws.md): AWS free-plan deployment, sizing and credit forecast
 - [`docs/adr/`](docs/adr/): architecture decision records
 - [`AGENTS.md`](AGENTS.md): engineering rules for contributors and coding agents
 
@@ -94,3 +96,4 @@ documents under my direction; I review the changes and keep the decisions in `do
 | Date | What the assistant did | Owner decisions and checks |
 |---|---|---|
 | 21-22 Dec | Surveyed the claims pack (page renders, OCR sample, hash checks), diagnosed the unreachable SOAP host, recomputed gold-set amounts from the documents, drafted the discovery, architecture and ADR documents, scaffolded the workspace, CI and agent rules | Chose the stack (Python + React/Vite), the Claude API for the pilot, a Mumbai VM for hosting, and a private repo until submission |
+| 22 Dec | Read the relocated SOAP sandbox's published contract (without credentials) and updated the integration design; researched the AWS free-plan limits and sized the deployment; created a local AWS CLI profile; reworked the build plan into phases | Asked for a phased plan; supplied the new sandbox URL; opened the AWS account on the free plan; does every sign-in personally |

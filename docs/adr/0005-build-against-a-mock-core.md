@@ -1,6 +1,6 @@
 # ADR-0005: Build to an interface and a mock core while the sandbox is down
 
-- Status: accepted
+- Status: accepted (updated 2026-12-22: sandbox back, contract published)
 - Date: 2026-12-21
 
 ## Context
@@ -27,3 +27,12 @@ organisers immediately.
 ## Alternatives considered
 - **Wait for the sandbox:** loses days with no guarantee of a fix.
 - **Hard-code member data:** cannot exercise sessions, retries or idempotency, which are graded.
+
+## Update (2026-12-22)
+The organisers published a working host, `d1zpa9eaxy19y4.cloudfront.net`, which serves a
+plain-text contract instead of a WSDL
+([`../integration/core-soap-contract.md`](../integration/core-soap-contract.md)). It matches what
+we built for: expiring sessions (5 minutes or 25 calls), 2-6 s latency and an idempotency key
+(`RequestId`). The port's member lookup becomes `get_policy`, after the `GetPolicy` operation.
+The decision stands: the adapter targets the published contract, the mock mirrors it for tests
+and fault drills, and the owner runs the live smoke test.

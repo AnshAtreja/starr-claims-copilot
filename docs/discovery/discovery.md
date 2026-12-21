@@ -37,7 +37,8 @@ time. We will measure: arrival → first touch → decision → posted, per offi
 
 ## 4. Constraints from the brief
 
-- The core system is a legacy SOAP service with 2 to 6 second responses and sessions that expire.
+- The core system is a legacy SOAP service with 2 to 6 second responses and sessions that expire
+  after 5 minutes or 25 calls (from its published contract).
 - Data must stay in India.
 - The client will change scope mid-week (change request lands Wed 23 Dec, 10:00).
 - Automated tests call an exact eval hook contract on our deployment with hidden claims,
@@ -62,21 +63,23 @@ Summary below; details and worked examples in `data-findings.md`.
 
 | # | Question | Why it matters | Assumption until answered |
 |---|---|---|---|
-| 1 | The core sandbox URL has no DNS record (checked 21 Dec 23:45 IST). What is the correct endpoint and WSDL? | Member data (plan, age, sum insured, first policy start date) lives only there | Build to a mock that matches the brief; read plan, DOB and sum insured from the ID card as unverified |
-| 2 | Which operations exist (login, member lookup, decision push, status)? Does the core honour an idempotency key? | Safe retries without double posting | Assume no idempotency support: check status before any re-send |
+| 1 | The core sandbox URL has no DNS record (checked 21 Dec 23:45 IST). What is the correct endpoint and WSDL? | Member data (plan, age, sum insured, first policy start date) lives only there | **Answered 22 Dec:** new host `d1zpa9eaxy19y4.cloudfront.net`, with a plain-text contract instead of a WSDL ([`../integration/core-soap-contract.md`](../integration/core-soap-contract.md)) |
+| 2 | Which operations exist (login, member lookup, decision push, status)? Does the core honour an idempotency key? | Safe retries without double posting | **Answered 22 Dec:** `Login`, `GetPolicy`, `SubmitClaimDecision` and `GetClaimStatus`; `RequestId` makes submissions idempotent |
 | 3 | When is a claim "approve" vs "partial" if only small non-payables are deducted? | Decision accuracy | Approve when payable ≥ 95% of billed |
 | 4 | Rounding: per line or on the total? Half-up? | Payable accuracy | Half-up, whole rupees, on the total |
 | 5 | What does `"network": true` in the test payload mean: network hospital (clause 1.2)? | A co-pay or limit may depend on it | Network-hospital flag; stored and available to rules |
 | 6 | For a "query", should the payable amount still be computed? | The gold set shows amounts on queries | Yes, always compute it |
 | 7 | Is a duplicate bill only across claims, or also a resubmission of the same claim? | Avoid flagging legitimate resubmissions | Across different claims; same-claim duplicate pages are de-duplicated |
-| 8 | Does the core return the remaining sum insured for the policy year? | Clause 1.3 cap | Cap at the full sum insured |
+| 8 | Does the core return the remaining sum insured for the policy year? | Clause 1.3 cap | `GetPolicy` returns the sum insured but not the remaining balance: cap at the full sum insured |
 | 9 | Annexure II (day-care procedures) is not in the pack. Is cataract day care? | Clause 1.1 (24-hour rule) | Cataract treated as admissible day care |
 | 10 | Which model providers and regions are approved? Can de-identified text leave India? | Residency design | Only synthetic data leaves India in the pilot |
 | 11 | Who may override, up to what amount? | Workbench permissions | Officers override with a reason; above ₹1,00,000 needs a supervisor |
 | 12 | Turnaround clock: from upload, from the last document, or from registration? | The success metric | From receipt of the last document |
+| 13 | Can several core sessions be open at once, and does `Login` count toward the 25-call limit? | Session design for concurrent workers | One session per worker process; log in again after 20 calls or 4.5 minutes |
 
 ## 7. Blocker log
 
 | Date | Blocker | Evidence | Action | Mitigation |
 |---|---|---|---|---|
 | 21 Dec | Core SOAP sandbox unreachable | `d1qs58m00pgcoj.cloudfront.net` returns NOERROR with no A, AAAA or CNAME record from the system resolver, 8.8.8.8 and 1.1.1.1; the claims-pack host on the same CDN resolves | Raised with the organisers with the evidence | Built to an interface plus a mock core (ADR-0005); switch by configuration when it is back |
+| 22 Dec | Resolved: the organisers published a new host | `d1zpa9eaxy19y4.cloudfront.net` resolves and serves the contract (checked 00:42 IST) | Contract transcribed in `docs/integration/core-soap-contract.md` | The adapter targets it; the mock mirrors it for tests and fault drills; the owner runs the live smoke test |

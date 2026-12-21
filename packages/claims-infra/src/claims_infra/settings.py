@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     ocr_languages: str = "eng"
 
     core_use_mock: bool = True
-    core_soap_url: str = "https://d1qs58m00pgcoj.cloudfront.net/"
+    core_soap_url: str = "https://d1zpa9eaxy19y4.cloudfront.net/core"
     core_soap_username: str = "sandbox"
     core_soap_password: SecretStr | None = None
     core_timeout_seconds: float = 15.0

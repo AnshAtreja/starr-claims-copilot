@@ -71,7 +71,7 @@ flowchart LR
 | `apps/web` | Officer workbench: queue, claim view with source highlights, adjudication lines with citations, flags, approve/override, audit timeline, metrics | React, Vite, TypeScript, TanStack Query, Tailwind |
 | `services/api` | Thin HTTP layer: auth, claims and decisions API, uploads, eval hook, metrics | FastAPI |
 | `services/worker` | Claim pipeline stages; core-sync outbox; reconciliation; periodic jobs | asyncio workers on the Postgres queue |
-| `services/core-mock` | Stand-in for the SOAP core: login, member lookup, decision push, status; latency, session expiry and fault injection | FastAPI + lxml |
+| `services/core-mock` | Mirror of the published core contract (`Login`, `GetPolicy`, `SubmitClaimDecision`, `GetClaimStatus`) with latency, session limits and fault injection | FastAPI + lxml |
 | `packages/claims-core` | Pure domain: models, rules engine, fraud detectors, field resolution, policy clause index | Python, pydantic |
 | `packages/claims-infra` | Adapters: SQLAlchemy repositories, job queue, storage, Tesseract OCR, LLM gateway, SOAP client, audit writer, settings | SQLAlchemy, httpx2, lxml, anthropic |
 | Postgres | System of record, job queue, audit log, bill-fingerprint registry | Postgres 17 |
@@ -193,18 +193,25 @@ late submission, policy number mismatch, unreadable pages.
 
 ## 9. Core system integration (SOAP)
 
-- A `CoreClient` port (`get_member`, `submit_decision`, `get_claim_status`) with two adapters:
-  the real SOAP client (httpx2 + lxml) and the mock.
-- **Sessions:** lazy login; token cached with its expiry; on a session-expired fault, one
-  single-flight re-login shared by concurrent callers, then one retry.
-- **Retries:** exponential backoff with full jitter on timeouts, 5xx and transient faults; a
-  per-call timeout above the 6 s worst case; a circuit breaker so a dead core degrades the
-  pipeline (member data from the ID card, marked unverified) instead of stalling it.
-- **Idempotency:** every push carries `idempotency_key = sha256(claim_id + decision_id)`. The
-  transactional outbox guarantees at-least-once delivery. After an ambiguous failure (a timeout),
-  the adapter reads `get_claim_status` before re-sending, so a decision is never submitted twice
-  even if the core ignores the key.
-- **Reconciliation:** a periodic job compares our decided claims with core status and repairs
+The sandbox publishes its contract, transcribed in
+[`docs/integration/core-soap-contract.md`](docs/integration/core-soap-contract.md): `Login`,
+`GetPolicy`, `SubmitClaimDecision` and `GetClaimStatus` over SOAP 1.1 at `POST /core`, 2-6 s
+responses, and sessions that expire after 5 minutes or 25 calls.
+
+- A `CoreClient` port (`get_policy`, `submit_decision`, `get_claim_status`) with two adapters:
+  the real SOAP client (httpx2 + lxml) and the mock, which mirrors the published contract.
+- **Sessions:** lazy login; each worker process counts its calls and the token's age and logs in
+  again after 20 calls or 4.5 minutes; on `SESSION_EXPIRED`, one single-flight re-login shared by
+  concurrent callers, then one retry.
+- **Retries:** exponential backoff with full jitter on timeouts, 5xx and `SYSTEM_BUSY`; a per-call
+  timeout above the 6 s worst case; a circuit breaker so a dead core degrades the pipeline (member
+  data from the ID card, marked unverified) instead of stalling it. `POLICY_NOT_FOUND` and
+  `INVALID_REQUEST` are never retried.
+- **Idempotency:** every submission carries `RequestId = sha256(claim_id + decision_id)`, and the
+  core returns the first result for a repeated `RequestId`. The transactional outbox guarantees
+  at-least-once delivery, so a re-send after a timeout gets the original `ReferenceNumber` back
+  instead of creating a second submission.
+- **Reconciliation:** a periodic job compares our decided claims with `GetClaimStatus` and repairs
   drift (missing or mismatched), writing audit events.
 
 ```mermaid
@@ -216,15 +223,15 @@ sequenceDiagram
   W->>O: lease next pending message
   W->>S: get session
   S->>C: Login (only if no valid token)
-  C-->>S: token
-  W->>C: SubmitDecision(idempotency_key, ...)
-  C-->>W: Fault: session expired
+  C-->>S: SessionToken
+  W->>C: SubmitClaimDecision(RequestId = key, ...)
+  C-->>W: Fault: SESSION_EXPIRED
   W->>S: refresh (single-flight)
   S->>C: Login
-  W->>C: SubmitDecision(same idempotency_key)
+  W->>C: SubmitClaimDecision(same RequestId)
   C--xW: timeout (ambiguous)
-  W->>C: GetClaimStatus(claim)
-  C-->>W: decision recorded
+  W->>C: SubmitClaimDecision(same RequestId)
+  C-->>W: original ReferenceNumber and Status
   W->>O: mark confirmed + audit event
 ```
 
@@ -310,8 +317,12 @@ erDiagram
 ## 14. Deployment
 
 - Docker Compose services: `caddy`, `api`, `worker-pipeline`, `worker-core-sync`, `postgres`, and
-  `core-mock` (dev and demo only). One VM in Mumbai, TLS by Caddy with Let's Encrypt, nightly
-  `pg_dump` kept in-region.
+  `core-mock` (dev and demo only). The same file runs the cloud deployment and the on-prem
+  install.
+- Cloud: one free-tier-eligible t4g.small (Graviton, 2 GiB) in ap-south-1 on the AWS free plan,
+  sized so the credits last past 31 Jan; nightly `pg_dump` and EBS snapshots kept in-region; TLS
+  by Caddy with Let's Encrypt or by a CloudFront edge (decided in Phase 7). Sizing, credit
+  forecast and access: [`docs/deployment/aws.md`](docs/deployment/aws.md).
 - Scale: 40,000 claims a month is about 2,000 per working day, single-digit claims per minute at
   peak. One VM covers the pilot; API and workers are stateless and scale out, and the
   `SKIP LOCKED` queue lets workers be added without coordination.

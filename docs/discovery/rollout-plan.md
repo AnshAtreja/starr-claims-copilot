@@ -1,11 +1,12 @@
 # Rollout plan: pilot with 5 officers
 
-The copilot earns autonomy with evidence. Every phase has entry criteria, and any guardrail
-breach moves us one phase back.
+The copilot earns autonomy with evidence. Every stage has entry criteria, and any guardrail
+breach moves us one stage back. (These are rollout stages; the build itself is planned in phases
+in [`../build-plan.md`](../build-plan.md).)
 
-## 1. Phases
+## 1. Stages
 
-| Phase | When | What the officers do | What the copilot does | Exit criteria |
+| Stage | When | What the officers do | What the copilot does | Exit criteria |
 |---|---|---|---|---|
 | 0. Discovery and integration | Week 1 | Show us how they work today (shadowing, timed) | Runs on 200 historical claims with known outcomes; connects to core UAT | Baseline metrics measured; rulesets signed off by the head of claims; core UAT pushes work end to end |
 | 1. Shadow | Weeks 2-3 | Decide as usual, in the old tools | Processes the same live claims in parallel; no writes to core | Decision agreement ≥ 90%; payable within ₹1 on ≥ 90% of agreed claims; no residency or security findings |
@@ -21,15 +22,15 @@ ones.
 | Metric | Baseline | Pilot target | Source |
 |---|---|---|---|
 | Turnaround (last document received → decision) | 4 days (brief) | Median under 1 working day for pilot claims | Claim timestamps |
-| Officer handling time per claim | Measured in week 1 | −50% by the end of phase 2 | Workbench session times |
-| Decision agreement (copilot draft vs final decision) | n/a | ≥ 90% in shadow, ≥ 95% to enter phase 3 | `decisions` table |
+| Officer handling time per claim | Measured in week 1 | −50% by the end of stage 2 | Workbench session times |
+| Decision agreement (copilot draft vs final decision) | n/a | ≥ 90% in shadow, ≥ 95% to enter stage 3 | `decisions` table |
 | Payable accuracy | n/a | Within ₹1 on ≥ 90% of claims where the decision agrees | Evals + officer outcomes |
 | Field accuracy (F1) | n/a | ≥ 0.95 printed documents, ≥ 0.85 handwriting | Evals |
 | Fraud flags | n/a | Recall ≥ 90% on known cases, precision ≥ 70% | SIU review |
 | Override rate and reasons | n/a | Falling week on week; top reasons fixed | `decisions` + reasons |
 | Cost per claim | n/a | Model and infra cost reported per claim in rupees | `llm_calls` + infra bill |
 
-**Guardrails (any breach rolls back one phase):** a systematic overpayment found in QA; a false
+**Guardrails (any breach rolls back one stage):** a systematic overpayment found in QA; a false
 rejection reaching a customer; any personal data processed outside approved regions; audit trail
 gaps; core double-postings.
 
@@ -40,7 +41,7 @@ gaps; core double-postings.
 | Extraction errors on handwriting, photos or Hindi | High | Medium | Vision model plus OCR cross-check; confidence routing; field-level source highlights so officers catch errors fast |
 | LLM misreads a clause or invents a category | Medium | High | LLM never computes money; citations verified verbatim; unverifiable answers go to an officer; cached answers for consistency |
 | Rule interpretation differs from Starr's practice (rounding, approve vs partial) | Medium | High | Rulesets signed off by the head of claims; versioned; gold set expanded from historical claims |
-| Core system slow, flaky or sessions expiring | High | Medium | Outbox, retries with backoff and jitter, single-flight re-login, circuit breaker, status check before re-send, nightly reconciliation |
+| Core system slow, flaky or sessions expiring | High | Medium | Outbox, retries with backoff and jitter, single-flight re-login, circuit breaker, `RequestId` idempotency, re-login before the session limit, nightly reconciliation |
 | Scope changes mid-pilot | High | Medium | Rules as versioned configuration; evals as the regression net; change log per release |
 | Automation bias (officers rubber-stamp drafts) | Medium | High | Flags demand an explicit acknowledgement; random QA sampling; override reasons reviewed weekly |
 | Officer distrust or low adoption | Medium | High | Every number explainable on screen; champions among the pilot officers; weekly feedback loop |
@@ -67,4 +68,4 @@ gaps; core double-postings.
    reasoning; (c) no LLM for the PII-heavy steps, with OCR and templates only and a lower
    automation rate.
 6. **Regulation:** IRDAI's records rules and the DPDP Act, 2023 shape retention, consent and
-   cross-border transfer. Starr's DPO signs off the design before phase 1.
+   cross-border transfer. Starr's DPO signs off the design before stage 1.

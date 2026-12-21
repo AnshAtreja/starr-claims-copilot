@@ -1,19 +1,119 @@
-# Build plan (21-27 Dec 2026, IST)
+# Build plan
 
-Scoring drives the order: 48 of 100 points come from accuracy on hidden claims (extraction 18,
-adjudication 20, fraud 10). So the end-to-end path through the eval hook works first, accuracy is
-tuned with evals, and the workbench and polish come after. The change request lands on day 2 and
-gets capacity the moment it unlocks.
+We work in phases, not days. Each phase has a goal and exit criteria, and it is done when the
+exit criteria pass, not when a date arrives. Three dates are fixed by the brief and sit outside
+the phases:
 
-| Day | Date | Focus | Deliverables | Done when |
-|---|---|---|---|---|
-| 0 | Mon 21 (evening) | Discovery and foundations | Data analysis, discovery, rollout plan, architecture, ADRs, agent rules, workspace skeleton, CI | `make check` green; docs committed |
-| 1 | Tue 22 | **M2 ingestion and extraction** | Postgres schema and migrations; job queue (leases, backoff, dead letter); storage; intake (uploads and SSRF-safe URL download); page rendering; Tesseract OCR with boxes; page classifier; LLM gateway (residency guard, record/replay cache, cost); per-type extraction schemas; grounding; field resolution; eval hook wired end to end; field-level eval | `make eval` reports field F1 on the 20 gold claims; the eval hook returns `ready` for a local claim |
-| 2 | Wed 23 | **M3 adjudication**, CR intake at 10:00 | CR restated with questions and impact analysis within the hour; clause index from the wordings; versioned plan rulesets; rules engine with line steps; decision logic; LLM categorisation with verified citations; mock core (SOAP) and member lookup; adjudication evals | Gold payable exact on ≥ 18/20 (target 20/20); decision accuracy ≥ 18/20 |
-| 3 | Thu 24 | **M4 fraud, M6 core adapter, M7 change request** | Four detectors and the bill registry (pre-seeded with the 60-claim pack); SOAP adapter with sessions, retries, circuit breaker, idempotency, outbox and reconciliation, tested with fault injection; CR shipped as a new ruleset version with changelog and updated evals | Fraud precision and recall on the pack reported; adapter tests green under injected faults; CR evals green |
-| 4 | Fri 25 | **M5 workbench, G2 audit** | Login and seeded users; queue; claim view with page viewer and highlight boxes; adjudication table with citations; flags panel; approve and override with reasons; audit timeline; turnaround and override metrics | An officer can process a claim end to end in the browser |
-| 5 | Sat 26 | **Deploy and harden** | Mumbai VM, Compose, Caddy TLS, backups; eval hook enabled; all 60 claims through the live URL; failure drills (kill a worker, core down, slow core); bonus features as time allows (grounded officer chat, Hindi handwriting, on-prem guide) | Live link works in an incognito window; drills recover |
-| 6 | Sun 27 | **Docs and submission** | Final eval report; README, ARCHITECTURE and AI usage log; demo script; repo made public; submit by 20:00 (4 hours of buffer) | Submitted |
+| Fixed date (IST) | What it means for the plan |
+|---|---|
+| Wed 23 Dec, 10:00 | The change request unlocks. Phase 6 starts within the hour and interrupts whatever phase is running. |
+| Sun 27 Dec, 23:59 | Submission closes. We aim to submit by 20:00, leaving 4 hours of buffer. |
+| Until 31 Jan 2027 | The live link must keep working without us. |
+
+## Order, and why
+
+Scoring drives the order. 48 of 100 points come from accuracy on hidden claims (extraction 18,
+adjudication 20, fraud 10), so the end-to-end path through the eval hook comes first, accuracy is
+tuned with evals, and the workbench and polish come after. The rules engine (Phase 2) should exist
+before the change request lands, because the change request changes rules.
+
+Infrastructure is a parallel track. As soon as AWS access works, a walking skeleton (health check
+and eval hook) goes live in Mumbai, so every later phase ships to the real environment and
+Phase 7 hardens a running system instead of deploying for the first time.
+
+## Overview
+
+| Phase | Goal | Brief | Status |
+|---|---|---|---|
+| 0. Foundations | Understand the problem and set up the repo | M1 (draft) | Done |
+| 1. Ingestion and extraction | Turn uploaded files into structured, source-linked fields | M2, eval hook | Next |
+| 2. Adjudication | Compute the payable amount with a reason on every line | M3 | Planned |
+| 3. Fraud signals | Catch the four planted fraud patterns, with evidence | M4 | Planned |
+| 4. Core integration | Push decisions safely to the legacy SOAP core | M6 | Contract published; planned |
+| 5. Workbench and audit | Officers can trust a number, decide and be accountable | M5, G2 | Planned |
+| 6. Change request | Ship the client's mid-week change safely | M7 | Unlocks Wed 23 Dec, 10:00 |
+| 7. Deploy and harden | The live link survives evaluation unattended | G1, live link | AWS profile ready; waiting for sign-in |
+| 8. Bonus | Extra points once the core is solid | Bonus | If time allows |
+| 9. Submission | Hand in a complete, public, explainable repo | Checklist | Planned |
+
+## Phase details
+
+### Phase 0: Foundations (done)
+
+- **Scope:** claims-pack analysis, discovery, rollout plan, architecture, ADRs, agent rules,
+  workspace skeleton, CI.
+- **Exit criteria:** `make check` green; docs pushed. Met on 22 Dec.
+
+### Phase 1: Ingestion and extraction
+
+- **Scope:** Postgres schema and migrations; job queue (leases, backoff, dead letter); document
+  storage; intake (multi-file upload and SSRF-safe URL download); page rendering; Tesseract OCR
+  with word boxes; page classifier; LLM gateway (residency guard, record/replay cache, cost
+  tracking); extraction schemas per document type; grounding values to OCR boxes; field
+  resolution across documents; eval hook wired end to end; field-level evals.
+- **Exit criteria:** `make eval` reports field F1 on the 20 gold claims; the eval hook returns
+  `ready` for a local claim.
+
+### Phase 2: Adjudication
+
+- **Scope:** clause index from the policy wordings; versioned plan rulesets; rules engine with a
+  step trail on every line; decision logic; LLM categorisation of bill lines with verified
+  citations; member lookup through the core client (mock first).
+- **Exit criteria:** gold payable exact on at least 18 of 20 claims (target 20); decision
+  accuracy at least 18 of 20.
+
+### Phase 3: Fraud signals
+
+- **Scope:** the four detectors (`duplicate_bill`, `impossible_dates`, `total_mismatch`,
+  `name_age_mismatch`); a bill registry pre-seeded with the 60-claim pack; evidence for officers.
+- **Exit criteria:** precision and recall on the pack reported in the eval report.
+
+### Phase 4: Core integration
+
+- **Scope:** SOAP adapter for the published contract
+  ([`integration/core-soap-contract.md`](integration/core-soap-contract.md)); a session manager
+  for the 5-minute / 25-call limit; retries on `SYSTEM_BUSY` and timeouts; circuit breaker;
+  `RequestId` idempotency; transactional outbox; reconciliation; the core mock mirrors the
+  contract and injects faults.
+- **Exit criteria:** adapter tests green under injected faults; the owner's live smoke test
+  against the sandbox passes.
+
+### Phase 5: Workbench and audit
+
+- **Scope:** login and seeded users; queue; claim view with page viewer and highlight boxes;
+  adjudication table with citations; flags panel; approve and override with reasons; audit
+  timeline; turnaround and override metrics.
+- **Exit criteria:** an officer processes a claim end to end in the browser, and every action
+  appears in the audit trail.
+
+### Phase 6: Change request (starts Wed 23 Dec, 10:00)
+
+- **Scope:** the request restated in writing, with questions and an impact analysis, within the
+  hour; a new ruleset version; the new claim type; the new co-pay rule; evals before and after;
+  changelog.
+- **Exit criteria:** change-request evals green; `CHANGELOG.md` and
+  `docs/change-requests/CR-001.md` written.
+
+### Phase 7: Deploy and harden (parallel track)
+
+- **Scope:** AWS account baseline (MFA, budget alerts); one free-tier-eligible t4g.small in
+  Mumbai ([`deployment/aws.md`](deployment/aws.md)); Compose; TLS; backups; eval hook enabled;
+  all 60 claims through the live URL; failure drills (kill a worker, core down, slow core); a
+  credit forecast to 31 Jan.
+- **Exit criteria:** the live link works from an incognito window; drills recover; the
+  remaining credits cover the instance until 31 Jan.
+
+### Phase 8: Bonus
+
+- **Scope:** officer chat grounded on one claim's documents; Hindi handwriting; on-prem install
+  guide.
+- **Exit criteria:** each bonus feature has a test or a recorded demo.
+
+### Phase 9: Submission
+
+- **Scope:** final eval report; README, ARCHITECTURE and AI usage log; demo script; repo made
+  public; 3-line summary.
+- **Exit criteria:** submitted by 20:00 on Sun 27 Dec.
 
 ## Cut list (if we fall behind, cut from the top)
 

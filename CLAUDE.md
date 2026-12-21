@@ -4,7 +4,8 @@
 
 ## Notes for Claude Code
 
-- Read `ARCHITECTURE.md` before structural changes and `docs/build-plan.md` for today's scope.
+- Read `ARCHITECTURE.md` before structural changes and `docs/build-plan.md` for the scope of
+  the current phase.
 - If `CLAUDE.local.md` exists in the repo root, read and follow it as well (personal, local-only).
 - Use `uv run ...` for Python and `pnpm --dir apps/web ...` for the web app; prefer Makefile targets.
 - Claude API code lives only in `packages/claims-infra/src/claims_infra/llm/`. Model ids come from
