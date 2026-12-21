@@ -35,8 +35,8 @@ down: ## Stop the local stack
 logs: ## Follow stack logs
 	docker compose logs -f --tail=100
 
-eval: ## Run the evals and write a report to evals/reports/
-	uv run python -m claims_evals.run
+eval: ## Run the evals and write a report to evals/reports/ (replays recorded model answers: free)
+	uv run python -m claims_evals.run $(ARGS)
 
 llm-check: ## Check LLM keys, routes, prices and model ids (free calls only)
 	uv run python -m claims_infra.llm.check
