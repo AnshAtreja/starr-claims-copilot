@@ -1,0 +1,61 @@
+[project]
+name = "starr-claims-copilot"
+version = "0.1.0"
+description = "Starr Health Claims Copilot (uv workspace root)"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "httpx2>=2.18.1",
+  "mypy>=1.13",
+  "pytest>=8.3",
+  "ruff>=0.8",
+]
+
+[tool.uv.workspace]
+members = ["packages/*", "services/*", "evals"]
+
+[tool.pytest.ini_options]
+testpaths = ["packages", "services", "evals", "tests"]
+addopts = "--import-mode=importlib -q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["apps/web", "data", "storage"]
+src = [
+  "packages/claims-core/src",
+  "packages/claims-infra/src",
+  "services/api/src",
+  "services/worker/src",
+  "services/core-mock/src",
+  "evals/src",
+]
+
+[tool.ruff.lint]
+# DTZ catches naive datetimes; determinism matters for adjudication.
+select = ["E", "F", "I", "UP", "B", "SIM", "N", "RUF", "PT", "DTZ"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+explicit_package_bases = true
+mypy_path = [
+  "packages/claims-core/src",
+  "packages/claims-infra/src",
+  "services/api/src",
+  "services/worker/src",
+  "services/core-mock/src",
+  "evals/src",
+]
+files = [
+  "packages/claims-core/src",
+  "packages/claims-infra/src",
+  "services/api/src",
+  "services/worker/src",
+  "services/core-mock/src",
+  "evals/src",
+  "scripts",
+]
