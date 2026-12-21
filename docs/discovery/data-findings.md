@@ -117,3 +117,24 @@ Also consistent with the table above: CLM012 (Smart cataract → ₹40,000), CLM
   claim.
 - **Prescription content vs diagnosis** (for example eye drops on a pneumonia claim): too noisy in
   this pack to be a fraud signal; noted for discovery with the SIU team.
+
+## 6. What OCR showed across the whole pack (Phase 1 survey, 22 Dec)
+
+All 286 files of the 60 claims were rendered and read with Tesseract (about 17 s in all).
+
+- **Page types:** 72 bills, 60 ID cards, 60 discharge summaries, 60 prescriptions and 34 lab
+  reports. Keyword rules classify 285 of 286 pages confidently; the one unsure page is CLM020's
+  handwritten prescription photo, which is what the model fallback is for.
+- **Repeated bills inside a claim:** 12 claims carry two copies of the same bill (same bill
+  number and total, different scans): CLM007, 019, 024, 026, 032, 033, 036, 040, 043, 044, 048
+  and 059. Each is counted once in `total_billed`; the copy is kept as evidence for the
+  `duplicate_bill` signal.
+- **Tilt:** bill scans are often tilted by about 1 degree and phone photos by up to 4. Without
+  correction, Tesseract splits an amount from its description or puts a label and its value on
+  different rows (CLM005's diagnosis took the procedure's value). Deskewing pages and grouping
+  OCR rows along the measured slope fixed both.
+- **Digit misreads OCR cannot catch alone:** with OCR only, 4 of 20 gold totals are still wrong
+  (CLM002 reads 33,800 for 32,900; CLM003, 014 and 019 gain stray paise such as 139,300.90). The
+  line-sum check catches such a bill whenever its printed total was read correctly, and with a
+  model configured the bill is then re-read. With the vision model reading, all four totals are
+  right (Gemini Helium and Flash-Lite alike, 20 of 20).

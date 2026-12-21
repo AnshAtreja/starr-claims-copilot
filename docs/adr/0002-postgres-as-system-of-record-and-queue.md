@@ -26,3 +26,13 @@ causes them. Pushes to the core use a transactional outbox table on the same pri
   Redis) that can disagree after a crash.
 - **Kafka / SQS:** built for far larger streams; SQS also adds cloud lock-in that conflicts with
   the on-prem install.
+
+## Implementation notes (22 Dec)
+
+- Built in `claims_infra/queue.py`. Leases last 5 minutes; the worker extends its lease with a
+  heartbeat every third of that while a claim runs, so a slow claim is never handed to a second
+  worker, and a crashed worker's job returns to the queue within 5 minutes.
+- Every lease carries a random token (a fencing token). Complete, fail and extend match on it,
+  so a worker whose lease expired and was taken over cannot overwrite the new holder's result.
+- Failures that cannot pass on a retry (a corrupt file, an invalid LLM configuration, a residency
+  breach, an HTTP 404) are dead-lettered at once; others retry up to five times.

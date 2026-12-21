@@ -14,14 +14,14 @@ evals. Designed to run in India: an AWS Mumbai VM, or on-prem with the same Dock
 | Area | Requirement | Status |
 |---|---|---|
 | M1 | Discovery, architecture, rollout plan, data residency | Drafted: [`docs/discovery/`](docs/discovery/), [`ARCHITECTURE.md`](ARCHITECTURE.md) |
-| M2 | Ingestion: multi-file upload, page classification, structured extraction, async with retries and progress | Phase 1 (next); LLM gateway and Gemini adapter ready, live smoke test passed 22 Dec |
+| M2 | Ingestion: multi-file upload, page classification, structured extraction, async with retries and progress | Phase 1, built 22 Dec: multi-file claims through the eval hook (workbench upload in Phase 5), page rendering with deskew, OCR with word boxes, rule-first page classifier, vision model + OCR readings with deterministic checks and re-reads, fields resolved across documents; Postgres job queue with retries, dead letter, resume from the last stage and progress. Field F1 on the 20 gold claims: 1.000 with the vision model (₹2.58 per claim on Gemini Helium, ₹0.44 on Flash-Lite), 0.960 with OCR alone (free) |
 | M3 | Adjudication: deterministic rules + LLM clause interpretation with citations, reason on every line | Phase 2 |
 | M4 | Fraud and quality signals | Phase 3 |
 | M5 | Officer workbench: queue, source-linked fields, approve/override, turnaround metrics | Phase 5 |
 | M6 | SOAP core adapter: sessions, retries, idempotency, reconciliation | Phase 4; sandbox contract published: [`docs/integration/core-soap-contract.md`](docs/integration/core-soap-contract.md) |
 | M7 | Change request: new claim type and co-pay rule | Phase 6; unlocks Wed 23 Dec, 10:00 IST |
-| G1 | Reproducible evals: field F1, payable error, decision accuracy, rupee cost, latency per step | From Phase 1 |
-| G2 | Audit trail of every automated and human decision | From Phase 1; timeline in Phase 5 |
+| G1 | Reproducible evals: field F1, payable error, decision accuracy, rupee cost, latency per step | `make eval` reports field F1, ₹ per claim and latency per step (Phase 1); payable and decision accuracy from Phase 2 |
+| G2 | Audit trail of every automated and human decision | Append-only, hash-chained `audit_events` with a chain verifier (Phase 1); timeline in Phase 5 |
 | Bonus | Hindi handwriting, grounded officer chat, Docker Compose on-prem install | Phase 8 |
 
 ## How it works
@@ -46,8 +46,16 @@ cp .env.example .env          # then fill in secrets (never commit .env)
 make install                  # Python workspace + dev tools
 make llm-check                # LLM keys, routes and model ids (free); needs GEMINI_API_KEY
 make data FROM=~/Downloads/starr_claims_v1   # or plain `make data` to download the pack
-make check                    # lint, format check, strict types, tests
-make up                       # local stack (Postgres today; services join as they land)
+make up                       # local stack: Postgres on localhost:15432
+make check                    # lint, format check, strict types, tests (database tests need `make up`)
+```
+
+Process a claim end to end on your machine (free: OCR only, no model calls):
+
+```bash
+EVAL_HOOK_ENABLED=true make api                    # terminal 1: API on :8080
+EVAL_HOOK_ENABLED=true EXTRACT_WITH_MODEL=false make worker   # terminal 2
+make submit CLAIM=CLM001                           # terminal 3: sends the pack's CLM001, waits for ready
 ```
 
 ## Eval hook (automated tests)
@@ -59,6 +67,12 @@ Enabled with `EVAL_HOOK_ENABLED=true`. The contract is kept exactly as specified
 - `GET <status_url>` → `{"status": "queued|processing|ready|failed", "result": {"decision":
   "approve|partial|reject|query", "payable_amount", "fields": {"patient_name", "admission_date",
   "discharge_date", "diagnosis", "total_billed"}, "fraud_flags": [...]}}`
+
+Each item of `files` may be a URL (http or https; downloaded only from public addresses), a
+`data:` URI or bare base64 string, or an object with `url` or base64 `content` and an optional
+`name`. Sending the same request twice returns the same status URL. `result` is `null` until the
+claim is `ready`. Until adjudication lands (Phase 2) every claim's draft decision is `query` with
+nothing payable.
 
 ## Test logins
 
@@ -98,4 +112,6 @@ documents under my direction; I review the changes and keep the decisions in `do
 |---|---|---|
 | 21-22 Dec | Surveyed the claims pack (page renders, OCR sample, hash checks), diagnosed the unreachable SOAP host, recomputed gold-set amounts from the documents, drafted the discovery, architecture and ADR documents, scaffolded the workspace, CI and agent rules | Chose the stack (Python + React/Vite), the Claude API for the pilot, a Mumbai VM for hosting, and a private repo until submission |
 | 22 Dec | Read the relocated SOAP sandbox's published contract (without credentials) and updated the integration design; researched the AWS free-plan limits and sized the deployment; created a local AWS CLI profile; reworked the build plan into phases | Asked for a phased plan; supplied the new sandbox URL; opened the AWS account on the free plan; does every sign-in personally |
+| 22 Dec | Phase 1: surveyed OCR on all 286 pack files, then built page rendering with deskew, OCR row grouping, the page classifier, the OCR and vision-model readers, checks and re-reads, resolution across documents, the eval runner, the Postgres schema, job queue, audit chain, SSRF-safe downloader, worker and eval hook, with unit, database and end-to-end tests | Asked for Phase 1; ran nothing billed without approval (every eval so far is OCR-only and free) |
+| 22 Dec | Added a spending cap to the eval runner, piloted the paid eval on 2 claims (₹5.04), then compared OCR only, Gemini Helium and Gemini Flash-Lite on the 20 gold claims (₹53.14) | Approved the paid run with a budget of about $1-2 (at most ₹170); ₹58 spent in all |
 | 22 Dec | Compared OpenAI, Gemini and Claude prices and India-residency options from the providers' own documentation; designed per-task model routes; built the provider-neutral LLM gateway core with tests; then compared Gemini models per task, built the Gemini adapter, timeouts and fallbacks, and checked Bedrock's India profiles with read-only AWS calls | Raised the cost question and asked for switchable providers; chose Gemini as the first provider; created and funded the key, kept it out of chat, and approved the live smoke test (3 calls, $0.0032) |

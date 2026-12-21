@@ -101,14 +101,20 @@ Eval hook status mapping: `received` → `queued`; `processing` → `processing`
 
 One `process_claim` job per claim runs the stages in order. Every stage is idempotent and
 persists its output, so a retry resumes after the last completed stage. Pages are processed
-concurrently inside a stage (bounded semaphore), and every stage writes a `stage_runs` row
-(timings for the latency metrics) plus audit events.
+concurrently inside a stage (bounded semaphore), every stage writes a `stage_runs` row (timings
+for the latency metrics), and every decision writes an audit event.
+
+Built in Phase 1 (22 Dec): stages 1-7, with dedupe done inside resolve. A retried claim reloads
+its pages, OCR words, page types and readings from Postgres and runs only what is missing
+(`services/worker/src/claims_worker/checkpoint.py`). The worker extends its job lease with a
+heartbeat while a claim runs, and every lease carries a fencing token, so a worker that lost its
+lease can no longer complete or fail the job.
 
 | # | Stage | What it does | LLM | Output | Idempotency key |
 |---|---|---|---|---|---|
 | 1 | intake | Accept uploads or download URLs (SSRF-safe), store originals content-addressed | - | `claim_files` | file SHA-256 |
 | 2 | normalise | Split PDFs into pages, render PNG at fixed DPI, fix EXIF rotation, perceptual hash | - | `pages` | file hash + page index |
-| 3 | ocr | Tesseract words with boxes and confidences | - | `page_ocr` | page hash + engine version |
+| 3 | ocr | Tesseract words with boxes, confidences and line numbers | - | `pages.ocr` | page hash + engine version |
 | 4 | classify | Keyword and layout rules → bill / discharge / prescription / ID / lab / other; LLM only when unsure | fallback | `pages.doc_type` | page hash + classifier version |
 | 5 | extract | Vision LLM with a per-type JSON schema; each value grounded to OCR boxes | yes | `extracted_fields`, `line_items` | model + prompt version + image hash |
 | 6 | dedupe | Duplicate pages inside the claim excluded from totals | - | `pages.duplicate_of` | deterministic |
@@ -141,6 +147,14 @@ concurrently inside a stage (bounded semaphore), and every stage writes a `stage
   consistent discharge date.
 - `total_billed` is the sum of the bill's line items. A different printed total is evidence of
   tampering (`total_mismatch`), not the billed amount (gold-set finding, CLM008).
+- **As built (Phase 1):** pages are deskewed before OCR (projection profile, coarse then fine
+  pass), and OCR rows are grouped along the page's measured slope, so a tilted phone photo keeps
+  each label on the same row as its value. The OCR reader is label-based and needs no model; it
+  is the free baseline and the fallback when no model answers. The two readings merge with fixed
+  confidence levels: both agree 0.95; model only, found on the page 0.80; disagree or not found
+  0.60 (the OCR value is kept as the alternative); OCR only, OCR confidence x 0.8. A bill that
+  fails a check (lines vs total, room rate x days, unreadable amount) is re-read on the
+  `reread_page` route, and the re-read is kept only if it leaves fewer problems.
 
 ## 7. Adjudication
 
@@ -248,6 +262,13 @@ Enabled only when `EVAL_HOOK_ENABLED=true`.
   "admission_date", "discharge_date", "diagnosis", "total_billed"}, "fraud_flags": [...]}}`.
 - `network` is stored on the claim. We read it as the network-hospital indicator (clause 1.2);
   this is an open question to the client (`docs/discovery/discovery.md`).
+- The brief shows the items of `files` only as `...`, so the hook reads them liberally: a URL, a
+  `data:` URI or bare base64 string, or an object with `url` or base64 `content` (and an
+  optional `name`). Inline files are checked and stored at once; URLs are downloaded by the
+  worker. Plain http is accepted as well as https: the SSRF risk is the destination, and every
+  hop must resolve only to public addresses on ports 80 or 443.
+- The POST answers 200 (the brief names no code). The same request sent again returns the same
+  status URL and is processed once. `result` is `null` until the status is `ready`.
 
 ## 11. Data model
 
@@ -274,8 +295,7 @@ erDiagram
 |---|---|
 | `claims` | One row per claim: external id, policy no, source (upload, eval hook, seed), network flag, claim type, status, progress, current draft decision and payable |
 | `claim_files` | Originals: name, source URL, SHA-256, MIME, size, storage key |
-| `pages` | Rendered pages: image key, size, perceptual hash, doc type and confidence, classifier, duplicate-of |
-| `page_ocr` | OCR words with boxes and confidences (JSONB) per page and engine version |
+| `pages` | Rendered pages: image key, size, SHA-256 and perceptual hash, OCR words with boxes (JSONB) and engine, doc type, classifier, reader, duplicate-of |
 | `extracted_fields` | Field values per page: raw and normalised value, confidence, method, box, LLM call id |
 | `line_items` | Bill lines: description, amount, category, category method and clause, confidence, box |
 | `member_snapshots` | Plan, DOB, sum insured, first policy start date; source (core, mock, ID card) and fetch time |
@@ -288,8 +308,14 @@ erDiagram
 | `stage_runs` | Per stage: start, end, duration, attempt, error |
 | `llm_calls` | Provider and model, task, region, prompt version, tokens, cost, latency, outcome (ok, cache hit, invalid output, incomplete, provider error) with its reason, request hash |
 | `bill_fingerprints` | Normalised hospital, bill no, patient, dates, total, perceptual hash; indexed for cross-claim lookup |
-| `audit_events` | Append-only, hash-chained: time, actor, claim, event type, payload, previous hash, hash |
+| `llm_replies` | Record/replay cache: one stored reply per request hash, so a retried claim pays nothing |
+| `audit_events` | Append-only, hash-chained: time, actor, claim, event type, payload, previous hash, hash; a trigger refuses UPDATE and DELETE |
 | `users` | Officers, supervisors, admins: password hash, role |
+
+Built in migration `0001_phase1.sql`: `claims`, `claim_files`, `pages`, `extracted_fields`,
+`line_items`, `jobs`, `stage_runs`, `llm_calls`, `llm_replies` and `audit_events`. The other
+tables arrive with their phases. Migrations are plain SQL, applied once each under an advisory
+lock by whichever process starts first.
 
 ## 12. Security, privacy and residency
 

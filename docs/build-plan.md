@@ -26,7 +26,7 @@ Phase 7 hardens a running system instead of deploying for the first time.
 | Phase | Goal | Brief | Status |
 |---|---|---|---|
 | 0. Foundations | Understand the problem and set up the repo | M1 (draft) | Done |
-| 1. Ingestion and extraction | Turn uploaded files into structured, source-linked fields | M2, eval hook | Next |
+| 1. Ingestion and extraction | Turn uploaded files into structured, source-linked fields | M2, eval hook | Done 22 Dec |
 | 2. Adjudication | Compute the payable amount with a reason on every line | M3 | Planned |
 | 3. Fraud signals | Catch the four planted fraud patterns, with evidence | M4 | Planned |
 | 4. Core integration | Push decisions safely to the legacy SOAP core | M6 | Contract published; planned |
@@ -55,6 +55,12 @@ Phase 7 hardens a running system instead of deploying for the first time.
 - **Exit criteria:** `make eval` reports field F1 on the 20 gold claims; the report compares at
   least two route configurations on field F1 and ₹ per claim; the eval hook returns `ready` for
   a local claim.
+- **Status (22 Dec):** done; all three exit criteria met. Field F1 on the 20 gold claims: 1.000
+  with Gemini Helium reading (₹2.58 per claim, 8.3 s), 1.000 with Gemini Flash-Lite (₹0.44 per
+  claim, 5.0 s), 0.960 with OCR alone (₹0, 1.8 s): `evals/reports/2026-12-22-fields.md`. The
+  eval hook returns `ready` through Postgres and a separate worker process (CLM001 in 5.3 s).
+  Helium stays the default reader until Phase 2's payable-error metric, which also scores line
+  items, compares the two models.
 
 ### Phase 2: Adjudication
 
