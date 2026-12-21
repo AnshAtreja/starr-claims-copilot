@@ -1,0 +1,28 @@
+# ADR-0002: Postgres is the system of record and the job queue
+
+- Status: accepted
+- Date: 2026-12-21
+
+## Context
+Claims processing is asynchronous: the eval hook and uploads must return immediately, while OCR,
+model calls (seconds each) and the core system (2-6 s, expiring sessions) run in the background
+with retries and progress. Volume is ~40,000 claims a month, about 2,000 per working day.
+
+## Decision
+Use a `jobs` table in Postgres. Workers claim jobs with `SELECT ... FOR UPDATE SKIP LOCKED`, hold
+a lease with an expiry, retry with exponential backoff and full jitter, and dead-letter after a
+maximum number of attempts. Jobs are enqueued in the same transaction as the state change that
+causes them. Pushes to the core use a transactional outbox table on the same principle.
+
+## Consequences
+- No lost or phantom jobs: a claim row and its job commit or roll back together.
+- One stateful system to operate, back up and secure, which matters on-prem.
+- Queue state is plain SQL, easy to inspect from the workbench and in incidents.
+- Throughput is far above need (Postgres handles thousands of `SKIP LOCKED` claims a second);
+  if volume grew by orders of magnitude we would move the queue, not the data.
+
+## Alternatives considered
+- **Redis + RQ/Arq/Celery:** a second stateful system and dual writes (state in Postgres, job in
+  Redis) that can disagree after a crash.
+- **Kafka / SQS:** built for far larger streams; SQS also adds cloud lock-in that conflicts with
+  the on-prem install.

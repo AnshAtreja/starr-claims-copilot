@@ -1,0 +1,29 @@
+# ADR-0005: Build to an interface and a mock core while the sandbox is down
+
+- Status: accepted
+- Date: 2026-12-21
+
+## Context
+The hosted SOAP sandbox (`d1qs58m00pgcoj.cloudfront.net`) had no DNS record on 21 Dec, from three
+independent resolvers, while the claims-pack host on the same CDN resolved. Member details (plan,
+age, sum insured, first policy start date) live only in the core system. Waiting for the
+organisers would block adjudication work.
+
+## Decision
+Define a `CoreClient` port (`get_member`, `submit_decision`, `get_claim_status`) and build two
+adapters: the real SOAP client and `services/core-mock`, a SOAP/XML service that reproduces the
+brief's behaviour (login sessions that expire, 2-6 s latency, injectable faults, duplicate
+submissions). The adapter is chosen by `CORE_USE_MOCK`. The blocker and its evidence went to the
+organisers immediately.
+
+## Consequences
+- The session, retry and idempotency logic is tested deterministically, including failure modes
+  the real sandbox would rarely show on demand.
+- When the sandbox returns, only the SOAP envelope mapping may need adjusting to the real WSDL;
+  a smoke test confirms it.
+- Until then, member data comes from ID cards (marked unverified), and the first policy start
+  date, which only the core holds, is taken from the mock.
+
+## Alternatives considered
+- **Wait for the sandbox:** loses days with no guarantee of a fix.
+- **Hard-code member data:** cannot exercise sessions, retries or idempotency, which are graded.

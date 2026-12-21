@@ -1,0 +1,96 @@
+# Starr Health Claims Copilot
+
+A claims copilot for a health insurer. It reads messy claim documents (scans, phone photos,
+handwriting), extracts the facts with links back to the source page, adjudicates against the
+policy wording with a deterministic rules engine and cited clauses, flags fraud, and gives claims
+officers a workbench to approve or override. Decisions go to the insurer's legacy SOAP core
+through an idempotent, retrying adapter, and everything is audited and measured by reproducible
+evals. Designed to run in India: an AWS Mumbai VM, or on-prem with the same Docker Compose stack.
+
+> Status: in active development (21-27 Dec 2026). The table below shows what is live.
+
+## Feature status
+
+| Area | Requirement | Status |
+|---|---|---|
+| M1 | Discovery, architecture, rollout plan, data residency | Drafted: [`docs/discovery/`](docs/discovery/), [`ARCHITECTURE.md`](ARCHITECTURE.md) |
+| M2 | Ingestion: multi-file upload, page classification, structured extraction, async with retries and progress | Planned (22 Dec) |
+| M3 | Adjudication: deterministic rules + LLM clause interpretation with citations, reason on every line | Planned (23 Dec) |
+| M4 | Fraud and quality signals | Planned (24 Dec) |
+| M5 | Officer workbench: queue, source-linked fields, approve/override, turnaround metrics | Planned (25 Dec) |
+| M6 | SOAP core adapter: sessions, retries, idempotency, reconciliation | Planned (24 Dec), mock core first |
+| M7 | Change request: new claim type and co-pay rule | Unlocks 23 Dec 10:00 |
+| G1 | Reproducible evals: field F1, payable error, decision accuracy, rupee cost, latency per step | Planned (from 22 Dec) |
+| G2 | Audit trail of every automated and human decision | Planned (from 22 Dec) |
+| Bonus | Hindi handwriting, grounded officer chat, Docker Compose on-prem install | Planned (26 Dec) |
+
+## How it works
+
+```
+upload / eval hook → render pages → OCR (in-region) → classify → vision extraction (grounded to OCR boxes)
+→ resolve fields across documents → member lookup (SOAP core) → rules engine (cited clauses)
+→ fraud detectors → draft decision → officer approves or overrides → outbox → SOAP core
+```
+
+The model reads; deterministic code decides every rupee. See [`ARCHITECTURE.md`](ARCHITECTURE.md)
+for the design, data model and trade-offs, and [`docs/adr/`](docs/adr/) for the decisions behind
+it.
+
+## Quickstart (local)
+
+Prerequisites: Python 3.12 with [uv](https://docs.astral.sh/uv/), Docker, Tesseract
+(`brew install tesseract`); Node 20 with pnpm once the web app lands.
+
+```bash
+cp .env.example .env          # then fill in secrets (never commit .env)
+make install                  # Python workspace + dev tools
+make data FROM=~/Downloads/starr_claims_v1   # or plain `make data` to download the pack
+make check                    # lint, format check, strict types, tests
+make up                       # local stack (Postgres today; services join as they land)
+```
+
+## Eval hook (automated tests)
+
+Enabled with `EVAL_HOOK_ENABLED=true`. The contract is kept exactly as specified:
+
+- `POST /api/eval/claims` with `{"claim_id", "policy_number", "files": ["<url>", ...], "network": true}`
+  → `{"status_url"}`
+- `GET <status_url>` → `{"status": "queued|processing|ready|failed", "result": {"decision":
+  "approve|partial|reject|query", "payable_amount", "fields": {"patient_name", "admission_date",
+  "discharge_date", "diagnosis", "total_billed"}, "fraud_flags": [...]}}`
+
+## Test logins
+
+Demo users are seeded when the workbench lands (25 Dec) and will be listed here.
+
+## Repository layout
+
+```
+apps/web/               officer workbench (React + Vite + TypeScript)
+packages/claims-core/   pure domain: rules engine, fraud detectors, field resolution
+packages/claims-infra/  adapters: Postgres, queue, storage, OCR, LLM gateway, SOAP client
+services/api/           FastAPI: workbench API and eval hook
+services/worker/        claim pipeline and core-sync workers
+services/core-mock/     mock of the legacy SOAP core (sessions, latency, faults)
+evals/                  eval runner and committed reports
+docs/                   discovery, rollout plan, build plan, ADRs
+```
+
+## Documentation
+
+- [`ARCHITECTURE.md`](ARCHITECTURE.md): system design, data model, trade-offs
+- [`docs/discovery/discovery.md`](docs/discovery/discovery.md): stakeholders, process, open questions, blockers
+- [`docs/discovery/data-findings.md`](docs/discovery/data-findings.md): what the claims pack taught us, with worked examples
+- [`docs/discovery/rollout-plan.md`](docs/discovery/rollout-plan.md): 5-officer pilot, success metrics, risks, data residency
+- [`docs/build-plan.md`](docs/build-plan.md): day-by-day plan and cut list
+- [`docs/adr/`](docs/adr/): architecture decision records
+- [`AGENTS.md`](AGENTS.md): engineering rules for contributors and coding agents
+
+## AI usage log
+
+I use an AI coding assistant (Claude Code) as a pair programmer. It explores data, drafts code and
+documents under my direction; I review the changes and keep the decisions in `docs/adr/`.
+
+| Date | What the assistant did | Owner decisions and checks |
+|---|---|---|
+| 21-22 Dec | Surveyed the claims pack (page renders, OCR sample, hash checks), diagnosed the unreachable SOAP host, recomputed gold-set amounts from the documents, drafted the discovery, architecture and ADR documents, scaffolded the workspace, CI and agent rules | Chose the stack (Python + React/Vite), the Claude API for the pilot, a Mumbai VM for hosting, and a private repo until submission |
