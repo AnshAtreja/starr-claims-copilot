@@ -2,15 +2,20 @@
 
 import asyncio
 from io import BytesIO
+from pathlib import Path
 
 from PIL import Image
 
-from claims_core.contract import DocType
+from claims_core.contract import Decision, DocType
 from claims_core.ocr import Box, OcrPage, OcrWord
 from claims_core.readings import PageReading, reading_from_text
 from claims_infra.errors import LlmUnavailableError
+from claims_infra.rulesets import load_rulebook
 from claims_worker.context import ClaimFile, ClaimRun, Deps
 from claims_worker.pipeline import run_pipeline
+from claims_worker.stages.adjudicate import NO_PLAN
+
+BOOK = load_rulebook(Path(__file__).resolve().parents[3] / "rulesets")
 
 SUMMARY = [
     "Apollo Lite Clinic",
@@ -92,13 +97,23 @@ OCR = {600: ocr_page(SUMMARY), 640: ocr_page(BILL)}
 
 def test_ocr_only_reads_every_field_and_times_every_stage() -> None:
     run = claim()
-    asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), None)))
+    asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), None, BOOK)))
     assert run.facts is not None
     assert run.facts.value("patient_name") == "Venkat Pillai"
     assert run.facts.value("diagnosis") == "Dengue fever"
     assert run.facts.value("total_billed") == "112800.90"  # OCR alone keeps its misread digit
-    assert set(run.stage_ms) == {"normalise", "ocr", "classify", "extract", "resolve"}
+    assert set(run.stage_ms) == {
+        "normalise", "ocr", "classify", "extract", "resolve", "member", "adjudicate",
+    }  # fmt: skip
     assert {page.read_by for page in run.pages} == {"ocr"}
+
+
+def test_a_claim_without_an_id_card_ends_undecided_for_an_officer() -> None:
+    run = claim()
+    asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), None, BOOK)))
+    assert run.outcome is not None
+    assert run.outcome.decision is Decision.QUERY
+    assert run.outcome.reasons == (NO_PLAN,)
 
 
 def test_a_bill_that_does_not_add_up_is_reread_by_the_stronger_route() -> None:
@@ -112,7 +127,7 @@ def test_a_bill_that_does_not_add_up_is_reread_by_the_stronger_route() -> None:
     second = {"bill.png#1": reading_from_text("bill.png#1", DocType.BILL, total, fixed)}
     reader = FakeReader(first, second)
     run = claim()
-    asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), reader)))
+    asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), reader, BOOK)))
     assert run.facts is not None
     assert run.facts.value("total_billed") == "112800.00"
     assert ("bill.png#1", True) in reader.reads
@@ -122,7 +137,7 @@ def test_a_bill_that_does_not_add_up_is_reread_by_the_stronger_route() -> None:
 def test_when_the_model_is_unavailable_the_page_keeps_its_ocr_reading() -> None:
     reader = FakeReader({}, {})
     run = claim()
-    asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), reader)))
+    asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), reader, BOOK)))
     assert run.facts is not None
     assert run.facts.value("patient_name") == "Venkat Pillai"
     assert all(page.read_by == "ocr" and page.notes for page in run.pages)
@@ -131,6 +146,6 @@ def test_when_the_model_is_unavailable_the_page_keeps_its_ocr_reading() -> None:
 def test_running_again_resumes_instead_of_repeating_work() -> None:
     ocr = FakeOcr(OCR)
     run = claim()
-    asyncio.run(run_pipeline(run, Deps(ocr, None)))
-    asyncio.run(run_pipeline(run, Deps(ocr, None)))
+    asyncio.run(run_pipeline(run, Deps(ocr, None, BOOK)))
+    asyncio.run(run_pipeline(run, Deps(ocr, None, BOOK)))
     assert ocr.calls == 2  # one per page, from the first run only

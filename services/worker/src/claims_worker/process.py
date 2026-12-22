@@ -1,18 +1,15 @@
 """The process_claim job: intake, the pipeline with a checkpoint after every stage, the result.
 
-Until adjudication arrives (Phase 2) every claim's draft decision is `query` with nothing payable:
-it goes to an officer, the safe default for a system that has not decided.
+The draft decision and payable come from the adjudicate stage; fraud flags arrive in Phase 3.
 """
 
 from dataclasses import dataclass
-from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 import httpx2
 from psycopg_pool import AsyncConnectionPool
 
-from claims_core.contract import Decision
 from claims_core.eval_result import eval_result
 from claims_infra.db.audit import append_event
 from claims_infra.db.claims_repo import get_claim, get_files, save_outcome, set_status
@@ -26,7 +23,6 @@ from claims_worker.context import Deps
 from claims_worker.intake import fetch_files
 from claims_worker.pipeline import run_pipeline
 
-PHASE_1_DECISION = Decision.QUERY
 FINISHED = {"ready", "in_review", "decided", "synced", "sync_retrying"}
 
 
@@ -61,13 +57,17 @@ async def _process(job: Job, ctx: WorkerContext, claim_id: UUID) -> None:
     files = await fetch_files(ctx.pool, ctx.storage, ctx.client, claim_id, max_bytes=max_bytes)
     file_ids = {f.name: row.id for f, row in zip(files, file_rows, strict=True)}
     store = ClaimStore(ctx.pool, ctx.storage, claim_id, attempt=job.attempts, file_ids=file_ids)
-    run = await store.load(files)
+    run = await store.load(files, policy_number=claim.policy_number)
     await run_pipeline(run, ctx.deps, on_stage=store.on_stage)
     assert run.facts is not None, "the resolve stage always produces facts"
-    result = eval_result(run.facts, decision=PHASE_1_DECISION, payable=Decimal(0), flags=())
+    assert run.outcome is not None, "the adjudicate stage always produces an outcome"
+    outcome = run.outcome
+    result = eval_result(run.facts, decision=outcome.decision, payable=outcome.payable, flags=())
     facts = facts_to_json(run.facts, {key: str(page_id) for key, page_id in store.page_ids.items()})
     async with ctx.pool.connection() as conn:
-        await save_outcome(conn, claim_id, facts=facts, result=result)
+        await save_outcome(
+            conn, claim_id, facts=facts, result=result, adjudication_id=store.adjudication_id
+        )
 
 
 async def mark_failed(ctx: WorkerContext, claim_id: UUID, error: str) -> None:

@@ -1,8 +1,8 @@
 """A claim's whole path: the eval hook queues it, a worker processes it, the status URL reports it.
 
-Real Postgres, storage, PDF rendering, page classification, OCR reading and field resolution; only
-the OCR engine is a stand-in (it returns fixed words), so the test is fast and deterministic.
-Skipped when no Postgres is reachable.
+Real Postgres, storage, PDF rendering, page classification, OCR reading, field resolution, rulesets
+and adjudication; only the OCR engine is a stand-in (it returns fixed words), so the test is fast
+and deterministic. Skipped when no Postgres is reachable.
 """
 
 import asyncio
@@ -27,6 +27,7 @@ from claims_infra.db.claims_repo import NewClaim, NewFile, create_claim, get_cla
 from claims_infra.db.pages_repo import load_pages
 from claims_infra.db.pool import Pool
 from claims_infra.queue import JobQueue
+from claims_infra.rulesets import load_rulebook
 from claims_infra.settings import Settings
 from claims_infra.storage import LocalStorage
 from claims_worker.calls import ClaimCallSink
@@ -34,6 +35,8 @@ from claims_worker.context import Deps
 from claims_worker.process import WorkerContext, process_claim
 
 type PoolFactory = Callable[[], AbstractAsyncContextManager[Pool]]
+
+BOOK = load_rulebook(Path(__file__).resolve().parents[2] / "rulesets")
 
 BILL = (
     "CITY CARE HOSPITAL",
@@ -55,6 +58,15 @@ SUMMARY = (
     "Date of Discharge: 12/11/2026",
     "Diagnosis: Acute gastroenteritis (A09)",
 )
+CARD = (
+    "STARR HEALTH INSURANCE",
+    "MEMBER ID CARD",
+    "Member Name: Ravi Kumar",
+    "Policy No: SH-12345",
+    "Plan: Starr Smart Health",
+    "DOB: 01/05/1980",
+    "Sum Insured: 5,00,000",
+)
 EXPECTED_FIELDS = {
     "patient_name": "Ravi Kumar",
     "admission_date": "2026-11-10",
@@ -71,11 +83,11 @@ def pdf(width_pt: int) -> bytes:
     return buffer.getvalue()
 
 
-BILL_PDF, SUMMARY_PDF = pdf(360), pdf(432)  # rendered about 1000 and 1200 pixels wide
+BILL_PDF, SUMMARY_PDF, CARD_PDF = pdf(360), pdf(432), pdf(504)  # ~1000, 1200, 1400 px wide
 
 
 class StandInOcr:
-    """Returns the words of the bill or the summary, laid out in rows, by the page's width."""
+    """Returns the words of the bill, summary or ID card, laid out in rows, by the page's width."""
 
     engine = "stand-in"
 
@@ -86,7 +98,7 @@ class StandInOcr:
         self.calls += 1
         with Image.open(io.BytesIO(image)) as page:
             width, height = page.size
-        rows = BILL if width < 1100 else SUMMARY
+        rows = BILL if width < 1100 else SUMMARY if width < 1300 else CARD
         words: list[OcrWord] = []
         for line, text in enumerate(rows):
             x, y = 60, 80 + line * 60
@@ -121,7 +133,7 @@ async def work_one_job(settings: Settings, pool: Pool, ocr: StandInOcr,
     assert job is not None
     async with httpx2.AsyncClient(trust_env=False) as client:
         storage = LocalStorage(Path(settings.storage_local_root))
-        deps = Deps(ocr, reader, concurrency=1)
+        deps = Deps(ocr, reader, BOOK, concurrency=1)
         ctx = WorkerContext(pool, storage, client, deps, ClaimCallSink(), settings)
         await process_claim(job, ctx)
     await queue.complete(job)
@@ -137,6 +149,7 @@ def test_the_eval_hook_returns_ready_with_the_contract_shape(
         "files": [
             base64.b64encode(BILL_PDF).decode(),
             {"name": "discharge.pdf", "content": base64.b64encode(SUMMARY_PDF).decode()},
+            {"name": "card.pdf", "content": base64.b64encode(CARD_PDF).decode()},
         ],
         "network": True,
     }
@@ -163,9 +176,33 @@ def test_the_eval_hook_returns_ready_with_the_contract_shape(
     assert payload["status"] == "ready"
     assert set(payload["result"]) == {"decision", "payable_amount", "fields", "fraud_flags"}
     assert payload["result"]["fields"] == EXPECTED_FIELDS
-    assert payload["result"]["decision"] in {"approve", "partial", "reject", "query"}
-    assert isinstance(payload["result"]["payable_amount"], int | float)
+    # Smart plan, 1% of Rs 5,00,000 = Rs 5,000 a day; the Rs 2,000 room is within it
+    assert payload["result"]["decision"] == "approve"
+    assert payload["result"]["payable_amount"] == 5500
     assert payload["result"]["fraud_flags"] == []
+
+    async def stored() -> None:
+        async with db() as pool, pool.connection() as conn:
+            row = await (await conn.execute(
+                "select id, ruleset_version, decision, payable from adjudications"
+            )).fetchone()  # fmt: skip
+            assert row is not None
+            assert (row["ruleset_version"], row["decision"]) == ("smart-2026.1", "approve")
+            lines = await (await conn.execute(
+                "select category, category_source, citation, steps from adjudication_lines"
+                " where adjudication_id = %s order by position", (row["id"],),
+            )).fetchall()  # fmt: skip
+            assert [line["category"] for line in lines] == ["room_rent", "doctor_visits"]
+            assert all(line["citation"]["clause_id"] for line in lines)
+            events = await (await conn.execute(
+                "select event_type, payload from audit_events order by id"
+            )).fetchall()  # fmt: skip
+            types = [event["event_type"] for event in events]
+            assert types.index("adjudicated") < types.index("draft_decision")
+            draft = events[types.index("draft_decision")]["payload"]
+            assert draft["adjudication_id"] == str(row["id"])
+
+    asyncio.run(stored())
 
 
 def test_the_hook_is_hidden_unless_enabled(database_url: str, tmp_path: Path) -> None:

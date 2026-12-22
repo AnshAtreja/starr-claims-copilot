@@ -8,6 +8,7 @@ from uuid import UUID
 from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
+from claims_infra.db.adjudications_repo import save_adjudication
 from claims_infra.db.claims_repo import record_stage, set_status
 from claims_infra.db.pages_repo import (
     NewPage,
@@ -24,7 +25,10 @@ from claims_worker.context import ClaimFile, ClaimRun, Page, StageResult
 
 type Conn = AsyncConnection[dict[str, Any]]
 
-PROGRESS = {"normalise": 15, "ocr": 35, "classify": 45, "extract": 85, "resolve": 95}
+PROGRESS = {
+    "normalise": 15, "ocr": 35, "classify": 45, "extract": 80, "resolve": 85, "member": 88,
+    "adjudicate": 95,
+}  # fmt: skip
 
 
 class ClaimStore:
@@ -40,9 +44,10 @@ class ClaimStore:
         self._pool, self._storage, self._claim_id = pool, storage, claim_id
         self._attempt, self._file_ids = attempt, file_ids
         self.page_ids: dict[str, UUID] = {}  # page key -> pages.id
+        self.adjudication_id: UUID | None = None
 
-    async def load(self, files: list[ClaimFile]) -> ClaimRun:
-        run = ClaimRun(str(self._claim_id), files)
+    async def load(self, files: list[ClaimFile], *, policy_number: str | None) -> ClaimRun:
+        run = ClaimRun(str(self._claim_id), files, policy_number)
         names = {file_id: name for name, file_id in self._file_ids.items()}
         async with self._pool.connection() as conn:
             stored = await load_pages(conn, self._claim_id)
@@ -107,6 +112,16 @@ class ClaimStore:
             ids = self.page_ids
             await set_duplicates(conn, {ids[k]: ids[v] for k, v in run.facts.duplicates.items()})
 
+    async def _save_nothing(self, conn: Conn, run: ClaimRun) -> None:
+        """The member snapshot is saved with the adjudication it was used for."""
+
+    async def _save_adjudication(self, conn: Conn, run: ClaimRun) -> None:
+        if run.claim_input is None or run.adjudication is None or run.outcome is None:
+            return  # no ruleset applied: the undecided outcome is saved with the claim
+        self.adjudication_id = await save_adjudication(
+            conn, self._claim_id, run.claim_input, run.adjudication, run.outcome, self.page_ids
+        )
+
 
 _SAVERS: dict[str, Callable[[ClaimStore, Conn, ClaimRun], Awaitable[None]]] = {
     "normalise": ClaimStore._save_pages,
@@ -114,4 +129,6 @@ _SAVERS: dict[str, Callable[[ClaimStore, Conn, ClaimRun], Awaitable[None]]] = {
     "classify": ClaimStore._save_classes,
     "extract": ClaimStore._save_readings,
     "resolve": ClaimStore._save_duplicates,
+    "member": ClaimStore._save_nothing,
+    "adjudicate": ClaimStore._save_adjudication,
 }

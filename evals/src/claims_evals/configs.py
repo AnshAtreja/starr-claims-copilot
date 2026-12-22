@@ -1,6 +1,7 @@
 """Eval configurations: which readers run and which model each task is routed to.
 
-ocr-only                     no model at all: keyword rules classify, OCR reads (free baseline)
+ocr-only                     no model at all: keyword rules classify, OCR reads, the wording
+                             table places bill lines, officers settle the rest (free baseline)
 default                      the routes in settings / .env
 extract=<route>[+task=...]   default, with tasks re-routed, e.g.
                              extract=gemini:gemini-3.5-flash-lite+reread=gemini:gemini-helium
@@ -10,16 +11,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from claims_evals.dataset import ROOT, today
+from claims_infra.adjudication.categoriser import LlmLineCategoriser
+from claims_infra.adjudication.interpreter import LlmClauseInterpreter
 from claims_infra.documents.ocr import TesseractOcr
 from claims_infra.extraction.reader import LlmPageReader
 from claims_infra.llm.cache import FileReplyCache
 from claims_infra.llm.factory import build_gateway
 from claims_infra.llm.gateway import LlmCall
+from claims_infra.rulesets import load_rulebook
 from claims_infra.settings import LlmCacheMode, Settings
 from claims_worker.context import Deps
 
 CACHE_DIR = ROOT / "data" / "work" / "llm-cache"
-TASKS = {"classify": "classify_page", "extract": "extract_page", "reread": "reread_page"}
+RULESETS = ROOT / "rulesets"
+TASKS = {
+    "classify": "classify_page", "extract": "extract_page", "reread": "reread_page",
+    "categorise": "categorise_lines", "interpret": "interpret_clause",
+}  # fmt: skip
 
 
 @dataclass
@@ -56,8 +64,9 @@ def build_deps(
     cache: Path = CACHE_DIR,
 ) -> Deps:
     ocr = TesseractOcr()
+    rulebook = load_rulebook(RULESETS)
     if config == "ocr-only":
-        return Deps(ocr, None)
+        return Deps(ocr, None, rulebook)
     updates: dict[str, object] = dict(route_updates(config))
     if not allow_spend:
         updates["llm_cache_mode"] = (
@@ -65,4 +74,10 @@ def build_deps(
         )  # replay only: a miss is reported, not paid
     configured = settings.model_copy(update=updates)
     gateway = build_gateway(configured, cache=FileReplyCache(cache), today=today(), sink=collector)
-    return Deps(ocr, LlmPageReader(gateway))
+    return Deps(
+        ocr,
+        LlmPageReader(gateway),
+        rulebook,
+        categoriser=LlmLineCategoriser(gateway),
+        interpreter=LlmClauseInterpreter(gateway),
+    )

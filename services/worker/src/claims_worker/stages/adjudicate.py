@@ -1,0 +1,116 @@
+"""Stage 9: price every bill line under the plan's ruleset and decide the claim (ARCHITECTURE 7).
+
+Models are asked only what the wording table cannot settle: unfamiliar bill lines, and clause
+questions that can change the outcome. Their answers are proposals that claims_core verifies.
+A model that is unavailable sends the line or question to an officer; it never blocks a claim.
+"""
+
+from collections.abc import Sequence
+from dataclasses import replace
+
+from claims_core.adjudication import (
+    BillLine,
+    ClaimInput,
+    ClauseAnswer,
+    PricedLine,
+    Question,
+    Treatment,
+)
+from claims_core.citations import (
+    AnswerProposal,
+    LineProposal,
+    price_by_table,
+    verify_answer,
+    verify_line,
+)
+from claims_core.decision import decide, undecided
+from claims_core.engine import adjudicate
+from claims_core.inputs import bill_lines, stay, treatment
+from claims_core.policy import Ruleset
+from claims_core.screening import Screening, screen
+from claims_infra.errors import LlmUnavailableError
+from claims_worker.context import ClaimRun, Deps, StageContext, StageResult
+
+NO_PLAN = "The plan could not be read from the documents"
+UNAVAILABLE = "model unavailable"
+
+
+async def run(ctx: StageContext) -> StageResult:
+    claim, deps = ctx.claim, ctx.deps
+    assert claim.facts is not None, "resolve runs before adjudicate"
+    assert claim.member is not None, "member runs before adjudicate"
+    admitted = stay(claim.facts)
+    plan = claim.member.plan
+    ruleset = deps.rulebook.ruleset(plan, admitted.admission) if plan else None
+    if ruleset is None:
+        reason = f"No ruleset for plan {plan} on the admission date" if plan else NO_PLAN
+        claim.claim_input, claim.adjudication, claim.outcome = None, None, undecided(reason)
+        return StageResult("adjudicate", "query: no ruleset")
+    lines = await _price(claim, bill_lines(claim.facts), ruleset, deps)
+    cared = treatment(claim.facts)
+    screening = screen(cared, claim.member, admitted, ruleset, deps.rulebook.terms)
+    answers = {**screening.answers, **await _ask(claim, screening, cared, ruleset, deps)}
+    inputs = ClaimInput(ruleset, deps.rulebook.terms, claim.member, admitted, cared, lines, answers)
+    claim.claim_input, claim.adjudication = inputs, adjudicate(inputs)
+    claim.outcome = decide(claim.adjudication, claim.facts.problems, ruleset)
+    calls = sum(claim.model_calls.values())
+    detail = f"{claim.outcome.decision.value} under {ruleset.version}, {len(lines)} line(s)"
+    return StageResult("adjudicate", f"{detail}, {calls} model call(s)")
+
+
+async def _price(
+    claim: ClaimRun, lines: Sequence[BillLine], ruleset: Ruleset, deps: Deps
+) -> tuple[PricedLine, ...]:
+    """The wording table first; the model only for the lines it does not know."""
+    table = [price_by_table(line, deps.rulebook.terms, ruleset) for line in lines]
+    unplaced = [line for line, priced in zip(lines, table, strict=True) if priced is None]
+    proposals, note = await _categorise(claim, unplaced, ruleset, deps)
+    checked = iter(
+        _with_note(verify_line(line, proposal, ruleset), note)
+        for line, proposal in zip(unplaced, proposals, strict=True)
+    )
+    return tuple(priced if priced is not None else next(checked) for priced in table)
+
+
+async def _categorise(
+    claim: ClaimRun, unplaced: list[BillLine], ruleset: Ruleset, deps: Deps
+) -> tuple[Sequence[LineProposal | None], str]:
+    """The model's proposals for the unplaced lines, and a note for any line left without one."""
+    none: list[LineProposal | None] = [None] * len(unplaced)
+    if not unplaced:
+        return none, ""
+    if deps.categoriser is None:
+        return none, "no table entry; no model configured"
+    _count(claim, "categorise_lines")
+    try:
+        return await deps.categoriser.categorise(unplaced, ruleset), ""
+    except LlmUnavailableError:
+        return none, f"no table entry; {UNAVAILABLE}"
+
+
+async def _ask(
+    claim: ClaimRun, screening: Screening, cared: Treatment, ruleset: Ruleset, deps: Deps
+) -> dict[Question, ClauseAnswer]:
+    answers: dict[Question, ClauseAnswer] = {}
+    for question in screening.to_ask:
+        proposal: AnswerProposal | None = None
+        if deps.interpreter is not None:
+            _count(claim, "interpret_clause")
+            try:
+                proposal = await deps.interpreter.interpret(question, cared, ruleset)
+            except LlmUnavailableError:
+                proposal = None
+        answer = verify_answer(question, proposal, ruleset)
+        hint = screening.hints.get(question)
+        if answer.applies is None and answer.item is None and hint:
+            answer = replace(answer, item=hint)  # the officer sees what the table spotted
+        answers[question] = answer
+    return answers
+
+
+def _count(claim: ClaimRun, task: str) -> None:
+    claim.model_calls[task] = claim.model_calls.get(task, 0) + 1
+
+
+def _with_note(priced: PricedLine, note: str) -> PricedLine:
+    return replace(priced, note=note) if note and priced.category is None else priced

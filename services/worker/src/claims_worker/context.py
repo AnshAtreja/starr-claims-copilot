@@ -2,10 +2,20 @@
 
 from dataclasses import dataclass, field
 
+from claims_core.adjudication import Adjudication, ClaimInput
 from claims_core.classify import Classification
 from claims_core.contract import DocType
+from claims_core.decision import Outcome
+from claims_core.member import Member
 from claims_core.ocr import OcrPage
-from claims_core.ports import OcrEngine, PageReader
+from claims_core.policy import RuleBook
+from claims_core.ports import (
+    ClauseInterpreter,
+    LineCategoriser,
+    OcrEngine,
+    PageReader,
+    PolicyDirectory,
+)
 from claims_core.readings import PageReading
 from claims_core.resolve import ClaimFacts
 from claims_infra.documents.render import RenderedPage
@@ -35,8 +45,14 @@ class Page:
 class ClaimRun:
     claim_id: str
     files: list[ClaimFile]
+    policy_number: str | None = None  # as the request gave it; looks the member up in the core
     pages: list[Page] = field(default_factory=list)
     facts: ClaimFacts | None = None
+    member: Member | None = None
+    claim_input: ClaimInput | None = None  # what the rules read; None when no ruleset applies
+    adjudication: Adjudication | None = None
+    outcome: Outcome | None = None
+    model_calls: dict[str, int] = field(default_factory=dict)  # adjudication task -> calls
     stage_ms: dict[str, int] = field(default_factory=dict)
 
 
@@ -44,6 +60,10 @@ class ClaimRun:
 class Deps:
     ocr: OcrEngine
     reader: PageReader | None  # None: OCR only, the free baseline configuration
+    rulebook: RuleBook  # every plan's rulesets and the wording table, loaded at start-up
+    categoriser: LineCategoriser | None = None  # None: unplaced bill lines go to an officer
+    interpreter: ClauseInterpreter | None = None  # None: clause questions go to an officer
+    policies: PolicyDirectory | None = None  # None: the core system is not consulted (Phase 4)
     concurrency: int = 4  # pages worked on at once inside a stage
     reread: bool = True  # send pages that fail a check to the reread_page route
 

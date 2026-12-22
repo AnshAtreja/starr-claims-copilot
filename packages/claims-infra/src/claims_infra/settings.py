@@ -60,6 +60,8 @@ class Settings(BaseSettings):
 
     ocr_languages: str = "eng"
 
+    rulesets_dir: str = "./rulesets"  # plan rulesets and the wording table, read at start-up
+
     core_use_mock: bool = True
     core_soap_url: str = "https://d1zpa9eaxy19y4.cloudfront.net/core"
     core_soap_username: str = "sandbox"
@@ -67,7 +69,9 @@ class Settings(BaseSettings):
     core_timeout_seconds: float = 15.0
     core_mock_url: str = "http://localhost:8090/"
 
-    extract_with_model: bool = True  # false: OCR only (free; local smoke tests, kill switch)
+    # false: no model calls at all (free; local smoke tests, kill switch): OCR reads the pages,
+    # the wording table places bill lines, and officers settle whatever is left
+    extract_with_model: bool = True
     worker_concurrency: int = Field(default=2, ge=1)  # claims processed at once per worker
     worker_page_concurrency: int = Field(default=4, ge=1)  # pages worked on at once per claim
     worker_poll_seconds: float = Field(default=1.0, gt=0)

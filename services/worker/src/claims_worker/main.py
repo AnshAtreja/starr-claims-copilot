@@ -17,6 +17,8 @@ from zoneinfo import ZoneInfo
 import httpx2
 import structlog
 
+from claims_infra.adjudication.categoriser import LlmLineCategoriser
+from claims_infra.adjudication.interpreter import LlmClauseInterpreter
 from claims_infra.db.migrate import migrate
 from claims_infra.db.pool import open_pool
 from claims_infra.db.reply_cache import PostgresReplyCache
@@ -26,6 +28,7 @@ from claims_infra.extraction.reader import LlmPageReader
 from claims_infra.llm.factory import build_gateway
 from claims_infra.logs import configure_logging
 from claims_infra.queue import Job, JobQueue
+from claims_infra.rulesets import load_rulebook
 from claims_infra.settings import Settings
 from claims_infra.storage import LocalStorage
 from claims_worker.calls import ClaimCallSink
@@ -36,6 +39,9 @@ log = structlog.get_logger()
 
 
 async def run_worker(settings: Settings, stop: asyncio.Event) -> None:
+    rulebook = load_rulebook(Path(settings.rulesets_dir))  # a bad ruleset stops the start-up
+    versions = sorted(r.version for r in rulebook.rulesets)
+    log.info("rulesets_loaded", versions=versions, terms=rulebook.terms.version)
     pool = await open_pool(settings.database_url, max_size=settings.worker_concurrency * 2 + 2)
     try:
         async with pool.connection() as conn:
@@ -43,9 +49,15 @@ async def run_worker(settings: Settings, stop: asyncio.Event) -> None:
         sink = ClaimCallSink()
         today = datetime.now(ZoneInfo("Asia/Kolkata")).date()  # prices in force at start-up
         gateway = build_gateway(settings, cache=PostgresReplyCache(pool), today=today, sink=sink)
-        reader = LlmPageReader(gateway) if settings.extract_with_model else None
-        deps = Deps(TesseractOcr(settings.ocr_languages), reader,
-                    concurrency=settings.worker_page_concurrency)  # fmt: skip
+        models = settings.extract_with_model  # the kill switch covers every model task
+        deps = Deps(
+            TesseractOcr(settings.ocr_languages),
+            LlmPageReader(gateway) if models else None,
+            rulebook,
+            categoriser=LlmLineCategoriser(gateway) if models else None,
+            interpreter=LlmClauseInterpreter(gateway) if models else None,
+            concurrency=settings.worker_page_concurrency,
+        )
         queue = JobQueue(pool, owner=f"{socket.gethostname()}:{os.getpid()}")
         # trust_env=False: never send .netrc credentials or env proxies to a URL a request named
         timeout = httpx2.Timeout(30.0)
