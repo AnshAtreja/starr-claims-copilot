@@ -45,7 +45,8 @@ human decision is audited, and the whole pipeline is measured by reproducible ev
     the brief exactly (paths, field names, enum values). Change it only together with its
     contract test and a `CHANGELOG.md` entry.
 11. **Never weaken the gold data.** Do not edit gold labels or loosen tests to make results look
-    better. If a label looks wrong, record it in `docs/discovery/data-findings.md`.
+    better. If a label looks wrong, record it in `docs/discovery/data-findings.md`. The fraud labels in
+    `evals/labels/` are ours: change one only after looking at the page image again.
 
 ## 3. Repository layout and dependency rules
 
@@ -56,7 +57,7 @@ packages/claims-infra/   Adapters: Postgres, job queue, storage, OCR, LLM gatewa
 services/api/            FastAPI HTTP layer (thin): routes, auth, DTOs, eval hook
 services/worker/         Job runner: claim pipeline stages, core-sync outbox, reconciliation
 services/core-mock/      Mock of the insurer's SOAP core (sessions, 2-6 s latency, faults) for dev and tests
-evals/                   Eval runner, dataset manifest, committed reports
+evals/                   Eval runner, our fraud labels, committed reports
 docs/                    Discovery, rollout, ADRs, change requests, runbooks
 infra/                   Docker, Caddy and deployment scripts
 scripts/                 Developer scripts (data fetch, seeding)

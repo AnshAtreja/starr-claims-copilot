@@ -1,0 +1,35 @@
+# Fraud labels for the claims pack. The client's gold set has none, so these are ours, and the
+# client should confirm them.
+#
+# How they were made: on 22 Dec 2026, before any detector was written, every name, age, date,
+# total and bill number of all 60 claims was compared across its documents, and each difference
+# was checked by eye on the page image. Most were OCR misreads; the ones listed here are really
+# printed on the paper. A claim that is not listed has no flag. No names appear in this file.
+
+flags:
+  CLM008:
+    codes: [total_mismatch]
+    seen: The lines add up to 57,250; the printed total is 97,250.
+  CLM016:
+    codes: [impossible_dates]
+    seen: Discharge on 14 Oct, admission on 16 Oct, on both the bill and the discharge summary.
+  CLM023:
+    codes: [name_age_mismatch]
+    seen: The discharge summary has another surname and age 37; the bill and the ID card say 51.
+  CLM032:
+    codes: [duplicate_bill]
+    seen: The bill of CLM004 again, same number, stay and amounts, under a second claim id.
+  CLM041:
+    codes: [total_mismatch]
+    seen: The lines add up to 81,700; the printed total is 103,700.
+  CLM049:
+    codes: [name_age_mismatch]
+    seen: The discharge summary has another surname and age 47; the bill and the ID card say 61.
+  CLM056:
+    codes: [duplicate_bill]
+    seen: The bill of CLM021 again, same number, stay and amounts, under a second claim id.
+
+# Two readings of "duplicate" that we chose, for the client to confirm:
+# - Only the later claim is flagged. The gold set approves CLM004, whose bill CLM032 repeats.
+# - Two copies of a bill inside one claim are not a duplicate bill. Twelve claims have them, and
+#   the gold set pays CLM007 and CLM019 without a query.
