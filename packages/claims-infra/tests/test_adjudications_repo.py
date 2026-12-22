@@ -1,0 +1,92 @@
+"""Stored adjudications: a retry upserts the same row and is audited once; a changed input or
+ruleset version makes a new row beside the old one."""
+
+import asyncio
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+from claims_core.adjudication import BillLine, ClaimInput, Stay, Treatment
+from claims_core.citations import price_by_table
+from claims_core.decision import decide
+from claims_core.engine import adjudicate
+from claims_core.member import Member
+from claims_infra.db.adjudication_codec import record_of
+from claims_infra.db.adjudications_repo import save_adjudication
+from claims_infra.db.claims_repo import NewClaim, NewFile, create_claim
+from claims_infra.db.pool import Pool
+from claims_infra.rulesets import load_rulebook
+
+type PoolFactory = Callable[[], AbstractAsyncContextManager[Pool]]
+
+BOOK = load_rulebook(Path(__file__).resolve().parents[3] / "rulesets")
+
+
+def claim_input(nursing: str = "4800.00") -> ClaimInput:
+    ruleset = BOOK.ruleset("smart", date(2026, 11, 21))
+    assert ruleset is not None
+    lines = [("Room rent", "108000.00"), ("Nursing charges", nursing), ("Gloves", "250.00")]
+    priced = []
+    for n, (description, amount) in enumerate(lines):
+        placed = price_by_table(BillLine("bill.pdf#1", n, description, Decimal(amount)),
+                                BOOK.terms, ruleset)  # fmt: skip
+        assert placed is not None
+        priced.append(placed)
+    member = Member("smart", Decimal(1000000), 50, None, {"plan": "ID card"})
+    stay = Stay(date(2026, 11, 21), date(2026, 11, 27), "Single room", Decimal(18000), 6)
+    return ClaimInput(ruleset, BOOK.terms, member, stay,
+                      Treatment("Dengue fever", "A90", None, None), tuple(priced))  # fmt: skip
+
+
+def test_the_inputs_hash_follows_the_inputs_and_money_stays_exact() -> None:
+    first = record_of(claim_input(), adjudicate(claim_input()))
+    again = record_of(claim_input(), adjudicate(claim_input()))
+    changed = record_of(claim_input("4900.00"), adjudicate(claim_input("4900.00")))
+    assert first.inputs_sha256 == again.inputs_sha256 != changed.inputs_sha256
+    assert first.member["sum_insured"] == "1000000"  # a string, never a float
+    assert all(isinstance(step["after"], str) for step in first.steps)
+
+
+def test_a_retry_saves_one_adjudication_and_audits_it_once(db: PoolFactory) -> None:
+    inputs = claim_input()
+    result = adjudicate(inputs)
+    outcome = decide(result, (), inputs.ruleset)
+
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as conn:
+            files = [NewFile("bill.pdf", source_url="https://files.test/1")]
+            claim_id, _ = await create_claim(
+                conn, NewClaim("CLM-T1", "POL-T1", "seed", None, "adj-1", files)
+            )
+            first = await save_adjudication(conn, claim_id, inputs, result, outcome, {})
+            again = await save_adjudication(conn, claim_id, inputs, result, outcome, {})
+            assert again == first
+            newer = replace(result, ruleset_version="smart-2027.1")
+            other = await save_adjudication(conn, claim_id, inputs, newer, outcome, {})
+            assert other != first  # a new ruleset version is kept beside the old one
+            rows = await (await conn.execute(
+                "select payable, decision from adjudications where id = %s", (first,)
+            )).fetchall()  # fmt: skip
+            # Rs 60,000 room (4.1) + Rs 2,667 nursing (4.2) + Rs 0 gloves (5.1)
+            assert rows == [{"payable": Decimal("62667.00"), "decision": "partial"}]
+            lines = await (await conn.execute(
+                "select description, payable, steps from adjudication_lines"
+                " where adjudication_id = %s order by position", (first,),
+            )).fetchall()  # fmt: skip
+            assert [(r["description"], r["payable"]) for r in lines] == [
+                ("Room rent", Decimal("60000.00")),
+                ("Nursing charges", Decimal("2667.00")),
+                ("Gloves", Decimal("0.00")),
+            ]
+            assert [s["rule_id"] for s in lines[1]["steps"]] == [
+                "ROOM_RENT_PROPORTIONATE", "ROUNDING",
+            ]  # fmt: skip
+            cursor = await conn.execute(
+                "select count(*) as n from audit_events where event_type = 'adjudicated'"
+            )
+            assert await cursor.fetchone() == {"n": 2}  # one per distinct adjudication
+
+    asyncio.run(scenario())

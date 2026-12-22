@@ -156,9 +156,15 @@ async def set_status(
 
 
 async def save_outcome(
-    conn: Conn, claim_id: UUID, *, facts: dict[str, Any], result: dict[str, Any]
+    conn: Conn,
+    claim_id: UUID,
+    *,
+    facts: dict[str, Any],
+    result: dict[str, Any],
+    adjudication_id: UUID | None = None,
 ) -> None:
-    """Resolved facts and the eval hook result, then `ready`, with an audit event."""
+    """Resolved facts and the eval hook result, then `ready`, with an audit event that names the
+    adjudication behind the draft decision (none when no ruleset could be chosen)."""
     async with conn.transaction():
         await conn.execute(
             "update claims set facts = %s, result = %s, status = 'ready', progress = 100,"
@@ -168,7 +174,8 @@ async def save_outcome(
         await append_event(
             conn, actor="system:worker", event_type="draft_decision",
             payload={"decision": result["decision"], "payable_amount": result["payable_amount"],
-                     "fraud_flags": result["fraud_flags"]},
+                     "fraud_flags": result["fraud_flags"],
+                     "adjudication_id": str(adjudication_id) if adjudication_id else None},
             claim_id=claim_id,
         )  # fmt: skip
 
