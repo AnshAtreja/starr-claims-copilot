@@ -189,6 +189,7 @@ from the OpenAPI schema.
 | Auto-format | `make fmt` |
 | Get the claims pack into `data/raw/` | `make data` |
 | Run the stack | `make up` / `make down` |
+| Register the pack's bills for duplicate detection | `make seed` |
 | Evals | `make eval` |
 
 Adding a dependency: `uv add --package <member> <dep>` (for example `--package claims-infra`),

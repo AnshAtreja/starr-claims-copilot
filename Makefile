@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test check data up down logs api worker submit eval llm-check llm-smoke
+.PHONY: help install lint fmt typecheck test check data seed up down logs api worker submit eval llm-check llm-smoke
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-11s %s\n", $$1, $$2}'
@@ -25,6 +25,9 @@ check: lint typecheck test ## Everything CI runs
 
 data: ## Put the claims pack in data/raw (FROM=<dir> copies a local copy instead of downloading)
 	uv run python scripts/fetch_claims_pack.py $(if $(FROM),--from $(FROM),)
+
+seed: ## Register the claims pack's bills for duplicate detection (needs `make data` and `make up`; free)
+	uv run python scripts/seed_bills.py
 
 up: ## Start the local stack
 	docker compose up -d --build
