@@ -128,8 +128,8 @@ All 286 files of the 60 claims were rendered and read with Tesseract (about 17 s
   handwritten prescription photo, which is what the model fallback is for.
 - **Repeated bills inside a claim:** 12 claims carry two copies of the same bill (same bill
   number and total, different scans): CLM007, 019, 024, 026, 032, 033, 036, 040, 043, 044, 048
-  and 059. Each is counted once in `total_billed`; the copy is kept as evidence for the
-  `duplicate_bill` signal.
+  and 059. Each is counted once in `total_billed`; the copy is set aside and is not a fraud signal
+  (section 8).
 - **Tilt:** bill scans are often tilted by about 1 degree and phone photos by up to 4. Without
   correction, Tesseract splits an amount from its description or puts a label and its value on
   different rows (CLM005's diagnosis took the procedure's value). Deskewing pages and grouping
@@ -169,3 +169,39 @@ All 286 files of the 60 claims were rendered and read with Tesseract (about 17 s
   core system, so the waiting periods (3.1, 3.2) cannot be checked from the documents, and no
   gold claim has an exclusion hint. Those paths are tested with synthetic cases until the core
   adapter (Phase 4) supplies the date.
+
+## 8. What the fraud labels showed (Phase 3, 22 Dec)
+
+The gold set has no fraud labels, so we made our own before writing any detector. Every name, age,
+date, total and bill number of all 60 claims was compared across its documents, and each difference
+was checked on the page image. Most were OCR misreads. Seven are really printed on the paper
+(`evals/labels/fraud_flags.yaml`):
+
+| Claim | Flag | What the documents show |
+|---|---|---|
+| CLM008 | `total_mismatch` | Lines add up to ₹57,250; the printed total is ₹97,250 |
+| CLM041 | `total_mismatch` | Lines add up to ₹81,700; the printed total is ₹1,03,700 |
+| CLM016 | `impossible_dates` | Discharge on 14 Oct, admission on 16 Oct, on the bill and the discharge summary |
+| CLM023 | `name_age_mismatch` | The discharge summary has another surname and age 37; the bill and ID card say 51 |
+| CLM049 | `name_age_mismatch` | The discharge summary has another surname and age 47; the bill and ID card say 61 |
+| CLM032 | `duplicate_bill` | The bill of CLM004 again: same number, stay and amounts |
+| CLM056 | `duplicate_bill` | The bill of CLM021 again: same number, stay and amounts |
+
+- **Only the later claim is a duplicate.** The gold set approves CLM004 for ₹35,700, although CLM032
+  presents the same bill.
+- **Two copies of a bill inside one claim are ordinary paperwork.** Twelve claims have them, and the
+  gold set pays CLM007 and CLM019 without a query.
+- **An image hash misleads on hospital bills.** They share templates, so different bills look
+  alike. With a 64-bit difference hash the two real copies are 6 and 7 bits apart, and 351 of the
+  2,541 pairs of unrelated bills (14%) are as close or closer, some identical. What a bill says
+  identifies it; how it looks does not.
+- **A bill number alone is treated as weak evidence, as a precaution.** Hospitals normally number
+  bills in sequence, where one misread digit lands on another patient's bill. The pack does not
+  show this: its numbers look random, and no two different bills of a hospital are one digit apart.
+- **One misread digit can look like fraud.** On CLM022's discharge summary OCR reads the discharge
+  on 11 November as 1 November, before the admission on the 5th. The bill says the 11th, and so does
+  the model. With OCR alone the claim is queried as a page problem, without a flag; with the model
+  readings it is approved for ₹96,800.
+- **Names separate cleanly, ages do not.** A misread name still scores 0.67 or more against the
+  right one, and the two wrong names score 0.18 and 0.40. A misread digit can turn an age into any
+  other, so an age counts only when both readers saw it.

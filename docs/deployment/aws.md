@@ -49,7 +49,8 @@ always-free allowance. **Total with t4g.small: about $21, roughly a fifth of the
 
 Fitting in 2 GiB: one pipeline worker with OCR concurrency 1, a small Postgres
 (`shared_buffers=128MB`) and a 2 GiB swap file. We measure memory under the eval load before
-deciding on anything bigger.
+deciding on anything bigger. `WORKER_CONCURRENCY=1` suits two cores and also keeps claims in the
+order received, so of two copies of a bill the later claim is the one flagged (ADR-0009).
 
 ## Access without long-lived keys
 

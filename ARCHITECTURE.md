@@ -74,7 +74,7 @@ flowchart LR
 | `services/core-mock` | Mirror of the published core contract (`Login`, `GetPolicy`, `SubmitClaimDecision`, `GetClaimStatus`) with latency, session limits and fault injection | FastAPI + lxml |
 | `packages/claims-core` | Pure domain: models, rules engine, fraud detectors, field resolution, policy clause index | Python, pydantic |
 | `packages/claims-infra` | Adapters: SQLAlchemy repositories, job queue, storage, Tesseract OCR, LLM gateway, SOAP client, audit writer, settings | SQLAlchemy, httpx2, lxml, provider SDKs (adapters only) |
-| Postgres | System of record, job queue, audit log, bill-fingerprint registry | Postgres 17 |
+| Postgres | System of record, job queue, audit log, bill register | Postgres 17 |
 | Document store | Original files (content-addressed by SHA-256) and rendered page images | Local volume (VM/on-prem) or S3 ap-south-1 |
 
 ## 4. Claim lifecycle
@@ -104,10 +104,10 @@ persists its output, so a retry resumes after the last completed stage. Pages ar
 concurrently inside a stage (bounded semaphore), every stage writes a `stage_runs` row (timings
 for the latency metrics), and every decision writes an audit event.
 
-Built in Phase 1 (22 Dec): stages 1-7, with dedupe done inside resolve. Built in Phase 2 (22 Dec):
-stages 8 and 10, with categorise (9) and decide (12) done inside adjudicate; the member snapshot
-is saved with the adjudication it was used for. A retried claim reloads
-its pages, OCR words, page types and readings from Postgres and runs only what is missing
+Built by 22 Dec: 1-7 in Phase 1 (dedupe is done inside resolve), 8 and 10 in Phase 2 (the member
+snapshot is saved with the adjudication it was used for), 9 in Phase 3. Still to come: the core
+lookup in stage 8 (Phase 4) and uploads from the workbench in stage 1 (Phase 5). A retried claim
+reloads its pages, OCR words, page types and readings from Postgres and runs only what is missing
 (`services/worker/src/claims_worker/checkpoint.py`). The worker extends its job lease with a
 heartbeat while a claim runs, and every lease carries a fencing token, so a worker that lost its
 lease can no longer complete or fail the job.
@@ -115,17 +115,15 @@ lease can no longer complete or fail the job.
 | # | Stage | What it does | LLM | Output | Idempotency key |
 |---|---|---|---|---|---|
 | 1 | intake | Accept uploads or download URLs (SSRF-safe), store originals content-addressed | - | `claim_files` | file SHA-256 |
-| 2 | normalise | Split PDFs into pages, render PNG at fixed DPI, fix EXIF rotation, perceptual hash | - | `pages` | file hash + page index |
+| 2 | normalise | Split PDFs into pages, render PNG at fixed DPI, fix EXIF rotation and tilt | - | `pages` | file hash + page index |
 | 3 | ocr | Tesseract words with boxes, confidences and line numbers | - | `pages.ocr` | page hash + engine version |
 | 4 | classify | Keyword and layout rules → bill / discharge / prescription / ID / lab / other; LLM only when unsure | fallback | `pages.doc_type` | page hash + classifier version |
 | 5 | extract | Vision LLM with a per-type JSON schema; each value grounded to OCR boxes | yes | `extracted_fields`, `line_items` | model + prompt version + image hash |
 | 6 | dedupe | Duplicate pages inside the claim excluded from totals | - | `pages.duplicate_of` | deterministic |
 | 7 | resolve | One value per field across documents, with candidates, chosen source and reason | - | resolved facts | deterministic |
 | 8 | member | Core lookup (Phase 4): plan, DOB, sum insured, first policy start date; ID card as unverified fallback | - | `adjudications.member` | policy no |
-| 9 | categorise | Bill lines → policy categories by the wording table; LLM with a verified clause citation for unknown wording | fallback | `adjudication_lines.category` | model + prompt version + descriptions |
-| 10 | adjudicate | Rules engine → payable per line with steps and citations | fallback | `adjudications`, `adjudication_lines` | inputs hash + ruleset and wording versions |
-| 11 | fraud | Detectors → flags with evidence | - | `fraud_signals` | deterministic |
-| 12 | decide | Draft decision and routing | - | claim status `ready` | deterministic |
+| 9 | fraud | Register the claim's bills and find them in earlier claims; four detectors → signals with evidence. Runs before the decision, which a signal turns into `query` | - | `bill_register`, `fraud_signals` | claim + the bill's position in it |
+| 10 | adjudicate | Bill lines → policy categories by the wording table, or by the LLM with a verified clause citation; rules engine → payable per line with steps and citations; draft decision | fallback | `adjudications`, `adjudication_lines`, claim status `ready` | inputs hash + ruleset and wording versions |
 
 ## 6. Extraction (hybrid: vision LLM + OCR grounding)
 
@@ -227,15 +225,39 @@ transcription mistake fails the build.
 
 ## 8. Fraud and quality signals
 
-| Signal | Method | Evidence shown | False-alarm controls |
-|---|---|---|---|
-| `duplicate_bill` | Fingerprint registry across claims: normalised hospital + bill no; fallback on patient, dates and total; perceptual hash of the bill page | The other claim, both pages, matched fields | Duplicate pages inside one claim are de-duplicated, not flagged; registry pre-seeded with the 60-claim pack |
-| `impossible_dates` | Discharge before admission; dates after the bill date; lab or prescription dates outside the stay; stay length ≠ room days | Conflicting values with their sources | Documents produced at discharge get a 1-day tolerance |
-| `total_mismatch` | Sum of line items ≠ printed total (₹1 tolerance); room line ≠ rate × days | Both totals and the lines | Flag only when OCR and LLM agree on the numbers |
-| `name_age_mismatch` | Names across documents and core (token-sort fuzzy match, initials, honorifics); document age vs age from DOB at admission (±1 year) | The differing values with sources | Normalised honorifics and initials; transliteration-tolerant threshold |
+Built in Phase 3 (22 Dec). One module per detector in `packages/claims-core/src/claims_core/fraud/`,
+each with a stable code, a version and its evidence. A signal means "an officer must look", not
+"this is fraud": clause 7.4 says such claims "will be investigated and may be denied". So a signal
+makes the draft decision a `query`, with the clause and the reason, and never changes an amount or
+rejects a claim.
 
-Warnings shown to officers but not reported as fraud flags: missing required documents (7.1),
-late submission, policy number mismatch, unreadable pages.
+The hard part is telling an altered document from a misread one. CLM008's bill prints ₹97,250 for
+lines worth ₹57,250: one digit, which a reader could also get wrong. So a signal is raised only
+when a misread cannot explain it (ADR-0009). Every page is read twice, by the vision model and by
+OCR; for amounts, dates and ages, no choice between the two readings may make the document right.
+
+| Signal | Raised when | Not raised when |
+|---|---|---|
+| `duplicate_bill` | Another claim presented the bill first: the same bill number and also the same policy, stay or total; or, without the number, all three | Only the number matches (hospitals normally number bills in sequence, so a misread digit can land on another patient's bill); the hospitals differ; both copies are in one claim, which is ordinary paperwork |
+| `impossible_dates` | Discharge before admission, or a bill dated before the admission | Either reader saw dates that fit, unless a second document prints the same two; a lab report or prescription outside the stay, which is normal care |
+| `total_mismatch` | The printed total is not the sum of the lines, whichever reader is believed | Only one reader saw the total, or some mix of the two readings adds up |
+| `name_age_mismatch` | A document names someone who cannot be the ID card's member; or the ages on the bill, the discharge summary and from the date of birth are more than a year apart | Names differ by spelling, word order, initials, titles or a middle name; only one reader saw the age |
+
+- **Evidence:** the values that disagree, each with the page and field it was read from, so the
+  workbench can open and highlight it. `duplicate_bill` also names the earlier claim and says what
+  the two bills share.
+- **What fails the test is not dropped.** It stays a page problem (`checks.py`): lines that do not
+  add up, a room line that is not rate × days, discharge before admission, two copies of a bill
+  that disagree, an unreadable amount, a missing field. The claim still goes to an officer; it is
+  just not called fraud.
+- **The bill register** holds every bill in the order first presented. A claim registers its bills
+  and looks up earlier ones in one transaction under one lock, so when two claims with the same
+  bill are processed at the same moment, exactly one is flagged. A bill is keyed by its claim and
+  its position in it: a retry or a better reading updates it and keeps its place. `make seed`
+  registers the 60-claim pack first, so a new claim that reuses one of its bills is recognised.
+- **Measured** on all 60 claims against our own labels, because the client gave none: 7 of 7 flags
+  with either model reading, 5 of 7 with OCR alone, no false alarm in any of the three
+  (`evals/reports/2026-12-22-claims.md`).
 
 ## 9. Core system integration (SOAP)
 
@@ -318,25 +340,25 @@ erDiagram
   claims ||--o{ stage_runs : timed_by
   claims ||--o{ llm_calls : costs
   claims ||--o{ audit_events : audited_by
-  pages ||--o{ bill_fingerprints : registers
+  claims |o--o{ bill_register : presents
 ```
 
 | Table | Purpose (key columns) |
 |---|---|
 | `claims` | One row per claim: external id, policy no, source (upload, eval hook, seed), network flag, status, progress, current draft decision and payable |
 | `claim_files` | Originals: name, source URL, SHA-256, MIME, size, storage key |
-| `pages` | Rendered pages: image key, size, SHA-256 and perceptual hash, OCR words with boxes (JSONB) and engine, doc type, classifier, reader, duplicate-of |
+| `pages` | Rendered pages: image key, size, SHA-256, OCR words with boxes (JSONB) and engine, doc type, classifier, reader, duplicate-of |
 | `extracted_fields` | Field values per page: raw and normalised value, confidence, method, box, LLM call id |
 | `line_items` | Bill lines: description, amount, category, category method and clause, confidence, box |
 | `adjudications` | One row per distinct claim, inputs hash, ruleset version and wording version: member snapshot (plan, sum insured, age at admission, first policy start, each with its source), clause answers and how each was settled, billed, payable, decision, reasons, clauses, claim-level steps, findings |
 | `adjudication_lines` | Per line: page and position, description, category with its source and citation, billed, payable, ordered steps `{rule_id, clause_id, note, before, after}` |
-| `fraud_signals` | Code, severity (block, warn), evidence (JSONB), detector version |
+| `fraud_signals` | Per signal: code, detector version, reason, evidence (JSONB: label, value, page, field) |
 | `decisions` | System and human decisions: actor, decision, payable, reason, override-of |
 | `core_outbox` | Pushes to the core: idempotency key (unique), payload, status, attempts, next attempt, core reference |
 | `jobs` | Queue: kind, payload, status, attempts, run-after, lease owner and expiry, last error, idempotency key |
 | `stage_runs` | Per stage: start, end, duration, attempt, error |
 | `llm_calls` | Provider and model, task, region, prompt version, tokens, cost, latency, outcome (ok, cache hit, invalid output, incomplete, provider error) with its reason, request hash |
-| `bill_fingerprints` | Normalised hospital, bill no, patient, dates, total, perceptual hash; indexed for cross-claim lookup |
+| `bill_register` | Every bill presented, in the order first presented: the sender's claim id and the bill's position in it, hospital, bill no, policy no, stay, total; indexed by bill no and by policy and stay. Seeded bills have no `claims` row |
 | `llm_replies` | Record/replay cache: one stored reply per request hash, so a retried claim pays nothing |
 | `audit_events` | Append-only, hash-chained: time, actor, claim, event type, payload, previous hash, hash; a trigger refuses UPDATE and DELETE |
 | `users` | Officers, supervisors, admins: password hash, role |
@@ -344,8 +366,9 @@ erDiagram
 Built in migration `0001_phase1.sql`: `claims`, `claim_files`, `pages`, `extracted_fields`,
 `line_items`, `jobs`, `stage_runs`, `llm_calls`, `llm_replies` and `audit_events`. Built in
 `0002_adjudication.sql`: `adjudications` and `adjudication_lines` (a retried claim upserts the
-same row; a new ruleset version adds one beside it). The other tables arrive with their phases. Migrations are plain SQL, applied once each under an advisory
-lock by whichever process starts first.
+same row; a new ruleset version adds one beside it). Built in `0004_fraud.sql`: `bill_register` and
+`fraud_signals`. The other tables arrive with their phases. Migrations are plain SQL, applied once
+each under an advisory lock by whichever process starts first.
 
 ## 12. Security, privacy and residency
 
@@ -393,6 +416,7 @@ lock by whichever process starts first.
 | Extraction | Vision LLM + OCR grounding | OCR + regex; LLM only | Regex breaks on photos and handwriting; LLM-only gives no pixel-level provenance |
 | Model access | One gateway, a `provider:model` route per task | One vendor's SDK; a hosted router | Price is set by tier and residency by provider; fallbacks ride out outages; evals compare routes (ADR-0008) |
 | Adjudication | Deterministic engine, LLM for semantic mapping | LLM computes the amount | Money must be reproducible, testable and auditable |
+| Fraud signals | Rules over two independent readings; a signal only asks for an officer | A fraud score; asking a model "is this fraud?" | Explainable and reproducible; a misread digit accuses no one (ADR-0009) |
 | Core integration | Outbox + idempotency + reconcile | Synchronous call from the UI | The core is slow and sessions expire; officers must not wait on it |
 | Frontend | React SPA | Next.js | Internal tool behind a login; static files; nothing extra to run |
 | Deployment | One VM + Compose | Kubernetes, PaaS | Mumbai residency, on-prem parity, cost, operable by a small team |

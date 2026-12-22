@@ -10,8 +10,30 @@ Notable changes, newest first. Format based on [Keep a Changelog](https://keepac
   against ₹2.70 (ADR-0008).
 - Payables are rounded per line, half-up, as the gold set shows (data findings, section 7); the
   docs said "on the claim total" before.
+- The files of a claim are rendered side by side: about 0.5 s a claim instead of 1.3 s
+  on the development Mac.
+
+### Fixed
+- A claim with one of the brief's five fields on no document (for example no readable bill) is now
+  a `query` with the reason. Before, a claim without a bill came out as `partial` with ₹0.
+
+### Removed
+- The perceptual hash of each page (migration `0003_drop_page_dhash.sql`). It was meant to spot
+  copied bills, but unrelated hospital bills look more alike than some real copies (data findings,
+  section 8).
 
 ### Added
+- Fraud signals (Phase 3, M4): `duplicate_bill`, `impossible_dates`, `total_mismatch` and
+  `name_age_mismatch`, one module each, with evidence that points to the page and field. A signal
+  makes the decision a `query` under clause 7.4 and never changes the amount; it is raised only
+  when a misread cannot explain it (ADR-0009). The eval hook's `fraud_flags` now come from them.
+- Bill register: every bill is recorded in the order first presented, and the later claim with the
+  same bill is flagged. `make seed` registers the claims pack's bills (free, safe to run again).
+  Migration `0004_fraud.sql` adds `bill_register` and `fraud_signals`; signals are audited.
+- Evals score the fraud flags (precision, recall, every miss and false alarm) against our labels in
+  `evals/labels/fraud_flags.yaml`. A run now covers all 60 claims (`--claims gold` for the 20 the
+  client labelled). On the pack: 7 of 7 flags with either model, 5 of 7 with OCR alone, no false
+  alarm in any.
 - Adjudication (Phase 2, M3): versioned plan rulesets in `rulesets/` (Smart, Family, Senior),
   each with its policy wording's clause index, and a shared wording table for hospital terms;
   `scripts/clause_index.py` builds the index from a wording PDF. A rules engine with one module

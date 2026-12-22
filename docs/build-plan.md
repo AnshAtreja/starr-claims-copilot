@@ -27,8 +27,8 @@ Phase 7 hardens a running system instead of deploying for the first time.
 |---|---|---|---|
 | 0. Foundations | Understand the problem and set up the repo | M1 (draft) | Done |
 | 1. Ingestion and extraction | Turn uploaded files into structured, source-linked fields | M2, eval hook | Done 22 Dec |
-| 2. Adjudication | Compute the payable amount with a reason on every line | M3 | Planned |
-| 3. Fraud signals | Catch the four planted fraud patterns, with evidence | M4 | Planned |
+| 2. Adjudication | Compute the payable amount with a reason on every line | M3 | Done 22 Dec |
+| 3. Fraud signals | Catch the four planted fraud patterns, with evidence | M4 | Done 22 Dec |
 | 4. Core integration | Push decisions safely to the legacy SOAP core | M6 | Contract published; planned |
 | 5. Workbench and audit | Officers can trust a number, decide and be accountable | M5, G2 | Planned |
 | 6. Change request | Ship the client's mid-week change safely | M7 | Unlocks Wed 23 Dec, 10:00 |
@@ -59,8 +59,8 @@ Phase 7 hardens a running system instead of deploying for the first time.
   with Gemini Helium reading (₹2.58 per claim, 8.3 s), 1.000 with Gemini Flash-Lite (₹0.44 per
   claim, 5.0 s), 0.960 with OCR alone (₹0, 1.8 s): `evals/reports/2026-12-22-fields.md`. The
   eval hook returns `ready` through Postgres and a separate worker process (CLM001 in 5.3 s).
-  Helium stays the default reader until Phase 2's payable-error metric, which also scores line
-  items, compares the two models.
+  Helium stayed the default reader until a stricter test could tell the two apart. None did, not
+  even all 60 claims page by page (Phase 3), so Flash-Lite reads now.
 
 ### Phase 2: Adjudication
 
@@ -81,6 +81,13 @@ Phase 7 hardens a running system instead of deploying for the first time.
 - **Scope:** the four detectors (`duplicate_bill`, `impossible_dates`, `total_mismatch`,
   `name_age_mismatch`); a bill registry pre-seeded with the 60-claim pack; evidence for officers.
 - **Exit criteria:** precision and recall on the pack reported in the eval report.
+- **Status (22 Dec):** done; the exit criterion is met: `evals/reports/2026-12-22-claims.md`. The
+  client gave no fraud labels, so we labelled all 60 claims from the page images first: 7 flags
+  on 7 claims. With the model readings precision and recall are both 1.00 (7/7), for Gemini Helium
+  and for Flash-Lite alike. With OCR alone precision is 1.00 (5/5) and recall 0.71 (5/7): the two
+  misses are `total_mismatch`, which needs the second reader, and both claims are still queried.
+  The two models also read all 286 pages alike, so every claim comes out the same to the rupee;
+  Flash-Lite costs ₹0.43 a claim against ₹2.70 and is now the default reader (ADR-0008).
 
 ### Phase 4: Core integration
 
@@ -133,7 +140,9 @@ Phase 7 hardens a running system instead of deploying for the first time.
 
 1. Bonus features (grounded chat, Hindi handwriting).
 2. Metrics charts (keep the numbers, drop the charts).
-3. Perceptual-hash duplicate fallback (keep the bill-number fingerprint).
-4. Reconciliation scheduling (keep the on-demand reconcile command).
+3. Reconciliation scheduling (keep the on-demand reconcile command).
+
+Already cut: the perceptual-hash fallback for duplicate bills, which misled when measured (data
+findings, section 8).
 
 Never cut: the eval hook, payable accuracy, the audit trail, the change request, the deployment.
