@@ -4,7 +4,27 @@ Notable changes, newest first. Format based on [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Changed
+- Payables are rounded per line, half-up, as the gold set shows (data findings, section 7); the
+  docs said "on the claim total" before.
+
 ### Added
+- Adjudication (Phase 2, M3): versioned plan rulesets in `rulesets/` (Smart, Family, Senior),
+  each with its policy wording's clause index, and a shared wording table for hospital terms;
+  `scripts/clause_index.py` builds the index from a wording PDF. A rules engine with one module
+  per rule (waiting periods 3.1 and 3.2, exclusions 5.2, non-payables 5.1, room-rent limit 4.1
+  and proportionate deduction 4.2, cataract sub-limit 4.3, co-pay 6.1, sum insured 1.3,
+  rounding), each step recorded with rule id, clause, note and amounts before and after; decision
+  logic with the insurer's reason wording. Model tasks `categorise_lines` and `interpret_clause`
+  propose answers with a quoted clause, used only if the quote checks out; otherwise the line or
+  question goes to an officer.
+- Worker stages `member` and `adjudicate`: the eval hook's decision and payable now come from the
+  rules. Migration `0002_adjudication.sql` stores each adjudication with its member snapshot,
+  clause answers, lines and steps, keyed by an inputs hash and the ruleset versions, and audits it.
+- Evals score the decision, exact payable, payable error, clauses and reason text. First report
+  (`evals/reports/2026-12-22-claims.md`): 20/20 decisions and payables with the model readings
+  (Gemini Helium or Flash-Lite), 15/20 decisions with OCR alone.
+- `RULESETS_DIR` setting; `EXTRACT_WITH_MODEL=false` now turns off every model task.
 - Ingestion and extraction (Phase 1, M2): PDF and photo rendering with EXIF rotation and deskew;
   Tesseract OCR with word boxes and slope-corrected rows; a keyword page classifier that asks a
   model only when unsure; a label-based OCR reader and a vision-model reader with per-type

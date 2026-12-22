@@ -66,7 +66,7 @@ Summary below; details and worked examples in `data-findings.md`.
 | 1 | The core sandbox URL has no DNS record (checked 21 Dec 23:45 IST). What is the correct endpoint and WSDL? | Member data (plan, age, sum insured, first policy start date) lives only there | **Answered 22 Dec:** new host `d1zpa9eaxy19y4.cloudfront.net`, with a plain-text contract instead of a WSDL ([`../integration/core-soap-contract.md`](../integration/core-soap-contract.md)) |
 | 2 | Which operations exist (login, member lookup, decision push, status)? Does the core honour an idempotency key? | Safe retries without double posting | **Answered 22 Dec:** `Login`, `GetPolicy`, `SubmitClaimDecision` and `GetClaimStatus`; `RequestId` makes submissions idempotent |
 | 3 | When is a claim "approve" vs "partial" if only small non-payables are deducted? | Decision accuracy | Approve when payable ≥ 95% of billed |
-| 4 | Rounding: per line or on the total? Half-up? | Payable accuracy | Half-up, whole rupees, on the total |
+| 4 | Rounding: per line or on the total? Half-up? | Payable accuracy | **Answered by the gold set (22 Dec):** each line to whole rupees, half-up (CLM010, CLM015; data findings, section 7); still to confirm with the client |
 | 5 | What does `"network": true` in the test payload mean: network hospital (clause 1.2)? | A co-pay or limit may depend on it | Network-hospital flag; stored and available to rules |
 | 6 | For a "query", should the payable amount still be computed? | The gold set shows amounts on queries | Yes, always compute it |
 | 7 | Is a duplicate bill only across claims, or also a resubmission of the same claim? | Avoid flagging legitimate resubmissions | Across different claims; same-claim duplicate pages are de-duplicated |

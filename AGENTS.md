@@ -24,8 +24,8 @@ human decision is audited, and the whole pipeline is measured by reproducible ev
 3. **Every policy interpretation cites the policy.** An LLM interpretation must return a clause id
    and a verbatim quote, and the quote is checked against the clause index before it is used.
    Unverifiable answers go to an officer, never into the amount silently.
-4. **Money is `Decimal`, never `float`.** Round only where the ruleset says (whole rupees,
-   half-up, on the claim total).
+4. **Money is `Decimal`, never `float`.** Round only where the ruleset says: today each line's
+   payable to whole rupees, half-up, as the insurer's gold set does (`rounding` in `rulesets/`).
 5. **Determinism.** Same inputs and same ruleset version give the same output. No
    `datetime.now()`, randomness, environment reads or I/O inside `claims_core`: inject clocks and
    configuration.

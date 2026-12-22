@@ -104,7 +104,9 @@ persists its output, so a retry resumes after the last completed stage. Pages ar
 concurrently inside a stage (bounded semaphore), every stage writes a `stage_runs` row (timings
 for the latency metrics), and every decision writes an audit event.
 
-Built in Phase 1 (22 Dec): stages 1-7, with dedupe done inside resolve. A retried claim reloads
+Built in Phase 1 (22 Dec): stages 1-7, with dedupe done inside resolve. Built in Phase 2 (22 Dec):
+stages 8 and 10, with categorise (9) and decide (12) done inside adjudicate; the member snapshot
+is saved with the adjudication it was used for. A retried claim reloads
 its pages, OCR words, page types and readings from Postgres and runs only what is missing
 (`services/worker/src/claims_worker/checkpoint.py`). The worker extends its job lease with a
 heartbeat while a claim runs, and every lease carries a fencing token, so a worker that lost its
@@ -119,9 +121,9 @@ lease can no longer complete or fail the job.
 | 5 | extract | Vision LLM with a per-type JSON schema; each value grounded to OCR boxes | yes | `extracted_fields`, `line_items` | model + prompt version + image hash |
 | 6 | dedupe | Duplicate pages inside the claim excluded from totals | - | `pages.duplicate_of` | deterministic |
 | 7 | resolve | One value per field across documents, with candidates, chosen source and reason | - | resolved facts | deterministic |
-| 8 | member | Core lookup: plan, DOB, sum insured, first policy start date; ID card as unverified fallback | - | `member_snapshots` | policy no + TTL |
-| 9 | categorise | Line items → policy categories by dictionary; LLM with clause citation for unknown wording | fallback | `line_items.category` | normalised description |
-| 10 | adjudicate | Rules engine → payable per line with steps and citations | - | `adjudications`, `adjudication_lines` | facts hash + ruleset version |
+| 8 | member | Core lookup (Phase 4): plan, DOB, sum insured, first policy start date; ID card as unverified fallback | - | `adjudications.member` | policy no |
+| 9 | categorise | Bill lines → policy categories by the wording table; LLM with a verified clause citation for unknown wording | fallback | `adjudication_lines.category` | model + prompt version + descriptions |
+| 10 | adjudicate | Rules engine → payable per line with steps and citations | fallback | `adjudications`, `adjudication_lines` | inputs hash + ruleset and wording versions |
 | 11 | fraud | Detectors → flags with evidence | - | `fraud_signals` | deterministic |
 | 12 | decide | Draft decision and routing | - | claim status `ready` | deterministic |
 
@@ -158,41 +160,70 @@ lease can no longer complete or fail the job.
 
 ## 7. Adjudication
 
-Rules run in a fixed order; each is a pure function that adds steps to line items.
+Built in Phase 2 (22 Dec). One module per rule in `packages/claims-core/src/claims_core/rules/`,
+run in a fixed order by `engine.adjudicate`. Each rule is a pure function from a frozen working
+state to a new one: it adds steps (rule id, clause, a plain-words note, amount before and after)
+to a line or to the claim, or a finding (reject, officer, note). `decision.decide` then turns the
+adjudication and the documents' problems into the draft decision.
 
-| Order | Rule (clause) | Effect |
+| Order | Rule id (clause) | Effect |
 |---|---|---|
-| 1 | Initial waiting period (3.1) | Illness within 30 days of first policy start → reject (accidents exempt) |
-| 2 | Specific waiting period (3.2) | Cataract, hernia, knee replacement, hysterectomy, kidney stones within 24 months → reject |
-| 3 | Exclusions (5.2) | Cosmetic treatment, self-inflicted injury, treatment outside India → reject |
-| 4 | Non-payable items (5.1) | Listed items → line pays 0 |
-| 5 | Room rent limit (4.1) | Room line capped at the plan limit (absolute, or % of sum insured; ICU vs normal) |
-| 6 | Proportionate deduction (4.2) | Nursing, doctor visits, surgeon, anaesthetist, OT × (limit ÷ rate charged); pharmacy, implants, consumables, diagnostics untouched |
-| 7 | Sub-limits (4.3) | Cataract per eye, after other deductions |
-| 8 | Co-pay (6.1) | After all deductions and sub-limits: Senior 20%; Smart 10% if aged 61+ at admission; Family none |
-| 9 | Sum insured (1.3) | Cap at the sum insured |
-| 10 | Rounding | Whole rupees, half-up, on the claim total |
+| 1 | `INITIAL_WAITING_PERIOD` (3.1) | Illness within 30 days of first policy start → reject (accidents exempt) |
+| 2 | `SPECIFIC_WAITING_PERIOD` (3.2) | Cataract, hernia, knee replacement, hysterectomy, kidney stones within 24 months → reject |
+| 3 | `EXCLUSIONS` (5.2) | Cosmetic treatment, self-inflicted injury, treatment outside India → reject (only on a verified answer) |
+| 4 | `LINE_CATEGORIES` | A line with no category → officer, paid as billed meanwhile; a line with no readable amount → officer, counted as ₹0 |
+| 5 | `NON_PAYABLE_ITEMS` (5.1) | Listed items → line pays 0 |
+| 6 | `ROOM_RENT_LIMIT` (4.1) | Room line capped at the plan's daily limit × days (absolute, or % of sum insured; ICU or normal) |
+| 7 | `ROOM_RENT_PROPORTIONATE` (4.2) | Nursing, doctor visits, surgeon, anaesthetist, OT × limit ÷ rate charged; pharmacy, implants, consumables and diagnostics unchanged, with a step that says so |
+| 8 | `ROUNDING` | Each line to whole rupees, half-up (the gold set's convention, below) |
+| 9 | `LINE_TOTAL` | Sum of the line payables |
+| 10 | `SUB_LIMIT` (4.3) | Cataract per eye (twice for both eyes), after the other deductions |
+| 11 | `CO_PAY` (6.1) | After all deductions and sub-limits: Senior 20%; Smart 10% if aged 61+ at admission; Family none; rounded half-up |
+| 12 | `SUM_INSURED_CAP` (1.3) | Cap at the sum insured |
 
-**Decision:** `reject` when an eligibility or exclusion rule fails (payable 0); `query` when a
-blocking fraud or quality flag fires or a critical field has low confidence (the payable amount
-is still computed so the officer sees it); `approve` when deductions are immaterial (payable at
-least 95% of billed, calibrated on the gold set and set in the ruleset); otherwise `partial`.
+Waiting periods need the first policy start date, which only the core system knows. Until the
+core adapter lands (Phase 4) rules 1 and 2 record a note, "not verified", instead of guessing.
+
+**Decision:** `reject` when an eligibility rule fails (payable 0); `query` when the documents
+are inconsistent (clause 7.4: lines do not add up to the total, discharge before admission, room
+line not rate × days, two copies of a bill differ) or something needs an officer (a line the
+rules could not place, a clause question not settled, an unreadable amount); the payable is
+still computed so the officer sees it. Otherwise `approve` when the payable is at least 95% of
+billed (calibrated on the gold set, set in the ruleset), else `partial`. A claim whose plan
+cannot be read is `query` with nothing computed. Reasons follow the insurer's wording: why the
+claim is queried, then what set the amount ("Cataract sub-limit INR 30,000 (clause 4.3); Co-pay
+20% (clause 6.1)", or "Payable as per policy").
 
 **Worked example (CLM003, Smart Health, sum insured ₹10,00,000):** the room is charged at
-₹18,000/day for 6 days against a limit of 1% of sum insured = ₹10,000/day, ratio 0.5556. Room
-₹1,08,000 → ₹60,000; nursing ₹4,800 → ₹2,666.67; doctor visits ₹7,200 → ₹4,000; pharmacy
-₹11,100, diagnostics ₹4,800 and consumables ₹1,200 unchanged; admission kit, cosmetic charges and
-attendant charges → ₹0 (5.1). Total ₹83,766.67 → **₹83,767**, matching the gold set.
+₹18,000/day for 6 days against a limit of 1% of sum insured = ₹10,000/day. Room ₹1,08,000 →
+₹60,000; nursing ₹4,800 × 10,000 ÷ 18,000 = ₹2,666.67 → ₹2,667; doctor visits ₹7,200 → ₹4,000;
+pharmacy ₹11,100, diagnostics ₹4,800 and consumables ₹1,200 unchanged; admission kit, cosmetic
+charges and attendant charges → ₹0 (5.1). Total **₹83,767**, matching the gold set. Rounding
+each line, not the total, is what the gold set does: on CLM010 the lines give ₹44,145 (gold)
+where one rounding of the total would give ₹44,144 (data findings, section 7).
 
-**Where the LLM helps, and how it is contained:** mapping unfamiliar line descriptions to
-categories ("attendant food" → diet charges for attendant, 5.1); deciding whether a diagnosis is
-a 3.2 condition ("renal calculi" = kidney stones); accident vs illness for 3.1; exclusion checks.
-The model returns `{answer, clause_id, quote, confidence}`. The quote must match the clause text
-verbatim or the item goes to an officer. Answers are cached by normalised text, so the same
-wording always gets the same answer.
+**Where the LLM helps, and how it is contained:** placing bill wording the table does not know
+("bystander food" → diet charges for attendant, 5.1) and answering clause questions (is "renal
+calculi" a 3.2 condition; was it an accident, 3.1; is it excluded, 5.2). A question is asked only
+when its answer can change the outcome: 3.1 and 3.2 only inside their waiting periods, 5.2 only
+when the table spots a hint. The model returns a proposal with a clause id, a quote and a
+confidence; `claims_core.citations` accepts it only if the quote is in that clause's text (case
+and spacing ignored), the clause is the one the category or question belongs to, the quote
+contains the clause's words for that category or the item it names, a named item is on the
+clause's list, and the confidence is at least 0.7. Anything else, or a model outage, sends the
+line or question to an officer with the reason. Only bill line descriptions and treatment
+details (diagnosis, ICD-10 code, procedure; the hospital only for an exclusion question) reach
+the model: no patient details, dates or amounts. Replies are cached by request, so a retried
+claim gets the same answers at no cost.
 
-**Rulesets** are versioned YAML per plan: limits, item lists, co-pay conditions, clause ids,
-decision thresholds and an effective date. Each adjudication stores `ruleset_version`.
+**Rulesets** are versioned YAML at `rulesets/`, one file per plan version (`smart-2026.1.yaml`)
+with an effective date, every parameter filed under its clause, and the clause index of the
+policy wording. One shared wording table (`wording-2026.1.yaml`) maps hospital wording to policy
+terms: bill-line patterns, ICU room words, condition terms with ICD-10 prefixes, exclusion and
+accident hints. The ruleset in force on the admission date is used, and each adjudication stores
+`ruleset_version` and `terms_version`. Tests check every parameter against its clause text and,
+where the claims pack is present, every clause index against its wording PDF, so a
+transcription mistake fails the build.
 
 ## 8. Fraud and quality signals
 
@@ -278,7 +309,6 @@ erDiagram
   claim_files ||--o{ pages : renders
   pages ||--o{ extracted_fields : yields
   pages ||--o{ line_items : lists
-  claims ||--o{ member_snapshots : looks_up
   claims ||--o{ adjudications : versions
   adjudications ||--o{ adjudication_lines : explains
   line_items ||--o{ adjudication_lines : priced_by
@@ -298,9 +328,8 @@ erDiagram
 | `pages` | Rendered pages: image key, size, SHA-256 and perceptual hash, OCR words with boxes (JSONB) and engine, doc type, classifier, reader, duplicate-of |
 | `extracted_fields` | Field values per page: raw and normalised value, confidence, method, box, LLM call id |
 | `line_items` | Bill lines: description, amount, category, category method and clause, confidence, box |
-| `member_snapshots` | Plan, DOB, sum insured, first policy start date; source (core, mock, ID card) and fetch time |
-| `adjudications` | Versioned results: ruleset version, inputs hash, billed, payable, decision, reasons |
-| `adjudication_lines` | Per line: billed, payable, ordered steps `{rule_id, clause_id, before, after, formula}` |
+| `adjudications` | One row per distinct claim, inputs hash, ruleset version and wording version: member snapshot (plan, sum insured, age at admission, first policy start, each with its source), clause answers and how each was settled, billed, payable, decision, reasons, clauses, claim-level steps, findings |
+| `adjudication_lines` | Per line: page and position, description, category with its source and citation, billed, payable, ordered steps `{rule_id, clause_id, note, before, after}` |
 | `fraud_signals` | Code, severity (block, warn), evidence (JSONB), detector version |
 | `decisions` | System and human decisions: actor, decision, payable, reason, override-of |
 | `core_outbox` | Pushes to the core: idempotency key (unique), payload, status, attempts, next attempt, core reference |
@@ -313,8 +342,9 @@ erDiagram
 | `users` | Officers, supervisors, admins: password hash, role |
 
 Built in migration `0001_phase1.sql`: `claims`, `claim_files`, `pages`, `extracted_fields`,
-`line_items`, `jobs`, `stage_runs`, `llm_calls`, `llm_replies` and `audit_events`. The other
-tables arrive with their phases. Migrations are plain SQL, applied once each under an advisory
+`line_items`, `jobs`, `stage_runs`, `llm_calls`, `llm_replies` and `audit_events`. Built in
+`0002_adjudication.sql`: `adjudications` and `adjudication_lines` (a retried claim upserts the
+same row; a new ruleset version adds one beside it). The other tables arrive with their phases. Migrations are plain SQL, applied once each under an advisory
 lock by whichever process starts first.
 
 ## 12. Security, privacy and residency

@@ -108,7 +108,8 @@ Also consistent with the table above: CLM012 (Smart cataract → ₹40,000), CLM
    threshold between those works on the gold set; we use **payable ≥ 95% of billed → approve**,
    configurable in the ruleset, and have asked the client (discovery question 3).
 5. **Order of operations** matches the wording: non-payables and room-rent deduction, then
-   sub-limit, then co-pay. Rounding happens once, at the end.
+   sub-limit, then co-pay. Each line is rounded to whole rupees before the lines are summed
+   (section 7).
 
 ## 5. Things we deliberately do not use
 
@@ -138,3 +139,33 @@ All 286 files of the 60 claims were rendered and read with Tesseract (about 17 s
   line-sum check catches such a bill whenever its printed total was read correctly, and with a
   model configured the bill is then re-read. With the vision model reading, all four totals are
   right (Gemini Helium and Flash-Lite alike, 20 of 20).
+
+## 7. What adjudication showed (Phase 2, 22 Dec)
+
+- **The gold set rounds each line, not the total.** Seven gold claims have a proportionate
+  deduction (4.2), which leaves paise. On CLM016 the cataract sub-limit caps the total
+  afterwards; on the other six, rounding each line's payable to whole rupees, half-up, and
+  summing gives the gold amount (CLM003 ₹83,767, CLM005 ₹33,733, CLM008 ₹43,743, CLM010 ₹44,145,
+  CLM015 ₹59,845, CLM019 ₹33,522). Rounding once on the total gives the same for four of them,
+  but ₹44,144 for CLM010 (Family, limit ₹6,000 against ₹10,800 a day: nursing ₹3,200 → ₹1,777.78
+  and doctor visits ₹4,800 → ₹2,666.67 each round up) and ₹59,844 for CLM015, each ₹1 short. The rulesets therefore say
+  `rounding: {unit: 1, per: line}`; the setting stays in the ruleset in case the insurer's
+  answer to discovery question 4 differs.
+- **Reasons have a fixed form.** Why a claim is queried comes first, then what set the amount:
+  "Bill total does not match its line items (clause 7.4); Payable as per policy",
+  "Discharge date before admission date on documents (clause 7.4); Cataract sub-limit INR 40,000
+  (clause 4.3)", "Cataract sub-limit INR 30,000 (clause 4.3); Co-pay 20% (clause 6.1)". The
+  decision logic produces this form, and the eval scores it (20 of 20 with the model readings).
+- **`policy_clauses` lists the clauses that changed money.** 5.1 appears on every gold claim (each
+  has a non-payable line); 4.1 and 4.2 appear only when the room is above its limit; 7.4 never
+  appears, even on queries. The engine's "clauses applied" follows the same rule: clauses whose
+  steps changed an amount, plus any clause that rejects.
+- **Bill wording is a closed vocabulary in the gold claims.** The 20 gold claims use 18 line
+  descriptions between them, so the wording table places every line the model reads and no
+  categorisation call is made. OCR alone misreads some (for example "mpfants" for implants),
+  which the table does not guess at: the line goes to the model task or an officer. Real
+  hospitals word bills freely, which is what the categorisation task is for.
+- **No gold claim raises a clause question.** The first policy start date is known only to the
+  core system, so the waiting periods (3.1, 3.2) cannot be checked from the documents, and no
+  gold claim has an exclusion hint. Those paths are tested with synthetic cases until the core
+  adapter (Phase 4) supplies the date.

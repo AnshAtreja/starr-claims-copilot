@@ -24,3 +24,15 @@ module, with evals before and after.
 - **Hard-coded constants:** every change is a code edit and history is lost.
 - **A rules-engine product (for example Drools):** heavy for about ten rules, and harder to explain
   and test than plain functions.
+
+## Notes (Phase 2, 22 Dec)
+- Rulesets live at `rulesets/`, one YAML file per plan version (`smart-2026.1.yaml`), each
+  parameter filed under its clause, plus the clause index copied from the policy wording. The
+  pydantic models in `claims_core.policy` validate them when a process starts; a bad file stops
+  the worker instead of mispricing claims.
+- Hospital wording (bill-line patterns, ICU room words, condition terms with ICD-10 prefixes,
+  exclusion and accident hints) is shared by every plan, so it lives in one versioned table
+  (`wording-2026.1.yaml`); each adjudication stores both versions.
+- The ruleset in force on the admission date is chosen (latest `effective_from` on or before it).
+- Tests check each clause index against its wording PDF and each parameter against its clause's
+  text ("1% of the sum insured", "INR 40,000 per eye", "10%", "aged 61 or above at admission").

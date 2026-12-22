@@ -15,12 +15,12 @@ evals. Designed to run in India: an AWS Mumbai VM, or on-prem with the same Dock
 |---|---|---|
 | M1 | Discovery, architecture, rollout plan, data residency | Drafted: [`docs/discovery/`](docs/discovery/), [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 | M2 | Ingestion: multi-file upload, page classification, structured extraction, async with retries and progress | Phase 1, built 22 Dec: multi-file claims through the eval hook (workbench upload in Phase 5), page rendering with deskew, OCR with word boxes, rule-first page classifier, vision model + OCR readings with deterministic checks and re-reads, fields resolved across documents; Postgres job queue with retries, dead letter, resume from the last stage and progress. Field F1 on the 20 gold claims: 1.000 with the vision model (₹2.58 per claim on Gemini Helium, ₹0.44 on Flash-Lite), 0.960 with OCR alone (free) |
-| M3 | Adjudication: deterministic rules + LLM clause interpretation with citations, reason on every line | Phase 2 |
+| M3 | Adjudication: deterministic rules + LLM clause interpretation with citations, reason on every line | Phase 2, built 22 Dec: versioned plan rulesets with the clause index of each policy wording; eleven rules, one module each (waiting periods, exclusions, line categories, non-payables, room-rent limit and proportionate deduction, sub-limits, co-pay, sum insured, rounding), each step with its rule id, clause and amounts before and after; the wording table places bill lines, and a model task places unfamiliar wording and answers clause questions, used only when its quote checks out against the clause. On the 20 gold claims: 20/20 decisions and 20/20 payables exact with the model readings |
 | M4 | Fraud and quality signals | Phase 3 |
 | M5 | Officer workbench: queue, source-linked fields, approve/override, turnaround metrics | Phase 5 |
 | M6 | SOAP core adapter: sessions, retries, idempotency, reconciliation | Phase 4; sandbox contract published: [`docs/integration/core-soap-contract.md`](docs/integration/core-soap-contract.md) |
 | M7 | Change request: new claim type and co-pay rule | Phase 6; unlocks Wed 23 Dec, 10:00 IST |
-| G1 | Reproducible evals: field F1, payable error, decision accuracy, rupee cost, latency per step | `make eval` reports field F1, ₹ per claim and latency per step (Phase 1); payable and decision accuracy from Phase 2 |
+| G1 | Reproducible evals: field F1, payable error, decision accuracy, rupee cost, latency per step | `make eval` reports decision accuracy, exact payables, payable error, clauses and reasons (Phase 2), plus field F1, ₹ per claim and latency per step (Phase 1) |
 | G2 | Audit trail of every automated and human decision | Append-only, hash-chained `audit_events` with a chain verifier (Phase 1); timeline in Phase 5 |
 | Bonus | Hindi handwriting, grounded officer chat, Docker Compose on-prem install | Phase 8 |
 
@@ -71,8 +71,8 @@ Enabled with `EVAL_HOOK_ENABLED=true`. The contract is kept exactly as specified
 Each item of `files` may be a URL (http or https; downloaded only from public addresses), a
 `data:` URI or bare base64 string, or an object with `url` or base64 `content` and an optional
 `name`. Sending the same request twice returns the same status URL. `result` is `null` until the
-claim is `ready`. Until adjudication lands (Phase 2) every claim's draft decision is `query` with
-nothing payable.
+claim is `ready`. The decision and payable come from the rules engine; a claim whose plan cannot
+be read is `query` with nothing payable, for an officer.
 
 ## Test logins
 
@@ -114,4 +114,5 @@ documents under my direction; I review the changes and keep the decisions in `do
 | 22 Dec | Read the relocated SOAP sandbox's published contract (without credentials) and updated the integration design; researched the AWS free-plan limits and sized the deployment; created a local AWS CLI profile; reworked the build plan into phases | Asked for a phased plan; supplied the new sandbox URL; opened the AWS account on the free plan; does every sign-in personally |
 | 22 Dec | Phase 1: surveyed OCR on all 286 pack files, then built page rendering with deskew, OCR row grouping, the page classifier, the OCR and vision-model readers, checks and re-reads, resolution across documents, the eval runner, the Postgres schema, job queue, audit chain, SSRF-safe downloader, worker and eval hook, with unit, database and end-to-end tests | Asked for Phase 1; ran nothing billed without approval (every eval so far is OCR-only and free) |
 | 22 Dec | Added a spending cap to the eval runner, piloted the paid eval on 2 claims (₹5.04), then compared OCR only, Gemini Helium and Gemini Flash-Lite on the 20 gold claims (₹53.14) | Approved the paid run with a budget of about $1-2 (at most ₹170); ₹58 spent in all |
+| 22 Dec | Phase 2: transcribed the three policy wordings into versioned rulesets with a script and tests that check them against the PDFs, found from the gold set that payables are rounded per line, then built the rules engine, decision logic, citation checks, the categorisation and clause-question model tasks, the member and adjudicate stages, migration 0002 and decision scoring in the evals | Asked for Phase 2; the evals ran on recorded model answers only (free) |
 | 22 Dec | Compared OpenAI, Gemini and Claude prices and India-residency options from the providers' own documentation; designed per-task model routes; built the provider-neutral LLM gateway core with tests; then compared Gemini models per task, built the Gemini adapter, timeouts and fallbacks, and checked Bedrock's India profiles with read-only AWS calls | Raised the cost question and asked for switchable providers; chose Gemini as the first provider; created and funded the key, kept it out of chat, and approved the live smoke test (3 calls, $0.0032) |

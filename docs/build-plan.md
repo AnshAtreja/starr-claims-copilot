@@ -69,6 +69,12 @@ Phase 7 hardens a running system instead of deploying for the first time.
   citations; member lookup through the core client (mock first).
 - **Exit criteria:** gold payable exact on at least 18 of 20 claims (target 20); decision
   accuracy at least 18 of 20.
+- **Status (22 Dec):** done; both exit criteria met at the target. With the model readings,
+  20 of 20 decisions, 20 of 20 payables exact, 20 of 20 clause sets and reason texts, for Gemini
+  Helium and for Flash-Lite alike; OCR alone gets 15 of 20 decisions, its misses all safe
+  queries: `evals/reports/2026-12-22-claims.md`. The gold set rounds each line, not the total
+  (data findings, section 7). The core lookup is a port with no adapter yet: waiting periods are
+  noted as not verified until Phase 4 supplies the first policy start date.
 
 ### Phase 3: Fraud signals
 
