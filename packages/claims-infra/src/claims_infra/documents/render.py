@@ -22,8 +22,8 @@ MAX_PAGES_PER_FILE = 60
 Image.MAX_IMAGE_PIXELS = 60_000_000  # refuse decompression bombs
 
 # PDFium is not thread-safe: two threads inside it at once crash the process (seen as SIGSEGV).
-# Rendering is fast, so PDF work is serialised and the slow step (OCR) still runs in parallel.
-PDFIUM_LOCK = threading.Lock()  # PDFium is not thread-safe: one document at a time
+# Reading a PDF is fast, so it is serialised; the slow steps (deskew, OCR) still run in parallel.
+PDFIUM_LOCK = threading.Lock()
 
 MEDIA_TYPES = {b"%PDF": "application/pdf", b"\xff\xd8\xff": "image/jpeg", b"\x89PNG": "image/png"}
 
