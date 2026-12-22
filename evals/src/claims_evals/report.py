@@ -14,20 +14,22 @@ from pathlib import Path
 from statistics import mean
 
 from claims_core.contract import EVAL_RESULT_FIELDS
+from claims_evals.report_fraud import fraud_section, fraud_summary
 from claims_evals.results import ConfigResult
 from claims_evals.score import decision_score, f1
+from claims_worker import pipeline
 
 SHOWN_VALUES = {"admission_date", "discharge_date", "total_billed"}  # not personal on their own
-STAGES = ("normalise", "ocr", "classify", "extract", "resolve", "member", "adjudicate")
+STAGES = tuple(name for name, _ in pipeline.STAGES)
 
 
 def summary(result: ConfigResult, usd_inr: Decimal) -> dict[str, object]:
     claims = max(len(result.claims), 1)
-    score = f1(result.outcomes)
+    score = f1(result.fields)
     live = sum((c.cost_usd for c in result.calls), Decimal(0))
     spent = sum((c.cost_usd for c in result.calls if c.outcome != "cache_hit"), Decimal(0))
     per_field = {
-        name: _accuracy([o.status for o in result.outcomes if o.field == name])
+        name: _accuracy([o.status for o in result.fields if o.field == name])
         for name in EVAL_RESULT_FIELDS
     }
     stage_ms = {s: round(mean(c.stage_ms.get(s, 0) for c in result.claims)) for s in STAGES}
@@ -35,6 +37,7 @@ def summary(result: ConfigResult, usd_inr: Decimal) -> dict[str, object]:
     return {
         "configuration": result.name,
         "claims": len(result.claims),
+        "gold_claims": len(result.decisions),
         "claims_failed": sum(c.error is not None for c in result.claims),
         "field_f1": round(score.f1, 4),
         "precision": round(score.precision, 4),
@@ -47,6 +50,7 @@ def summary(result: ConfigResult, usd_inr: Decimal) -> dict[str, object]:
         "payable_max_abs_error_inr": str(decisions.max_abs_error),
         "clauses_correct": f"{decisions.clauses}/{decisions.total}",
         "reasons_correct": f"{decisions.reasons}/{decisions.total}",
+        "fraud": fraud_summary(result),
         "inr_per_claim": str((live * usd_inr / claims).quantize(Decimal("0.01"))),
         "usd_per_claim": str((live / claims).quantize(Decimal("0.000001"))),
         "inr_spent_this_run": str((spent * usd_inr).quantize(Decimal("0.01"))),
@@ -66,23 +70,28 @@ def write_report(
     stem = f"{today.isoformat()}-claims" + ("-partial" if partial else "")
     summaries = [summary(r, usd_inr) for r in results]
     (out / f"{stem}.json").write_text(json.dumps(summaries, indent=2) + "\n")
-    lines = _header(today, results, usd_inr) + _decisions(summaries) + _table(summaries)
-    lines += _latency(summaries) + _calls(results) + _decision_misses(results) + _misses(results)
+    lines = _header(today, usd_inr) + _decisions(summaries) + _table(summaries)
+    lines += fraud_section(results) + _latency(summaries) + _calls(results)
+    lines += _decision_misses(results) + _misses(results)
     (out / f"{stem}.md").write_text("\n".join(lines) + "\n")
     return out / f"{stem}.md"
 
 
-def _header(today: date, results: Sequence[ConfigResult], usd_inr: Decimal) -> list[str]:
-    n = len(results[0].claims) if results else 0
+def _header(today: date, usd_inr: Decimal) -> list[str]:
     return [
         f"# Claims eval, {today.isoformat()}",
         "",
-        f"Claims pack `starr_claims_v1` (verified against `data/manifest.sha256`), {n} gold "
-        "claims. Each claim runs the worker's own stages, from the files to the decision. "
-        f"Scored: the decision, the payable in whole rupees, the clauses applied, the reason "
-        f"text, and the fields {', '.join(EVAL_RESULT_FIELDS)}. Cost converts at ₹{usd_inr} per "
-        "US dollar and is the live price of every call, including replays from the cache "
-        '("spent" is what this run actually paid). Reproduce with `make eval`.',
+        "Claims pack `starr_claims_v1` (verified against `data/manifest.sha256`): 60 claims, of "
+        "which the client labelled 20 (the gold set). Each claim runs the worker's own stages, "
+        "from the files to the decision, in claim order. Scored on the gold claims: the decision, "
+        "the payable in whole rupees, the clauses applied, the reason text, and the fields "
+        f"{', '.join(EVAL_RESULT_FIELDS)}. Scored on every claim run: the fraud flags. Cost "
+        f"converts at ₹{usd_inr} per US dollar and is the live price of every call, including "
+        "replays from the cache. Reproduce with `make eval`.",
+        "",
+        "Configurations: `ocr-only` uses no model, `default` uses the routes in settings "
+        "(ADR-0008), and the others change the route of the task they name. The model calls table "
+        "shows which model answered.",
         "",
     ]
 
@@ -109,12 +118,15 @@ def _table(summaries: list[dict[str, object]]) -> list[str]:
     for s in summaries:
         acc = s["field_accuracy"]
         assert isinstance(acc, dict)
-        cells = [
-            str(s["configuration"]),
+        scores = [
             f"{s['field_f1']:.3f}",
             f"{s['precision']:.3f}",
             f"{s['recall']:.3f}",
             *(f"{acc[f]:.0%}" for f in EVAL_RESULT_FIELDS),
+        ]
+        cells = [
+            str(s["configuration"]),
+            *(scores if s["gold_claims"] else ["n/a"] * len(scores)),  # nothing was scored
             str(s["inr_per_claim"]),
             str(s["model_calls_per_claim"]),
             str(s["claims_failed"]),
@@ -182,7 +194,7 @@ def _misses(results: Sequence[ConfigResult]) -> list[str]:
         lines += ["", f"### {result.name}", ""]
         failed = [c for c in result.claims if c.error]
         lines += [f"- {c.claim_id}: not run ({c.error})" for c in failed]
-        for o in result.outcomes:
+        for o in result.fields:
             if o.status == "correct" or any(c.claim_id == o.claim_id for c in failed):
                 continue
             shown = f": got {o.predicted}, expected {o.expected}" if o.field in SHOWN_VALUES else ""

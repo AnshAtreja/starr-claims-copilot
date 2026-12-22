@@ -25,6 +25,7 @@ from claims_worker.context import Deps
 
 CACHE_DIR = ROOT / "data" / "work" / "llm-cache"
 RULESETS = ROOT / "rulesets"
+OCR_ONLY = "ocr-only"
 TASKS = {
     "classify": "classify_page", "extract": "extract_page", "reread": "reread_page",
     "categorise": "categorise_lines", "interpret": "interpret_clause",
@@ -67,7 +68,7 @@ def build_deps(
     ocr = TesseractOcr()
     rulebook = load_rulebook(RULESETS)
     bills = InMemoryBillRegister()  # empty at the start of each configuration
-    if config == "ocr-only":
+    if config == OCR_ONLY:
         return Deps(ocr, None, rulebook, bills)
     updates: dict[str, object] = dict(route_updates(config))
     if not allow_spend:

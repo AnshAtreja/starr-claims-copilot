@@ -199,6 +199,7 @@ dependencies = [
     { name = "claims-core" },
     { name = "claims-infra" },
     { name = "claims-worker" },
+    { name = "pyyaml" },
 ]
 
 [package.metadata]
@@ -206,6 +207,7 @@ requires-dist = [
     { name = "claims-core", editable = "packages/claims-core" },
     { name = "claims-infra", editable = "packages/claims-infra" },
     { name = "claims-worker", editable = "services/worker" },
+    { name = "pyyaml", specifier = ">=6.0.5" },
 ]
 
 [[package]]

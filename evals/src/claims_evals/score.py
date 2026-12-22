@@ -7,13 +7,16 @@ wrong). A wrong value therefore costs both precision and recall.
 Decisions: the decision, the payable in whole rupees, the set of clauses applied and the reason
 text are each right or wrong per claim. A claim that did not finish is wrong on all four, and its
 payable error is the whole gold amount.
+
+Fraud flags: precision is the share of raised flags that are labelled, recall the share of labelled
+flags that were raised. A claim that did not finish raises nothing.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
-from claims_core.contract import EVAL_RESULT_FIELDS
+from claims_core.contract import EVAL_RESULT_FIELDS, FraudFlag
 from claims_core.normalise import name_key
 
 
@@ -126,4 +129,39 @@ def decision_score(outcomes: Sequence[DecisionOutcome]) -> DecisionScore:
         total=len(outcomes),
         mean_abs_error=(sum(errors, Decimal(0)) / len(errors)).quantize(Decimal("0.01")),
         max_abs_error=max(errors),
+    )
+
+
+@dataclass(frozen=True)
+class FlagOutcome:
+    claim_id: str
+    raised: frozenset[FraudFlag]
+    expected: frozenset[FraudFlag]
+
+
+@dataclass(frozen=True)
+class FlagScore:
+    correct: int
+    raised: int
+    expected: int
+
+    @property
+    def precision(self) -> float | None:
+        """None when nothing was raised: there is nothing to be right or wrong about."""
+        return self.correct / self.raised if self.raised else None
+
+    @property
+    def recall(self) -> float | None:
+        return self.correct / self.expected if self.expected else None
+
+
+def flag_score(
+    outcomes: Sequence[FlagOutcome], codes: Collection[FraudFlag] = tuple(FraudFlag)
+) -> FlagScore:
+    """Over all flags, or only over `codes`."""
+    counted = frozenset(codes)
+    return FlagScore(
+        correct=sum(len(o.raised & o.expected & counted) for o in outcomes),
+        raised=sum(len(o.raised & counted) for o in outcomes),
+        expected=sum(len(o.expected & counted) for o in outcomes),
     )
