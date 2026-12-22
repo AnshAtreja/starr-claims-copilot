@@ -36,6 +36,13 @@ FIELD_SOURCES: dict[str, tuple[tuple[DocType, str], ...]] = {
     ),
     "diagnosis": ((DocType.DISCHARGE_SUMMARY, "diagnosis"),),
     "policy_number": ((DocType.BILL, "policy_number"), (DocType.ID_CARD, "policy_number")),
+    # What adjudication needs besides the brief's five fields (Phase 2).
+    "plan": ((DocType.ID_CARD, "plan"),),
+    "sum_insured": ((DocType.ID_CARD, "sum_insured"),),
+    "date_of_birth": ((DocType.ID_CARD, "dob"),),
+    "age": ((DocType.DISCHARGE_SUMMARY, "age"), (DocType.BILL, "age")),
+    "procedure": ((DocType.DISCHARGE_SUMMARY, "procedure"),),
+    "hospital": ((DocType.BILL, "hospital"), (DocType.DISCHARGE_SUMMARY, "hospital")),
 }
 FIELD_KINDS = {
     "patient_name": Kind.NAME,
@@ -43,6 +50,12 @@ FIELD_KINDS = {
     "discharge_date": Kind.DATE,
     "diagnosis": Kind.DIAGNOSIS,
     "policy_number": Kind.CODE,
+    "plan": Kind.TEXT,
+    "sum_insured": Kind.AMOUNT,
+    "date_of_birth": Kind.DATE,
+    "age": Kind.INTEGER,
+    "procedure": Kind.TEXT,
+    "hospital": Kind.TEXT,
 }
 DOC_NAMES = {
     DocType.BILL: "bill",

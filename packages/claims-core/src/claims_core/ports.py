@@ -1,9 +1,14 @@
 """Interfaces the core needs from the outside world; claims_infra provides the adapters."""
 
+from collections.abc import Sequence
 from typing import Protocol
 
+from claims_core.adjudication import BillLine, Question, Treatment
+from claims_core.citations import AnswerProposal, LineProposal
 from claims_core.contract import DocType
+from claims_core.member import PolicyRecord
 from claims_core.ocr import OcrPage
+from claims_core.policy import Ruleset
 from claims_core.readings import PageReading
 
 
@@ -22,3 +27,27 @@ class PageReader(Protocol):
     async def read(
         self, page_id: str, image: bytes, doc_type: DocType, *, reread: bool = False
     ) -> PageReading: ...
+
+
+class LineCategoriser(Protocol):
+    """A model that places bill lines the wording table does not know. It proposes a category
+    with a quoted clause; claims_core.citations checks the quote before any amount changes.
+    Returns one proposal per line, in the lines' order: None where it has none."""
+
+    async def categorise(
+        self, lines: Sequence[BillLine], ruleset: Ruleset
+    ) -> Sequence[LineProposal | None]: ...
+
+
+class ClauseInterpreter(Protocol):
+    """A model that answers one clause question about the treatment, quoting the clause."""
+
+    async def interpret(
+        self, question: Question, treatment: Treatment, ruleset: Ruleset
+    ) -> AnswerProposal: ...
+
+
+class PolicyDirectory(Protocol):
+    """The insurer's system of record for policies: the core system (its SOAP GetPolicy)."""
+
+    async def policy(self, policy_number: str) -> PolicyRecord | None: ...
