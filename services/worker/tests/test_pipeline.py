@@ -113,7 +113,8 @@ def test_a_claim_without_an_id_card_ends_undecided_for_an_officer() -> None:
     asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), None, BOOK)))
     assert run.outcome is not None
     assert run.outcome.decision is Decision.QUERY
-    assert run.outcome.reasons == (NO_PLAN,)
+    mismatch = "Bill total does not match its line items (clause 7.4)"
+    assert run.outcome.reasons == (NO_PLAN, mismatch)
 
 
 def test_a_bill_that_does_not_add_up_is_reread_by_the_stronger_route() -> None:

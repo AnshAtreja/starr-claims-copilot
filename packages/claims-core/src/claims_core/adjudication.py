@@ -11,8 +11,10 @@ from decimal import Decimal
 from enum import StrEnum
 
 from claims_core.categories import LineCategory
+from claims_core.checks import Problem
 from claims_core.member import Member
 from claims_core.policy import Citation, Ruleset
+from claims_core.signals import Signal
 from claims_core.terms import TermTable
 
 
@@ -83,6 +85,9 @@ class ClaimInput:
     treatment: Treatment
     lines: tuple[PricedLine, ...]
     answers: Mapping[Question, ClauseAnswer] = field(default_factory=dict)
+    # Read by the decision only: what is wrong with the documents never changes an amount.
+    problems: tuple[Problem, ...] = ()
+    signals: tuple[Signal, ...] = ()
 
 
 @dataclass(frozen=True)

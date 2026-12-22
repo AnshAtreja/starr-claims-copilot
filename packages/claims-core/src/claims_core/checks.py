@@ -1,8 +1,8 @@
 """Deterministic checks on what a page says (ARCHITECTURE section 6, validation).
 
-A failed check on a bill sends the page to a stronger model for a second reading. If the second
-reading confirms it, the document itself is inconsistent: evidence for a fraud flag, not a
-reading error. Problem details carry amounts and field names only, never names or dates of birth.
+A failed check on a bill sends the page to a stronger model for a second reading. A problem that
+is still there sends the claim to an officer; the fraud detectors decide whether it is more than a
+misread. Problem details carry amounts and field names only, never names or dates of birth.
 """
 
 from dataclasses import dataclass
@@ -30,6 +30,19 @@ REREAD_ON = frozenset(
         ProblemCode.UNREADABLE_AMOUNT,
     }
 )
+
+
+# What an officer is told about each problem, and the clause that covers it.
+QUERY_TEXT: dict[ProblemCode, tuple[str, str | None]] = {
+    ProblemCode.LINES_DIFFER_FROM_TOTAL: ("Bill total does not match its line items", "7.4"),
+    ProblemCode.DISCHARGE_BEFORE_ADMISSION: (
+        "Discharge date before admission date on documents", "7.4",
+    ),
+    ProblemCode.ROOM_LINE_DIFFERS: ("Room rent line is not the daily rate times the days", "7.4"),
+    ProblemCode.DUPLICATE_BILL_DIFFERS: ("Two copies of the bill do not match", "7.4"),
+    ProblemCode.UNREADABLE_AMOUNT: ("A bill amount could not be read", None),
+    ProblemCode.MISSING_FIELD: ("A required field is missing from the documents", None),
+}  # fmt: skip
 
 
 @dataclass(frozen=True)

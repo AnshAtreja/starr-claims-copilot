@@ -44,15 +44,19 @@ async def run(ctx: StageContext) -> StageResult:
     ruleset = deps.rulebook.ruleset(plan, admitted.admission) if plan else None
     if ruleset is None:
         reason = f"No ruleset for plan {plan} on the admission date" if plan else NO_PLAN
-        claim.claim_input, claim.adjudication, claim.outcome = None, None, undecided(reason)
+        claim.claim_input, claim.adjudication = None, None
+        claim.outcome = undecided(reason, claim.facts.problems, claim.signals)
         return StageResult("adjudicate", "query: no ruleset")
     lines = await _price(claim, bill_lines(claim.facts), ruleset, deps)
     cared = treatment(claim.facts)
     screening = screen(cared, claim.member, admitted, ruleset, deps.rulebook.terms)
     answers = {**screening.answers, **await _ask(claim, screening, cared, ruleset, deps)}
-    inputs = ClaimInput(ruleset, deps.rulebook.terms, claim.member, admitted, cared, lines, answers)
+    inputs = ClaimInput(
+        ruleset, deps.rulebook.terms, claim.member, admitted, cared, lines, answers,
+        problems=claim.facts.problems, signals=claim.signals,
+    )  # fmt: skip
     claim.claim_input, claim.adjudication = inputs, adjudicate(inputs)
-    claim.outcome = decide(claim.adjudication, claim.facts.problems, ruleset)
+    claim.outcome = decide(claim.adjudication, inputs)
     calls = sum(claim.model_calls.values())
     detail = f"{claim.outcome.decision.value} under {ruleset.version}, {len(lines)} line(s)"
     return StageResult("adjudicate", f"{detail}, {calls} model call(s)")

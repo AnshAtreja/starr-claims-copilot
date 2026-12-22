@@ -18,6 +18,7 @@ from claims_core.ports import (
 )
 from claims_core.readings import PageReading
 from claims_core.resolve import ClaimFacts
+from claims_core.signals import Signal
 from claims_infra.documents.render import RenderedPage
 
 
@@ -49,6 +50,7 @@ class ClaimRun:
     pages: list[Page] = field(default_factory=list)
     facts: ClaimFacts | None = None
     member: Member | None = None
+    signals: tuple[Signal, ...] = ()
     claim_input: ClaimInput | None = None  # what the rules read; None when no ruleset applies
     adjudication: Adjudication | None = None
     outcome: Outcome | None = None

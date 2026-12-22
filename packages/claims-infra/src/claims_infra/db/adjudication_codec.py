@@ -1,7 +1,8 @@
 """An adjudication and the inputs it read, as the JSON and rows stored in Postgres.
 
-The inputs hash covers everything the rules read except the ruleset and wording table, which are
-identified by their versions; together they say exactly which rules priced which facts.
+The inputs hash covers everything the rules and the decision read except the ruleset and wording
+table, which are identified by their versions; together they say exactly which rules priced which
+facts.
 """
 
 import hashlib
@@ -23,6 +24,7 @@ from claims_core.adjudication import (
 from claims_core.decision import Outcome
 from claims_core.member import Member
 from claims_core.policy import Citation
+from claims_core.signals import Signal
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,8 @@ def record_of(inputs: ClaimInput, adjudication: Adjudication) -> AdjudicationRec
         "stay": _fields(inputs.stay),
         "treatment": _fields(inputs.treatment),
         "lines": [priced_json(line) for line in inputs.lines],
+        "problems": [_fields(problem) for problem in inputs.problems],
+        "signals": [signal_json(signal) for signal in inputs.signals],
     }
     digest = hashlib.sha256(json.dumps(hashed, sort_keys=True).encode()).hexdigest()
     return AdjudicationRecord(
@@ -78,6 +82,10 @@ def priced_json(priced: PricedLine) -> dict[str, Any]:
         "source": priced.source,
         "citation": citation_json(priced.citation),
     }
+
+
+def signal_json(signal: Signal) -> dict[str, Any]:
+    return {**_fields(signal), "evidence": [_fields(item) for item in signal.evidence]}
 
 
 def step_json(step: Step) -> dict[str, Any]:

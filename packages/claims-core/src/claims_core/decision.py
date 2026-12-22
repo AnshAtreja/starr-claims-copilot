@@ -1,8 +1,8 @@
 """From an adjudication and the documents' problems to the claim's decision (ARCHITECTURE 7).
 
 - reject: an eligibility rule fails (3.1, 3.2, 5.2), so nothing is payable;
-- query: inconsistent documents (clause 7.4) or anything the rules could not settle; the
-  payable is still computed, so the officer sees it;
+- query: inconsistent documents or a fraud signal (clause 7.4), or anything the rules could not
+  settle; the payable is still computed, so the officer sees it;
 - approve: the payable is at least the ruleset's share of the billed total (95%), else partial.
 
 Reasons follow the insurer's gold set: why the claim is queried, if it is, then what set the
@@ -15,25 +15,13 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
-from claims_core.adjudication import Adjudication, FindingKind
-from claims_core.checks import Problem, ProblemCode
+from claims_core.adjudication import Adjudication, ClaimInput, FindingKind
+from claims_core.checks import QUERY_TEXT, Problem
 from claims_core.contract import Decision
-from claims_core.policy import Ruleset
 from claims_core.rules import co_pay, sub_limits
+from claims_core.signals import CLAUSE, Signal
 
 AS_PER_POLICY = "Payable as per policy"
-
-# Document problems that send a claim to an officer, with the clause that covers them.
-QUERY_PROBLEMS: dict[ProblemCode, tuple[str, str | None]] = {
-    ProblemCode.LINES_DIFFER_FROM_TOTAL: ("Bill total does not match its line items", "7.4"),
-    ProblemCode.DISCHARGE_BEFORE_ADMISSION: (
-        "Discharge date before admission date on documents", "7.4",
-    ),
-    ProblemCode.ROOM_LINE_DIFFERS: ("Room rent line is not the daily rate times the days", "7.4"),
-    ProblemCode.DUPLICATE_BILL_DIFFERS: ("Two copies of the bill do not match", "7.4"),
-    ProblemCode.UNREADABLE_AMOUNT: ("A bill amount could not be read", None),
-    ProblemCode.MISSING_FIELD: ("A required field is missing from the documents", None),
-}  # fmt: skip
 AMOUNT_RULES = (sub_limits.RULE_ID, co_pay.RULE_ID)  # steps the gold set states as reasons
 
 
@@ -49,8 +37,8 @@ def cited(text: str, clause: str | None) -> str:
     return f"{text} (clause {clause})" if clause else text
 
 
-def decide(adjudication: Adjudication, problems: Sequence[Problem], ruleset: Ruleset) -> Outcome:
-    queries = _unique(cited(*QUERY_PROBLEMS[p.code]) for p in problems if p.code in QUERY_PROBLEMS)
+def decide(adjudication: Adjudication, claim: ClaimInput) -> Outcome:
+    queries = _about_documents(claim.problems, claim.signals)
     officer = [f for f in adjudication.findings if f.kind is FindingKind.OFFICER]
     queries += _unique(cited(f.text, f.clause_id) for f in officer)
     rejected = [f for f in adjudication.findings if f.kind is FindingKind.REJECT]
@@ -68,14 +56,22 @@ def decide(adjudication: Adjudication, problems: Sequence[Problem], ruleset: Rul
     reasons = (*queries, *(amounts or (AS_PER_POLICY,)))  # a queried claim still shows its basis
     if queries:
         return Outcome(Decision.QUERY, payable, reasons, clauses)
-    threshold = adjudication.billed * ruleset.decision.approve_min_percent / 100
+    threshold = adjudication.billed * claim.ruleset.decision.approve_min_percent / 100
     decision = Decision.APPROVE if payable >= threshold and payable > 0 else Decision.PARTIAL
     return Outcome(decision, payable, reasons, clauses)
 
 
-def undecided(reason: str) -> Outcome:
+def undecided(reason: str, problems: Sequence[Problem], signals: Sequence[Signal]) -> Outcome:
     """No ruleset could be chosen (the plan is unknown): an officer decides; nothing computed."""
-    return Outcome(Decision.QUERY, Decimal(0), (reason,), ())
+    reasons = (reason, *_about_documents(problems, signals))
+    return Outcome(Decision.QUERY, Decimal(0), reasons, ())
+
+
+def _about_documents(problems: Sequence[Problem], signals: Sequence[Signal]) -> tuple[str, ...]:
+    """Why the documents need an officer. A signal that confirms a problem says the same words, so
+    the officer reads it once."""
+    texts = [QUERY_TEXT[problem.code] for problem in problems]
+    return _unique(cited(*t) for t in (*texts, *((signal.reason, CLAUSE) for signal in signals)))
 
 
 def _unique(texts: Iterable[str]) -> tuple[str, ...]:

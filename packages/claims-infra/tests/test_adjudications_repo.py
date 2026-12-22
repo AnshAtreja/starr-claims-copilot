@@ -10,10 +10,13 @@ from decimal import Decimal
 from pathlib import Path
 
 from claims_core.adjudication import BillLine, ClaimInput, Stay, Treatment
+from claims_core.checks import Problem, ProblemCode
 from claims_core.citations import price_by_table
+from claims_core.contract import FraudFlag
 from claims_core.decision import decide
 from claims_core.engine import adjudicate
 from claims_core.member import Member
+from claims_core.signals import Signal
 from claims_infra.db.adjudication_codec import record_of
 from claims_infra.db.adjudications_repo import save_adjudication
 from claims_infra.db.claims_repo import NewClaim, NewFile, create_claim
@@ -44,8 +47,15 @@ def claim_input(nursing: str = "4800.00") -> ClaimInput:
 def test_the_inputs_hash_follows_the_inputs_and_money_stays_exact() -> None:
     first = record_of(claim_input(), adjudicate(claim_input()))
     again = record_of(claim_input(), adjudicate(claim_input()))
-    changed = record_of(claim_input("4900.00"), adjudicate(claim_input("4900.00")))
-    assert first.inputs_sha256 == again.inputs_sha256 != changed.inputs_sha256
+    dearer = record_of(claim_input("4900.00"), adjudicate(claim_input("4900.00")))
+    assert first.inputs_sha256 == again.inputs_sha256 != dearer.inputs_sha256
+    # What the decision reads counts too: the same amounts with a fraud signal are a new decision
+    signal = Signal(FraudFlag.DUPLICATE_BILL, "1", "Bill already presented with claim CLM-A", ())
+    problem = Problem(ProblemCode.LINES_DIFFER_FROM_TOTAL, "bill.pdf#1", "x")
+    for changed in (
+        replace(claim_input(), signals=(signal,)), replace(claim_input(), problems=(problem,)),
+    ):  # fmt: skip
+        assert record_of(changed, adjudicate(changed)).inputs_sha256 != first.inputs_sha256
     assert first.member["sum_insured"] == "1000000"  # a string, never a float
     assert all(isinstance(step["after"], str) for step in first.steps)
 
@@ -53,7 +63,7 @@ def test_the_inputs_hash_follows_the_inputs_and_money_stays_exact() -> None:
 def test_a_retry_saves_one_adjudication_and_audits_it_once(db: PoolFactory) -> None:
     inputs = claim_input()
     result = adjudicate(inputs)
-    outcome = decide(result, (), inputs.ruleset)
+    outcome = decide(result, inputs)
 
     async def scenario() -> None:
         async with db() as pool, pool.connection() as conn:
