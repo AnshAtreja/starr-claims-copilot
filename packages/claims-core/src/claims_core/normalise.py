@@ -19,6 +19,7 @@ _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct",
 _EDGE_NOISE = " \t:;|,.-_~'\"`"
 # A trailing parenthesised code, as in "Dengue fever (A90)"; OCR often reads "(" as "{" or "[".
 _TRAILING_CODE = re.compile(r"\s*[({\[]+\s*([^()\[\]{}]{1,12}?)\s*[)}\]]*\s*$")
+_TITLES = frozenset({"mr", "mrs", "ms", "miss", "master", "dr", "shri", "smt"})
 _SEX = re.compile(r"(?<![A-Za-z])(male|female|m|f)(?![A-Za-z])", re.IGNORECASE)
 
 
@@ -82,6 +83,27 @@ def name_key(text: str) -> str:
 def similarity(a: str, b: str) -> float:
     """0 to 1; 1 means identical after case folding."""
     return SequenceMatcher(None, a.casefold(), b.casefold()).ratio()
+
+
+def name_match(a: str, b: str) -> float:
+    """0 to 1: how well two names could be the same person's.
+
+    Every word of the shorter name is matched with its best word in the longer one, and the worst
+    of those matches is the score. So one different surname is enough to tell two people apart,
+    while a title, a missing middle name, another word order or an initial is not.
+    """
+    shorter, longer = sorted((_name_words(a), _name_words(b)), key=len)
+    return min((max(_word_match(w, other) for other in longer) for w in shorter), default=1.0)
+
+
+def _name_words(text: str) -> list[str]:
+    return [word for word in name_key(text).split() if word not in _TITLES]
+
+
+def _word_match(a: str, b: str) -> float:
+    if 1 in (len(a), len(b)):  # an initial matches any word it starts
+        return float(a[0] == b[0])
+    return similarity(a, b)
 
 
 def split_diagnosis(text: str) -> tuple[str, str | None]:

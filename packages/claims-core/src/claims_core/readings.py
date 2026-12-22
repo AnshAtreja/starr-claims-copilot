@@ -29,6 +29,16 @@ class FieldReading:
     box: Box | None = None  # where it is on the page, for the workbench highlight
     alternative: str | None = None  # the other reader's different value, kept for the officer
 
+    @property
+    def seen(self) -> tuple[str, ...]:
+        """Every value a reader saw here: the chosen one, then the other reader's if different."""
+        return tuple(value for value in (self.value, self.alternative) if value is not None)
+
+    @property
+    def read_twice(self) -> bool:
+        """Both readers read a value here, whether or not they agree."""
+        return self.method is Method.AGREED or self.alternative is not None
+
 
 @dataclass(frozen=True)
 class LineItem:

@@ -9,10 +9,17 @@ import pytest
 import yaml
 
 from claims_core.adjudication import BillLine, ClaimInput, ClauseAnswer, Question, Stay, Treatment
+from claims_core.bills import EarlierBill, PresentedBill, bill_identities
 from claims_core.citations import price_by_table, verify_line
+from claims_core.contract import DocType
+from claims_core.fields import DOC_FIELDS, canonical
+from claims_core.fraud.case import Case
 from claims_core.member import Member
+from claims_core.normalise import parse_amount
 from claims_core.ocr import Box, OcrPage, OcrWord
 from claims_core.policy import RuleBook, Ruleset
+from claims_core.readings import FieldReading, LineItem, Method, PageReading
+from claims_core.resolve import resolve_claim
 from claims_core.terms import TermTable
 
 type PageBuilder = Callable[..., OcrPage]
@@ -39,6 +46,54 @@ def build_page(rows: list[str], *, slope: float = 0.0, confidence: float = 0.9) 
 @pytest.fixture
 def make_page() -> PageBuilder:
     return build_page
+
+
+# --- Fraud: pages as the pipeline hands them to the detectors ---
+
+type Seen = str | tuple[str, str | None]  # both readers' text, or (the model's, OCR's or None)
+type ReadingBuilder = Callable[..., PageReading]
+type CaseBuilder = Callable[..., Case]
+
+
+def build_reading(
+    doc_type: DocType,
+    fields: Mapping[str, Seen],
+    lines: Sequence[tuple[str, Seen]] = (),
+    *,
+    page_id: str = "",
+) -> PageReading:
+    kinds = {spec.name: spec.kind for spec in DOC_FIELDS[doc_type]}
+    readings = {}
+    for name, seen in fields.items():
+        model, method, ocr = _split(seen)
+        value, other = canonical(kinds[name], model), canonical(kinds[name], ocr) if ocr else None
+        readings[name] = FieldReading(name, model, value, method, 0.9, alternative=other)
+    items = []
+    for description, seen in lines:
+        model, method, ocr = _split(seen)
+        amount = parse_amount(model)
+        items.append(LineItem(description, model, amount, method, 0.9, alternative=ocr))
+    return PageReading(page_id or f"{doc_type.value}#1", doc_type, readings, tuple(items))
+
+
+def _split(seen: Seen) -> tuple[str, Method, str | None]:
+    return (seen, Method.AGREED, None) if isinstance(seen, str) else (seen[0], Method.LLM, seen[1])
+
+
+@pytest.fixture
+def read() -> ReadingBuilder:
+    return build_reading
+
+
+@pytest.fixture
+def make_case() -> CaseBuilder:
+    def build(*pages: PageReading, earlier: Sequence[EarlierBill] = ()) -> Case:
+        facts = resolve_claim(pages)
+        kept = tuple(page for page in pages if page.page_id not in facts.duplicates)
+        bills = bill_identities(facts, None)
+        return Case(facts, kept, tuple(PresentedBill(bill, tuple(earlier)) for bill in bills))
+
+    return build
 
 
 # --- Adjudication: the real rulesets, read without claims_infra so these tests stay pure ---

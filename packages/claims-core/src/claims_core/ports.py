@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from claims_core.adjudication import BillLine, Question, Treatment
+from claims_core.bills import BillIdentity, PresentedBill
 from claims_core.citations import AnswerProposal, LineProposal
 from claims_core.contract import DocType
 from claims_core.member import PolicyRecord
@@ -51,3 +52,15 @@ class PolicyDirectory(Protocol):
     """The insurer's system of record for policies: the core system (its SOAP GetPolicy)."""
 
     async def policy(self, policy_number: str) -> PolicyRecord | None: ...
+
+
+class BillRegister(Protocol):
+    """Every hospital bill claimed so far, so the same bill in a second claim is noticed."""
+
+    async def present(
+        self, claim_id: str, bills: Sequence[BillIdentity]
+    ) -> Sequence[PresentedBill]:
+        """Records the claim's bills and returns each with the bills other claims presented
+        before it that may be the same. Safe to repeat: a bill keeps its first place, and a new
+        reading of it replaces the old one."""
+        ...
