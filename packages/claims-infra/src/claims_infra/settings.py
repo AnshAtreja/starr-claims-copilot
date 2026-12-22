@@ -34,10 +34,11 @@ class Settings(BaseSettings):
 
     # LLM routes (ADR-0008): which provider:model answers each task. The first entry is the
     # primary; further comma-separated entries are fallbacks, tried in order. Defaults: Gemini
-    # 3.5 Flash-Lite for easy jobs, Gemini Helium for reading pages, Gemini 4 Neon for hard
-    # re-reads and clauses; each task falls back to a neighbouring model.
+    # 3.5 Flash-Lite classifies and reads pages and places bill lines, Gemini 4 Neon re-reads
+    # pages that failed a check and interprets clauses, Gemini Helium answers the chat; each task
+    # falls back to a neighbouring model.
     llm_route_classify_page: str = "gemini:gemini-3.5-flash-lite,gemini:gemini-helium"
-    llm_route_extract_page: str = "gemini:gemini-helium,gemini:gemini-4-neon"
+    llm_route_extract_page: str = "gemini:gemini-3.5-flash-lite,gemini:gemini-helium"
     llm_route_reread_page: str = "gemini:gemini-4-neon,gemini:gemini-helium"
     llm_route_categorise_lines: str = "gemini:gemini-3.5-flash-lite,gemini:gemini-helium"
     llm_route_interpret_clause: str = "gemini:gemini-4-neon,gemini:gemini-helium"

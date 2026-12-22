@@ -28,7 +28,7 @@ against tying the system to one vendor or one model:
 1. Code asks for a **task**, never a model: `classify_page`, `extract_page`, `reread_page`,
    `categorise_lines`, `interpret_clause`, `chat`.
 2. Settings give each task a **route**: `provider:model`, then fallbacks tried in order, for
-   example `LLM_ROUTE_EXTRACT_PAGE=gemini:gemini-helium,gemini:gemini-4-neon`. An optional
+   example `LLM_ROUTE_EXTRACT_PAGE=gemini:gemini-3.5-flash-lite,gemini:gemini-helium`. An optional
    shared fallback (`LLM_FALLBACK_ROUTE`) is appended to every route as the last resort, normally
    a model at a second provider.
 3. Each provider gets one thin **adapter** behind the `LlmProvider` protocol. Provider SDKs are
@@ -48,21 +48,27 @@ against tying the system to one vendor or one model:
    When the whole route fails, the error says whether a later retry can help, and the job queue
    backs off or sends the claim to an officer. An unknown exception is a bug and propagates.
    Failure records carry status codes and field names, never document text or values read.
-7. **Starting provider: Gemini**, the account the owner set up first. Starting routes, to be
-   confirmed by the Phase 1 evals:
+7. **Starting provider: Gemini**, the account the owner set up first. The routes, as the evals of
+   22 Dec left them:
 
    | Task | Primary, then fallback | Why |
    |---|---|---|
    | Classify a page | `gemini-3.5-flash-lite`, then `gemini-helium` | Easy; only when the OCR keyword rules are unsure |
-   | Read a page | `gemini-helium`, then `gemini-4-neon` | Every field an officer sees starts here: accuracy first |
+   | Read a page | `gemini-3.5-flash-lite`, then `gemini-helium` | Reads the pack exactly as Helium does, for about a sixth of the price |
    | Re-read a page that failed a check | `gemini-4-neon`, then `gemini-helium` | Few pages, the hardest ones (handwriting, photos) |
    | Categorise unfamiliar bill lines | `gemini-3.5-flash-lite`, then `gemini-helium` | Short text, cached by description |
    | Interpret a clause | `gemini-4-neon`, then `gemini-helium` | Few calls, high stakes; the quote is checked in code |
    | Officer chat | `gemini-helium`, then `gemini-3.5-flash-lite` | Interactive |
 
-   Effort maps to Gemini's thinking level: low for reading, high for clauses. Reading starts on
-   the middle tier on purpose: the eval decides whether Flash-Lite reads as well and earns the
-   cheaper route, rather than a cheap model starting out as a suspect in every extraction error.
+   Effort maps to Gemini's thinking level: low for reading, high for clauses.
+
+   Reading started on the middle tier (`gemini-helium`, then `gemini-4-neon`) on purpose, so that a
+   cheap model was not a suspect in every extraction error. On 22 Dec both models read all 60
+   claims of the pack: the same values on all 286 pages, so the same decisions, payables and
+   fraud flags, at ₹0.43 a claim against ₹2.70 (`evals/reports/2026-12-22-claims.md`). Flash-Lite
+   has read the pages since then. The pack cannot show how either copes with harder paper, such as
+   real handwriting or Hindi: when such claims arrive, run both on them before trusting the
+   cheaper one.
 
 ## Consequences
 - Changing a vendor or a tier is a settings change. Evals replay recorded replies, so two
@@ -88,17 +94,20 @@ per clause question.
 
 | Configuration | Per claim | With thinking | 40,000 claims a month, with thinking |
 |---|---|---|---|
-| Starting Gemini routes | $0.30 (₹26) | $0.47 (₹41) | $18,800 |
-| Gemini, Flash-Lite reading too | $0.17 (₹15) | $0.31 (₹27) | $12,300 |
+| Starting Gemini routes (Helium reads) | $0.30 (₹26) | $0.47 (₹41) | $18,800 |
+| Current Gemini routes (Flash-Lite reads) | $0.17 (₹15) | $0.31 (₹27) | $12,300 |
 | Gemini Helium everywhere | $0.25 (₹22) | $0.36 (₹32) | $14,600 |
 | OpenAI: Luna reads, Sol checks and clauses | $0.09 (₹8) | $0.18 (₹15) | $7,000 |
 | Claude Opus 5.5 everywhere | $0.68 (₹59) | $0.97 (₹85) | $38,800 |
 
 Clause questions at high thinking are the largest single cost, and they repeat across claims
 (same policy, same question), so the cache absorbs much of it. The levers, in order: cache
-clause answers per policy version, read with Flash-Lite if the eval allows, move clauses to
-Helium, and, for production volume, compare an OpenAI or Bedrock route. Image token counts differ
-by model, so only the evals' measured cost per claim counts.
+clause answers per policy version, read with Flash-Lite (done on 22 Dec), move clauses to Helium,
+and, for production volume, compare an OpenAI or Bedrock route. Image token counts differ by
+model, so only the evals' measured cost per claim counts.
+
+Measured on the pack, about 5 pages a claim: ₹0.43 a claim. 2 of the 286 pages were re-read, not
+15%, and no clause question needed a model.
 
 ## Alternatives considered
 - **Hard-code one vendor:** simplest, but every cost or residency change becomes a rewrite.

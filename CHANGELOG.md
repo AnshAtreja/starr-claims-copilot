@@ -5,6 +5,9 @@ Notable changes, newest first. Format based on [Keep a Changelog](https://keepac
 ## [Unreleased]
 
 ### Changed
+- Gemini 3.5 Flash-Lite reads the pages by default, with Gemini Helium as its fallback
+  (`LLM_ROUTE_EXTRACT_PAGE`). On the 60-claim pack both read every page alike, at ₹0.43 a claim
+  against ₹2.70 (ADR-0008).
 - Payables are rounded per line, half-up, as the gold set shows (data findings, section 7); the
   docs said "on the claim total" before.
 
@@ -29,9 +32,9 @@ Notable changes, newest first. Format based on [Keep a Changelog](https://keepac
   Tesseract OCR with word boxes and slope-corrected rows; a keyword page classifier that asks a
   model only when unsure; a label-based OCR reader and a vision-model reader with per-type
   schemas, merged with fixed confidence levels and grounded to OCR boxes; deterministic checks
-  (line items vs printed total, room rate x days, dates in order) that send a failing bill for a
-  re-read; fields resolved across documents with source priority, duplicate bill copies counted
-  once and a reason for every choice.
+  (line items vs printed total, room rate x days, dates in order), with a second reading of a bill
+  whose amounts fail them; fields resolved across documents with source priority, duplicate bill
+  copies counted once and a reason for every choice.
 - Postgres schema (`0001_phase1.sql`) and a migration runner; a job queue with leases,
   heartbeats, fencing tokens, backoff with jitter and a dead letter; content-addressed file
   storage; a hash-chained, append-only audit log with a chain verifier; the record/replay cache

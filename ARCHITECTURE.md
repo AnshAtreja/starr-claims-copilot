@@ -130,8 +130,8 @@ lease can no longer complete or fail the job.
 ## 6. Extraction (hybrid: vision LLM + OCR grounding)
 
 - **Reading:** a vision model is the primary reader because the pack mixes clean scans, skewed
-  phone photos and handwriting. Which model reads is a per-task setting (ADR-0008): a mid-tier model
-  reads every page and a stronger one re-reads only the pages that fail a check. Each document type
+  phone photos and handwriting. Which model reads is a per-task setting (ADR-0008): a small model
+  reads every page and a stronger one re-reads only the bills that fail a check. Each document type
   has its own strict JSON schema (structured outputs): bill (hospital, bill no, dates, patient, age/sex, policy no, room type, rate and days,
   line items, printed total), discharge summary (name, age, sex, dates, diagnosis + ICD-10,
   procedure), prescription (doctor, patient, date, drugs), ID card (member, policy no, plan, DOB,

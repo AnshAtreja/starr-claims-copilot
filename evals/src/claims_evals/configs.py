@@ -4,7 +4,7 @@ ocr-only                     no model at all: keyword rules classify, OCR reads,
                              table places bill lines, officers settle the rest (free baseline)
 default                      the routes in settings / .env
 extract=<route>[+task=...]   default, with tasks re-routed, e.g.
-                             extract=gemini:gemini-3.5-flash-lite+reread=gemini:gemini-helium
+                             extract=gemini:gemini-helium+reread=gemini:gemini-helium
 """
 
 from dataclasses import dataclass, field
