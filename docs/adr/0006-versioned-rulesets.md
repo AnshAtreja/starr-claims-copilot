@@ -36,3 +36,6 @@ module, with evals before and after.
 - The ruleset in force on the admission date is chosen (latest `effective_from` on or before it).
 - Tests check each clause index against its wording PDF and each parameter against its clause's
   text ("1% of the sum insured", "INR 40,000 per eye", "10%", "aged 61 or above at admission").
+- The seam is for any change, not a particular one. Nothing in the rulesets or the rules
+  anticipates a requirement the client has not stated: no spare parameters, no empty rules. What
+  makes a change cheap is what three plans and eleven rules already use.

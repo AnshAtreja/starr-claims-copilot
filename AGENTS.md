@@ -73,6 +73,18 @@ Dependency direction (enforced by `tests/architecture/`):
 
 ## 4. How to split code
 
+Ready for change, without guessing it:
+
+- Build what is asked for today. Add no field, parameter, branch or stub for a requirement nobody
+  has stated, even one we expect: an unused option is a guess someone has to maintain.
+- Keep each thing that varies behind one seam that today's code already uses: a plan's numbers in
+  its ruleset file, a rule or a fraud detector in its own module, a pipeline stage in the stage
+  list, an outside system behind a port. Adding one is a new file plus the line that registers
+  it; the others do not change.
+- When a change arrives, restate it with its open questions in `docs/change-requests/`, trace the
+  seams it touches, ship it as new versions beside the old ones, and run the evals before and
+  after.
+
 Python:
 
 - One responsibility per module; aim for under 300 lines per module and under 40 lines per

@@ -323,7 +323,7 @@ erDiagram
 
 | Table | Purpose (key columns) |
 |---|---|
-| `claims` | One row per claim: external id, policy no, source (upload, eval hook, seed), network flag, claim type, status, progress, current draft decision and payable |
+| `claims` | One row per claim: external id, policy no, source (upload, eval hook, seed), network flag, status, progress, current draft decision and payable |
 | `claim_files` | Originals: name, source URL, SHA-256, MIME, size, storage key |
 | `pages` | Rendered pages: image key, size, SHA-256 and perceptual hash, OCR words with boxes (JSONB) and engine, doc type, classifier, reader, duplicate-of |
 | `extracted_fields` | Field values per page: raw and normalised value, confidence, method, box, LLM call id |
