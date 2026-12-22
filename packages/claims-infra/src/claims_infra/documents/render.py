@@ -23,7 +23,7 @@ Image.MAX_IMAGE_PIXELS = 60_000_000  # refuse decompression bombs
 
 # PDFium is not thread-safe: two threads inside it at once crash the process (seen as SIGSEGV).
 # Rendering is fast, so PDF work is serialised and the slow step (OCR) still runs in parallel.
-_PDFIUM_LOCK = threading.Lock()
+PDFIUM_LOCK = threading.Lock()  # PDFium is not thread-safe: one document at a time
 
 MEDIA_TYPES = {b"%PDF": "application/pdf", b"\xff\xd8\xff": "image/jpeg", b"\x89PNG": "image/png"}
 
@@ -55,7 +55,7 @@ def render_file(data: bytes) -> list[RenderedPage]:
 
 
 def _pdf_pages(data: bytes) -> list[Image.Image]:
-    with _PDFIUM_LOCK:
+    with PDFIUM_LOCK:
         try:
             pdf = pdfium.PdfDocument(data)
         except pdfium.PdfiumError as exc:

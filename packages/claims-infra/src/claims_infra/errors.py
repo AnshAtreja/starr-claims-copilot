@@ -42,3 +42,8 @@ class DocumentError(InfraError):
 
     Not retryable: the same bytes fail the same way. The claim goes to an officer instead.
     """
+
+
+class RulesetError(InfraError):
+    """A ruleset or wording file that does not load or validate. Raised at startup, never later:
+    a process must not run with rules it cannot read."""
