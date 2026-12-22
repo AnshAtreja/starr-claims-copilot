@@ -1,0 +1,63 @@
+# How hospitals word things, mapped to the policy's terms. Shared by every plan.
+#
+# Patterns are regular expressions searched in the lower-cased text. For bill lines the first
+# entry that matches wins, so the specific entries come first ("diet charges for attendant"
+# before "attendant"). A line no entry matches goes to the categorise_lines model task, whose
+# answer must quote the clause; an unverifiable answer sends the line to an officer.
+# ICD-10 codes match by prefix after OCR clean-up ("$52.5" -> "S52.5").
+version: wording-2026.1
+
+bill_lines:
+  - {category: non_payable, item: diet charges for attendant,
+     match: ['attendant.*\b(diet|food|meals?)\b', '\b(diet|food|meals?)\b.*\battendant']}
+  - {category: non_payable, item: attendant charges, match: ['\battendant']}
+  - {category: non_payable, item: admission kit, match: ['admission kit']}
+  - {category: non_payable, item: toiletries, match: ['toiletr']}
+  - {category: non_payable, item: documentation charges, match: ['documentation']}
+  - {category: non_payable, item: gloves, match: ['\bgloves?\b']}
+  - {category: non_payable, item: telephone charges, match: ['telephone']}
+  - {category: non_payable, item: cosmetic charges, match: ['cosmetic']}
+  - {category: room_rent, match: ['\broom (rent|charges?)\b', '\bward charges?\b', '\bbed charges?\b']}
+  - {category: nursing, match: ['\bnursing\b']}
+  - {category: doctor_visits, match: ['\bdoctor\b.*\bvisit', '\bconsultation\b']}
+  - {category: surgeon, match: ['\bsurgeon']}
+  - {category: anaesthetist, match: ['\banaesthetist', '\banesthetist']}
+  - {category: ot, match: ['^ot\b', '\bot charges?\b', '\boperation theat']}
+  - {category: pharmacy, match: ['\bpharmacy\b', '\bmedicines?\b']}
+  - {category: implants, match: ['\bimplants?\b']}
+  - {category: consumables, match: ['\bconsumables?\b']}
+  - {category: diagnostics, match: ['\bdiagnostics?\b', '\blaboratory\b', '\binvestigations?\b', '\bradiology\b']}
+
+# Room types that take the ICU limit in clause 4.1.
+icu_rooms: ['\bicu\b', 'intensive care', '\bccu\b', '\bhdu\b', 'critical care']
+
+# Treatments named by clauses 3.2 and 4.3, as discharge summaries write them.
+conditions:
+  cataract: {match: ['\bcataract', '\bphaco'], icd10: [H25, H26, H28]}
+  inguinal hernia: {match: ['\binguinal hernia', '\bhernia\b.*\binguinal'], icd10: [K40]}
+  knee replacement: {match: ['\bknee replacement', '\bknee arthroplasty', '\btkr\b'], icd10: []}
+  hysterectomy: {match: ['\bhysterectomy'], icd10: []}
+  kidney stones: {match: ['\bkidney stones?', '\brenal (calculus|calculi|stones?)', '\bnephrolithiasis'],
+                  icd10: [N20.0, N20.2]}
+
+# A cataract sub-limit is per eye; these mean both eyes were operated on.
+both_eyes: ['\bbilateral\b', '\bboth eyes\b']
+
+# Clause 5.2. A hint never rejects a claim by itself: it asks the interpret_clause model task,
+# whose answer must quote the clause, and an unverifiable answer goes to an officer.
+exclusion_hints:
+  cosmetic treatment:
+    match: ['\bcosmetic\b', '\baesthetic\b', '\brhinoplasty', '\bliposuction', '\bbotox',
+            '\bhair transplant', '\bblepharoplasty', '\babdominoplasty']
+    icd10: []
+  self-inflicted injury:
+    match: ['\bself[- ]?inflicted', '\bself[- ]?harm', '\bsuicid', '\bintentional (self|overdose|poisoning)']
+    icd10: [X6, X7, X80, X81, X82, X83, X84]
+  treatment outside India:
+    match: ['\b(usa|united states|united kingdom|uae|dubai|abu dhabi|singapore|thailand|bangkok|malaysia|nepal|sri lanka|bangladesh)\b']
+    icd10: []
+
+# Clause 3.1 does not apply to accidents.
+accident_hints:
+  match: ['\bfracture', '\binjur', '\baccident', '\btrauma', '\bburns?\b', '\blaceration', '\bdislocation']
+  icd10: [S, T0, T1, T2, T3]
