@@ -6,9 +6,10 @@ from pathlib import Path
 
 from PIL import Image
 
-from claims_core.contract import Decision, DocType
+from claims_core.contract import Decision, DocType, FraudFlag
 from claims_core.ocr import Box, OcrPage, OcrWord
 from claims_core.readings import PageReading, reading_from_text
+from claims_infra.bills import InMemoryBillRegister
 from claims_infra.errors import LlmUnavailableError
 from claims_infra.rulesets import load_rulebook
 from claims_worker.context import ClaimFile, ClaimRun, Deps
@@ -87,34 +88,50 @@ class FakeReader:
         return source[page_id]
 
 
-def claim() -> ClaimRun:
+def claim(claim_id: str = "CLM-T1") -> ClaimRun:
     files = [ClaimFile("summary.png", blank(600)), ClaimFile("bill.png", blank(640))]
-    return ClaimRun("CLM-T1", files)
+    return ClaimRun(claim_id, files)
 
 
 OCR = {600: ocr_page(SUMMARY), 640: ocr_page(BILL)}
 
 
+def deps(reader: FakeReader | None = None) -> Deps:
+    return Deps(FakeOcr(OCR), reader, BOOK, InMemoryBillRegister())
+
+
 def test_ocr_only_reads_every_field_and_times_every_stage() -> None:
     run = claim()
-    asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), None, BOOK)))
+    asyncio.run(run_pipeline(run, deps()))
     assert run.facts is not None
     assert run.facts.value("patient_name") == "Kiran Bhosale"
     assert run.facts.value("diagnosis") == "Dengue fever"
     assert run.facts.value("total_billed") == "112800.90"  # OCR alone keeps its misread digit
     assert set(run.stage_ms) == {
-        "normalise", "ocr", "classify", "extract", "resolve", "member", "adjudicate",
+        "normalise", "ocr", "classify", "extract", "resolve", "member", "fraud", "adjudicate",
     }  # fmt: skip
     assert {page.read_by for page in run.pages} == {"ocr"}
 
 
 def test_a_claim_without_an_id_card_ends_undecided_for_an_officer() -> None:
     run = claim()
-    asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), None, BOOK)))
+    asyncio.run(run_pipeline(run, deps()))
     assert run.outcome is not None
     assert run.outcome.decision is Decision.QUERY
     mismatch = "Bill total does not match its line items (clause 7.4)"
     assert run.outcome.reasons == (NO_PLAN, mismatch)
+    assert run.signals == ()  # OCR alone misread a digit: a query, never a fraud flag
+
+
+def test_the_same_bill_under_a_second_claim_id_is_flagged_and_queried() -> None:
+    first, second, shared = claim("CLM-T1"), claim("CLM-T2"), deps()
+    for run in (first, second, first):  # the first claim processed again is still the first
+        asyncio.run(run_pipeline(run, shared))
+    assert first.signals == ()
+    assert [signal.code for signal in second.signals] == [FraudFlag.DUPLICATE_BILL]
+    assert second.outcome is not None
+    assert second.outcome.decision is Decision.QUERY
+    assert "Bill already presented with claim CLM-T1 (clause 7.4)" in second.outcome.reasons
 
 
 def test_a_bill_that_does_not_add_up_is_reread_by_the_stronger_route() -> None:
@@ -128,7 +145,7 @@ def test_a_bill_that_does_not_add_up_is_reread_by_the_stronger_route() -> None:
     second = {"bill.png#1": reading_from_text("bill.png#1", DocType.BILL, total, fixed)}
     reader = FakeReader(first, second)
     run = claim()
-    asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), reader, BOOK)))
+    asyncio.run(run_pipeline(run, deps(reader)))
     assert run.facts is not None
     assert run.facts.value("total_billed") == "112800.00"
     assert ("bill.png#1", True) in reader.reads
@@ -138,7 +155,7 @@ def test_a_bill_that_does_not_add_up_is_reread_by_the_stronger_route() -> None:
 def test_when_the_model_is_unavailable_the_page_keeps_its_ocr_reading() -> None:
     reader = FakeReader({}, {})
     run = claim()
-    asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), reader, BOOK)))
+    asyncio.run(run_pipeline(run, deps(reader)))
     assert run.facts is not None
     assert run.facts.value("patient_name") == "Kiran Bhosale"
     assert all(page.read_by == "ocr" and page.notes for page in run.pages)
@@ -146,7 +163,7 @@ def test_when_the_model_is_unavailable_the_page_keeps_its_ocr_reading() -> None:
 
 def test_running_again_resumes_instead_of_repeating_work() -> None:
     ocr = FakeOcr(OCR)
-    run = claim()
-    asyncio.run(run_pipeline(run, Deps(ocr, None, BOOK)))
-    asyncio.run(run_pipeline(run, Deps(ocr, None, BOOK)))
+    run, same = claim(), Deps(ocr, None, BOOK, InMemoryBillRegister())
+    asyncio.run(run_pipeline(run, same))
+    asyncio.run(run_pipeline(run, same))
     assert ocr.calls == 2  # one per page, from the first run only

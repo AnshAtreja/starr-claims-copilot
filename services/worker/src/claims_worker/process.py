@@ -1,7 +1,4 @@
-"""The process_claim job: intake, the pipeline with a checkpoint after every stage, the result.
-
-The draft decision and payable come from the adjudicate stage; fraud flags arrive in Phase 3.
-"""
+"""The process_claim job: intake, the pipeline with a checkpoint after every stage, the result."""
 
 from dataclasses import dataclass
 from typing import Any
@@ -11,6 +8,7 @@ import httpx2
 from psycopg_pool import AsyncConnectionPool
 
 from claims_core.eval_result import eval_result
+from claims_core.signals import flags
 from claims_infra.db.audit import append_event
 from claims_infra.db.claims_repo import get_claim, get_files, save_outcome, set_status
 from claims_infra.db.codec import facts_to_json
@@ -57,12 +55,14 @@ async def _process(job: Job, ctx: WorkerContext, claim_id: UUID) -> None:
     files = await fetch_files(ctx.pool, ctx.storage, ctx.client, claim_id, max_bytes=max_bytes)
     file_ids = {f.name: row.id for f, row in zip(files, file_rows, strict=True)}
     store = ClaimStore(ctx.pool, ctx.storage, claim_id, attempt=job.attempts, file_ids=file_ids)
-    run = await store.load(files, policy_number=claim.policy_number)
+    run = await store.load(files, claim)
     await run_pipeline(run, ctx.deps, on_stage=store.on_stage)
     assert run.facts is not None, "the resolve stage always produces facts"
     assert run.outcome is not None, "the adjudicate stage always produces an outcome"
-    outcome = run.outcome
-    result = eval_result(run.facts, decision=outcome.decision, payable=outcome.payable, flags=())
+    result = eval_result(
+        run.facts, decision=run.outcome.decision, payable=run.outcome.payable,
+        flags=flags(run.signals),
+    )  # fmt: skip
     facts = facts_to_json(run.facts, {key: str(page_id) for key, page_id in store.page_ids.items()})
     async with ctx.pool.connection() as conn:
         await save_outcome(

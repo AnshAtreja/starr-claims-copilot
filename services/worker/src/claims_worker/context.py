@@ -10,6 +10,7 @@ from claims_core.member import Member
 from claims_core.ocr import OcrPage
 from claims_core.policy import RuleBook
 from claims_core.ports import (
+    BillRegister,
     ClauseInterpreter,
     LineCategoriser,
     OcrEngine,
@@ -44,7 +45,7 @@ class Page:
 
 @dataclass
 class ClaimRun:
-    claim_id: str
+    claim_id: str  # the sender's claim id, by which officers and the bill register know the claim
     files: list[ClaimFile]
     policy_number: str | None = None  # as the request gave it; looks the member up in the core
     pages: list[Page] = field(default_factory=list)
@@ -63,6 +64,7 @@ class Deps:
     ocr: OcrEngine
     reader: PageReader | None  # None: OCR only, the free baseline configuration
     rulebook: RuleBook  # every plan's rulesets and the wording table, loaded at start-up
+    bills: BillRegister  # every bill claimed so far, to notice one that comes back
     categoriser: LineCategoriser | None = None  # None: unplaced bill lines go to an officer
     interpreter: ClauseInterpreter | None = None  # None: clause questions go to an officer
     policies: PolicyDirectory | None = None  # None: the core system is not consulted (Phase 4)

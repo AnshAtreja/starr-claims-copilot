@@ -13,6 +13,7 @@ from pathlib import Path
 from claims_evals.dataset import ROOT, today
 from claims_infra.adjudication.categoriser import LlmLineCategoriser
 from claims_infra.adjudication.interpreter import LlmClauseInterpreter
+from claims_infra.bills import InMemoryBillRegister
 from claims_infra.documents.ocr import TesseractOcr
 from claims_infra.extraction.reader import LlmPageReader
 from claims_infra.llm.cache import FileReplyCache
@@ -65,8 +66,9 @@ def build_deps(
 ) -> Deps:
     ocr = TesseractOcr()
     rulebook = load_rulebook(RULESETS)
+    bills = InMemoryBillRegister()  # empty at the start of each configuration
     if config == "ocr-only":
-        return Deps(ocr, None, rulebook)
+        return Deps(ocr, None, rulebook, bills)
     updates: dict[str, object] = dict(route_updates(config))
     if not allow_spend:
         updates["llm_cache_mode"] = (
@@ -78,6 +80,7 @@ def build_deps(
         ocr,
         LlmPageReader(gateway),
         rulebook,
+        bills,
         categoriser=LlmLineCategoriser(gateway),
         interpreter=LlmClauseInterpreter(gateway),
     )

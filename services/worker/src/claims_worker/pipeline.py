@@ -9,7 +9,16 @@ import time
 from collections.abc import Awaitable, Callable, Sequence
 
 from claims_worker.context import ClaimRun, Deps, StageContext, StageResult
-from claims_worker.stages import adjudicate, classify, extract, member, normalise, ocr, resolve
+from claims_worker.stages import (
+    adjudicate,
+    classify,
+    extract,
+    fraud,
+    member,
+    normalise,
+    ocr,
+    resolve,
+)
 
 type Stage = Callable[[StageContext], Awaitable[StageResult]]
 type OnStage = Callable[[ClaimRun, StageResult], Awaitable[None]]
@@ -21,6 +30,7 @@ STAGES: tuple[tuple[str, Stage], ...] = (
     ("extract", extract.run),
     ("resolve", resolve.run),
     ("member", member.run),
+    ("fraud", fraud.run),
     ("adjudicate", adjudicate.run),
 )
 

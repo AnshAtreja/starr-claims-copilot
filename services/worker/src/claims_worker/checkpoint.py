@@ -9,7 +9,7 @@ from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
 from claims_infra.db.adjudications_repo import save_adjudication
-from claims_infra.db.claims_repo import record_stage, set_status
+from claims_infra.db.claims_repo import ClaimRow, record_stage, set_status
 from claims_infra.db.pages_repo import (
     NewPage,
     insert_pages,
@@ -19,6 +19,7 @@ from claims_infra.db.pages_repo import (
     save_reading,
     set_duplicates,
 )
+from claims_infra.db.signals_repo import save_signals
 from claims_infra.documents.render import RenderedPage
 from claims_infra.storage import LocalStorage
 from claims_worker.context import ClaimFile, ClaimRun, Page, StageResult
@@ -27,7 +28,7 @@ type Conn = AsyncConnection[dict[str, Any]]
 
 PROGRESS = {
     "normalise": 15, "ocr": 35, "classify": 45, "extract": 80, "resolve": 85, "member": 88,
-    "adjudicate": 95,
+    "fraud": 90, "adjudicate": 95,
 }  # fmt: skip
 
 
@@ -46,8 +47,8 @@ class ClaimStore:
         self.page_ids: dict[str, UUID] = {}  # page key -> pages.id
         self.adjudication_id: UUID | None = None
 
-    async def load(self, files: list[ClaimFile], *, policy_number: str | None) -> ClaimRun:
-        run = ClaimRun(str(self._claim_id), files, policy_number)
+    async def load(self, files: list[ClaimFile], claim: ClaimRow) -> ClaimRun:
+        run = ClaimRun(claim.external_id, files, claim.policy_number)
         names = {file_id: name for name, file_id in self._file_ids.items()}
         async with self._pool.connection() as conn:
             stored = await load_pages(conn, self._claim_id)
@@ -113,6 +114,9 @@ class ClaimStore:
     async def _save_nothing(self, conn: Conn, run: ClaimRun) -> None:
         """The member snapshot is saved with the adjudication it was used for."""
 
+    async def _save_signals(self, conn: Conn, run: ClaimRun) -> None:
+        await save_signals(conn, self._claim_id, run.signals, self.page_ids)
+
     async def _save_adjudication(self, conn: Conn, run: ClaimRun) -> None:
         if run.claim_input is None or run.adjudication is None or run.outcome is None:
             return  # no ruleset applied: the undecided outcome is saved with the claim
@@ -128,5 +132,6 @@ _SAVERS: dict[str, Callable[[ClaimStore, Conn, ClaimRun], Awaitable[None]]] = {
     "extract": ClaimStore._save_readings,
     "resolve": ClaimStore._save_duplicates,
     "member": ClaimStore._save_nothing,
+    "fraud": ClaimStore._save_signals,
     "adjudicate": ClaimStore._save_adjudication,
 }

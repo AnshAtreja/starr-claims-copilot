@@ -1,4 +1,4 @@
-"""Stage 9: price every bill line under the plan's ruleset and decide the claim (ARCHITECTURE 7).
+"""Stage 10: price every bill line under the plan's ruleset and decide the claim (ARCHITECTURE 7).
 
 Models are asked only what the wording table cannot settle: unfamiliar bill lines, and clause
 questions that can change the outcome. Their answers are proposals that claims_core verifies.

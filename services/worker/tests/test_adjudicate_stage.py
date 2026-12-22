@@ -14,6 +14,7 @@ from claims_core.member import PolicyRecord
 from claims_core.policy import Ruleset
 from claims_core.readings import reading_from_text
 from claims_core.resolve import resolve_claim
+from claims_infra.bills import InMemoryBillRegister
 from claims_infra.errors import LlmUnavailableError
 from claims_infra.rulesets import load_rulebook
 from claims_worker.context import ClaimRun, Deps, StageContext
@@ -95,7 +96,8 @@ def claim(lines: list[tuple[str, str]], *, plan: str | None = "Starr Smart Healt
 
 
 def run_stages(run: ClaimRun, **deps: object) -> ClaimRun:
-    ctx = StageContext(run, Deps(FakeOcr(), None, BOOK, **deps))  # type: ignore[arg-type]
+    everything = Deps(FakeOcr(), None, BOOK, InMemoryBillRegister(), **deps)  # type: ignore[arg-type]
+    ctx = StageContext(run, everything)
 
     async def both() -> None:
         await member.run(ctx)

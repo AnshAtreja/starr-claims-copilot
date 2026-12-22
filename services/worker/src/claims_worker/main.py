@@ -19,6 +19,7 @@ import structlog
 
 from claims_infra.adjudication.categoriser import LlmLineCategoriser
 from claims_infra.adjudication.interpreter import LlmClauseInterpreter
+from claims_infra.db.bills_repo import PostgresBillRegister
 from claims_infra.db.migrate import migrate
 from claims_infra.db.pool import open_pool
 from claims_infra.db.reply_cache import PostgresReplyCache
@@ -54,6 +55,7 @@ async def run_worker(settings: Settings, stop: asyncio.Event) -> None:
             TesseractOcr(settings.ocr_languages),
             LlmPageReader(gateway) if models else None,
             rulebook,
+            PostgresBillRegister(pool),
             categoriser=LlmLineCategoriser(gateway) if models else None,
             interpreter=LlmClauseInterpreter(gateway) if models else None,
             concurrency=settings.worker_page_concurrency,

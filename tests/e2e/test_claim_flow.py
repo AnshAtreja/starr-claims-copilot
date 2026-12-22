@@ -23,6 +23,7 @@ from PIL import Image
 from claims_api.main import create_app
 from claims_core.ocr import Box, OcrPage, OcrWord
 from claims_core.ports import PageReader
+from claims_infra.db.bills_repo import PostgresBillRegister
 from claims_infra.db.claims_repo import NewClaim, NewFile, create_claim, get_claim
 from claims_infra.db.pages_repo import load_pages
 from claims_infra.db.pool import Pool
@@ -133,10 +134,26 @@ async def work_one_job(settings: Settings, pool: Pool, ocr: StandInOcr,
     assert job is not None
     async with httpx2.AsyncClient(trust_env=False) as client:
         storage = LocalStorage(Path(settings.storage_local_root))
-        deps = Deps(ocr, reader, BOOK, concurrency=1)
+        deps = Deps(ocr, reader, BOOK, PostgresBillRegister(pool), concurrency=1)
         ctx = WorkerContext(pool, storage, client, deps, ClaimCallSink(), settings)
         await process_claim(job, ctx)
     await queue.complete(job)
+
+
+async def queue_claim(
+    pool: Pool, storage: LocalStorage, external_id: str, pdfs: dict[str, bytes], *, key: str
+) -> UUID:
+    """A claim whose files are already in storage, with its job queued."""
+    files = [
+        NewFile(name, sha256="x", media_type="application/pdf", size_bytes=len(data),
+                storage_key=await storage.put(data, prefix="files"))
+        for name, data in pdfs.items()
+    ]  # fmt: skip
+    async with pool.connection() as conn:
+        claim_id, _ = await create_claim(
+            conn, NewClaim(external_id, "SH-12345", "seed", None, key, files)
+        )
+    return claim_id
 
 
 def test_the_eval_hook_returns_ready_with_the_contract_shape(
@@ -246,15 +263,8 @@ def test_a_retried_claim_resumes_from_its_last_checkpoint(
 
     async def scenario() -> None:
         async with db() as pool:
-            files = []
-            for name, data in (("bill.pdf", BILL_PDF), ("summary.pdf", SUMMARY_PDF)):
-                key = await storage.put(data, prefix="files")
-                files.append(NewFile(name, sha256="x", media_type="application/pdf",
-                                     size_bytes=len(data), storage_key=key))  # fmt: skip
-            async with pool.connection() as conn:
-                claim_id, _ = await create_claim(
-                    conn, NewClaim("CLM-T2", "P", "seed", None, "resume-test", files)
-                )
+            pdfs = {"bill.pdf": BILL_PDF, "summary.pdf": SUMMARY_PDF}
+            claim_id = await queue_claim(pool, storage, "CLM-T2", pdfs, key="resume-test")
             first_ocr = StandInOcr()
             with pytest.raises(RuntimeError, match="crashed"):  # dies in the extract stage
                 await work_one_job(settings, pool, first_ocr, BrokenReader())
@@ -280,5 +290,46 @@ def test_a_retried_claim_resumes_from_its_last_checkpoint(
             assert [str(item.amount) for item in bill.reading.line_items] == ["4000.00", "1500.00"]
             assert bill.reading.fields["patient_name"].box is not None
             assert isinstance(UUID(str(bill.id)), UUID)
+
+    asyncio.run(scenario())
+
+
+def test_the_same_bill_under_a_second_claim_id_is_flagged_with_its_evidence(
+    database_url: str, db: PoolFactory, tmp_path: Path
+) -> None:
+    settings, storage = settings_for(database_url, tmp_path), LocalStorage(tmp_path)
+    pdfs = {"bill.pdf": BILL_PDF, "summary.pdf": SUMMARY_PDF, "card.pdf": CARD_PDF}
+
+    async def scenario() -> None:
+        async with db() as pool:
+            ids = []
+            for turn, external_id in enumerate(("CLM-A", "CLM-B", "CLM-A")):
+                ids.append(await queue_claim(pool, storage, external_id, pdfs, key=str(turn)))
+                await work_one_job(settings, pool, StandInOcr())
+            async with pool.connection() as conn:
+                results = []
+                for claim_id in ids:
+                    claim = await get_claim(conn, claim_id)
+                    assert claim is not None
+                    assert claim.result is not None
+                    results.append((claim.result["decision"], claim.result["fraud_flags"]))
+                    assert claim.result["payable_amount"] == 5500  # a flag changes no amount
+                assert results == [("approve", []), ("query", ["duplicate_bill"]), ("approve", [])]
+
+                cursor = await conn.execute(
+                    "select s.*, p.page_key from fraud_signals s join pages p"
+                    " on p.id::text = s.evidence -> 0 ->> 'page_id'"
+                )
+                (signal,) = await cursor.fetchall()
+                assert (signal["claim_id"], signal["page_key"]) == (ids[1], "bill.pdf#1")
+                assert signal["reason"] == "Bill already presented with claim CLM-A"
+                assert signal["evidence"][0]["value"] == "B-1001"  # the bill number on that page
+                cursor = await conn.execute(
+                    "select event_type from audit_events where claim_id = %s order by id", (ids[1],)
+                )
+                events = [row["event_type"] for row in await cursor.fetchall()]
+                assert events == [
+                    "claim_received", "fraud_signals", "adjudicated", "draft_decision",
+                ]  # fmt: skip
 
     asyncio.run(scenario())
