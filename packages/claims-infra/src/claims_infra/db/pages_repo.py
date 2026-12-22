@@ -26,7 +26,6 @@ class NewPage:
     width: int
     height: int
     sha256: str
-    dhash: str
 
 
 @dataclass(frozen=True)
@@ -39,7 +38,6 @@ class StoredPage:
     width: int
     height: int
     sha256: str
-    dhash: str
     ocr: OcrPage | None
     doc_type: DocType | None
     classified_by: str | None
@@ -55,11 +53,11 @@ async def insert_pages(conn: Conn, claim_id: UUID, pages: list[NewPage]) -> dict
         for page in pages:
             cursor = await conn.execute(
                 "insert into pages (id, claim_id, file_id, page_index, page_key, image_key, width,"
-                " height, sha256, dhash) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                " height, sha256) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)"
                 " on conflict (claim_id, page_key) do update set image_key = excluded.image_key"
                 " returning id",
                 (uuid4(), claim_id, page.file_id, page.page_index, page.page_key, page.image_key,
-                 page.width, page.height, page.sha256, page.dhash),
+                 page.width, page.height, page.sha256),
             )  # fmt: skip
             row = await cursor.fetchone()
             assert row is not None
@@ -130,7 +128,7 @@ async def _stored(conn: Conn, row: dict[str, Any]) -> StoredPage:
     return StoredPage(
         id=row["id"], file_id=row["file_id"], page_index=row["page_index"],
         page_key=row["page_key"], image_key=row["image_key"], width=row["width"],
-        height=row["height"], sha256=row["sha256"], dhash=row["dhash"],
+        height=row["height"], sha256=row["sha256"],
         ocr=ocr_from_json(row["ocr"]) if row["ocr"] else None, doc_type=doc_type,
         classified_by=row["classified_by"], read_by=row["read_by"], notes=list(row["notes"]),
         reading=reading,

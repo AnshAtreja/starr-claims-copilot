@@ -35,7 +35,6 @@ class RenderedPage:
     width: int
     height: int
     sha256: str
-    dhash: str  # 64-bit difference hash in hex: near-identical pages have nearby hashes
 
 
 def sniff_media_type(data: bytes) -> str | None:
@@ -91,20 +90,7 @@ def _page(index: int, image: Image.Image) -> RenderedPage:
     buffer = BytesIO()
     image.save(buffer, format="PNG")
     png = buffer.getvalue()
-    return RenderedPage(
-        index, png, image.width, image.height, hashlib.sha256(png).hexdigest(), dhash(image)
-    )
-
-
-def dhash(image: Image.Image) -> str:
-    """Difference hash: is each pixel of a 9x8 greyscale thumbnail brighter than its neighbour?"""
-    small = image.convert("L").resize((9, 8), Image.Resampling.LANCZOS)
-    pixels = small.tobytes()  # one byte per pixel in greyscale
-    bits = 0
-    for row in range(8):
-        for col in range(8):
-            bits = (bits << 1) | int(pixels[row * 9 + col] > pixels[row * 9 + col + 1])
-    return f"{bits:016x}"
+    return RenderedPage(index, png, image.width, image.height, hashlib.sha256(png).hexdigest())
 
 
 def to_jpeg(png: bytes, quality: int = 90) -> bytes:

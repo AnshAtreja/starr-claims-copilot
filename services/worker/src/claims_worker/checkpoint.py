@@ -53,9 +53,7 @@ class ClaimStore:
             stored = await load_pages(conn, self._claim_id)
         for page in stored:
             png = await self._storage.get(page.image_key)
-            rendered = RenderedPage(
-                page.page_index, png, page.width, page.height, page.sha256, page.dhash
-            )
+            rendered = RenderedPage(page.page_index, png, page.width, page.height, page.sha256)
             run.pages.append(
                 Page(page.page_key, names[page.file_id], rendered, ocr=page.ocr,
                      doc_type=page.doc_type, classified_by=page.classified_by or "",
@@ -84,7 +82,7 @@ class ClaimStore:
             image_key = await self._storage.put(page.rendered.png, prefix="pages", suffix=".png")
             r = page.rendered
             new.append(NewPage(self._file_ids[page.file_name], r.index, page.page_id, image_key,
-                               r.width, r.height, r.sha256, r.dhash))  # fmt: skip
+                               r.width, r.height, r.sha256))  # fmt: skip
         self.page_ids |= await insert_pages(conn, self._claim_id, new)
 
     async def _save_ocr(self, conn: Conn, run: ClaimRun) -> None:
