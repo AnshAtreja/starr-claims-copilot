@@ -23,7 +23,7 @@ _SEX = re.compile(r"(?<![A-Za-z])(male|female|m|f)(?![A-Za-z])", re.IGNORECASE)
 
 
 def clean_text(text: str) -> str:
-    """Collapse whitespace and strip punctuation OCR leaves at the edges (': Anita Das|')."""
+    """Collapse whitespace and strip punctuation OCR leaves at the edges (': Nisha Karve|')."""
     return " ".join(text.split()).strip(_EDGE_NOISE)
 
 
@@ -68,7 +68,7 @@ def clean_name(text: str) -> str:
     """A person's name as printed, minus OCR edge noise.
 
     Names are written in title case, so a word that starts with a lower-case "l" followed by
-    another letter is an OCR misreading of a capital "I" ("lyer" -> "Iyer").
+    another letter is an OCR misreading of a capital "I" ("lnamdar" -> "Inamdar").
     """
     words = [re.sub(r"^l(?=[a-z])", "I", word) for word in clean_text(text).split()]
     return " ".join(words)

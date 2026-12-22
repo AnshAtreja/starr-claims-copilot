@@ -6,7 +6,7 @@ from claims_evals.configs import route_updates
 from claims_evals.score import DecisionOutcome, decision_score, f1, matches, score_claim
 
 GOLD = {
-    "patient_name": "Naveen Iyer",
+    "patient_name": "Ravi Inamdar",
     "admission_date": "2026-10-14",
     "discharge_date": "2026-10-20",
     "diagnosis": "Pneumonia",
@@ -15,7 +15,7 @@ GOLD = {
 
 
 def test_values_are_compared_by_meaning_not_formatting() -> None:
-    assert matches("patient_name", "NAVEEN  IYER.", "Naveen Iyer")
+    assert matches("patient_name", "RAVI  INAMDAR.", "Ravi Inamdar")
     assert matches("total_billed", "84900.00", "84900")
     assert matches("diagnosis", "pneumonia", "Pneumonia")
     assert not matches("discharge_date", "2026-10-21", "2026-10-20")

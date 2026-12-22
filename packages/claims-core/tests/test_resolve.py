@@ -6,7 +6,7 @@ from claims_core.resolve import resolve_claim
 
 def summary(**fields: str) -> PageReading:
     base = {
-        "patient_name": "Venkat Pillai",
+        "patient_name": "Kiran Bhosale",
         "admission_date": "2026-11-21",
         "discharge_date": "2026-11-27",
         "diagnosis": "Dengue fever (A90)",
@@ -15,25 +15,25 @@ def summary(**fields: str) -> PageReading:
 
 
 def bill(page_id: str = "bill", total: str = "1,13,000.00", **fields: str) -> PageReading:
-    base = {"bill_no": "APO/2026/31199", "patient_name": "Venkat Pillai", "room_days": "6"}
+    base = {"bill_no": "APO/2026/31199", "patient_name": "Kiran Bhosale", "room_days": "6"}
     items = (("Room rent", "1,08,000.00"), ("Pharmacy", "5,000.00"))
     return reading_from_text(page_id, DocType.BILL, base | {"printed_total": total} | fields, items)
 
 
 def test_fields_come_from_the_most_trusted_document_and_say_who_agrees() -> None:
-    card = reading_from_text("card", DocType.ID_CARD, {"member_name": "Venkat Pillai"})
+    card = reading_from_text("card", DocType.ID_CARD, {"member_name": "Kiran Bhosale"})
     facts = resolve_claim([summary(), bill(), card])
     name = facts.fields["patient_name"]
-    assert (name.value, name.page_id) == ("Venkat Pillai", "summary")
+    assert (name.value, name.page_id) == ("Kiran Bhosale", "summary")
     assert name.reason == "from the discharge summary; ID card, bill agree"
     assert facts.value("diagnosis") == "Dengue fever"
     assert facts.value("icd10") == "A90"
 
 
 def test_a_handwritten_misreading_is_outvoted() -> None:
-    script = reading_from_text("rx", DocType.PRESCRIPTION, {"patient_name": "Vinod Pillai"})
+    script = reading_from_text("rx", DocType.PRESCRIPTION, {"patient_name": "Kishor Bhosale"})
     facts = resolve_claim([script, bill(), summary()])
-    assert facts.value("patient_name") == "Venkat Pillai"
+    assert facts.value("patient_name") == "Kiran Bhosale"
     assert facts.fields["patient_name"].reason.startswith("documents disagree: the value on 2 of 3")
 
 

@@ -10,7 +10,7 @@ type PageBuilder = Callable[..., OcrPage]
 
 ROWS = [
     "Apollo Lite Clinic",
-    "Patient: Venkat Pillai",
+    "Patient: Kiran Bhosale",
     "Admitted: 2026-11-21",
     "Particulars Amount (Rs)",
     "Room rent 108,000.00",
@@ -21,7 +21,7 @@ ROWS = [
 
 def test_readers_that_agree_give_a_trusted_value_with_the_ocr_box(make_page: PageBuilder) -> None:
     page = make_page(ROWS)
-    model = reading_from_text("p1", DocType.BILL, {"patient_name": "Venkat Pillai"})
+    model = reading_from_text("p1", DocType.BILL, {"patient_name": "Kiran Bhosale"})
     merged = merge_readings(model, read_page_with_ocr(page, DocType.BILL, "p1"), page)
     patient = merged.fields["patient_name"]
     assert (patient.method, patient.confidence) == (Method.AGREED, AGREED)

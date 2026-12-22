@@ -62,8 +62,8 @@ def test_tesseract_returns_words_with_boxes_and_line_numbers() -> None:
 
     image = Image.new("RGB", (1400, 300), "white")
     font = ImageFont.load_default(size=56)
-    ImageDraw.Draw(image).text((60, 100), "Patient: Venkat Pillai", fill="black", font=font)
+    ImageDraw.Draw(image).text((60, 100), "Patient: Kiran Bhosale", fill="black", font=font)
     page = TesseractOcr().read(encode(image, "PNG"))
-    assert "Patient: Venkat Pillai" in page.text
+    assert "Patient: Kiran Bhosale" in page.text
     assert all(word.box.x1 > word.box.x0 for word in page.words)
     assert len({word.line for word in page.words}) == 1

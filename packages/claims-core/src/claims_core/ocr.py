@@ -2,7 +2,7 @@
 
 Tesseract groups words by its own layout analysis, which splits a two-column ID card photo into
 a block of labels and a block of values. Grouping words by vertical overlap puts "Member:" and
-"Geeta Menon" back on one row, which is what reading a labelled value needs.
+"Asha Bhide" back on one row, which is what reading a labelled value needs.
 
 On a tilted photo, a value at the right of a row sits higher or lower than its label at the left.
 The page's slope is measured from the lines Tesseract itself formed (it follows tilted text), and

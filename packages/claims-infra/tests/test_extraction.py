@@ -70,7 +70,7 @@ def test_document_content_never_goes_into_the_instructions() -> None:
 def test_a_bill_is_read_into_parsed_values_with_lines() -> None:
     payload = {name: None for name in page_schema(DocType.BILL).model_fields}
     payload |= {
-        "patient_name": "Venkat Pillai",
+        "patient_name": "Kiran Bhosale",
         "admission_date": "21/11/2026",
         "printed_total": "1,09,200.00",
         "line_items": [{"description": "Room rent", "amount": "1,08,000.00"},

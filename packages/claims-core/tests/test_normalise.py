@@ -43,9 +43,9 @@ def test_parse_date(text: str, expected: date | None) -> None:
 
 
 def test_clean_name_fixes_ocr_l_for_capital_i_and_edge_noise() -> None:
-    assert clean_name("| Naveen lyer") == "Naveen Iyer"
-    assert clean_name(": Anita Das|") == "Anita Das"
-    assert clean_name("Venkat Pillai") == "Venkat Pillai"
+    assert clean_name("| Ravi lnamdar") == "Ravi Inamdar"
+    assert clean_name(": Nisha Karve|") == "Nisha Karve"
+    assert clean_name("Kiran Bhosale") == "Kiran Bhosale"
 
 
 def test_name_key_ignores_case_and_punctuation() -> None:
@@ -71,6 +71,6 @@ def test_parse_sex() -> None:
 
 
 def test_code_key_fixes_dollar_for_s_and_letter_o_between_digits() -> None:
-    assert code_key("$TH2402405") == "STH2402405"
-    assert code_key("STH24O2405") == "STH2402405"
+    assert code_key("$TH2409318") == "STH2409318"
+    assert code_key("STH24O9318") == "STH2409318"
     assert code_key("APO/2026/31199") == "APO/2026/31199"

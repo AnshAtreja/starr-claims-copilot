@@ -11,9 +11,9 @@ BILL = [
     "Apollo Lite Clinic",
     "FINAL BILL / INVOICE",
     "Bill No: APO/2026/31199",
-    "Patient: Venkat Pillai",
+    "Patient: Kiran Bhosale",
     "Age / Sex: 50/M",
-    "Policy No: $TH2402405",
+    "Policy No: $TH2409318",
     "Admitted: 2026-11-21",
     "Discharged: 2026-11-27",
     "Room: Single room @ Rs 18,000/day x 6",
@@ -32,9 +32,9 @@ def test_bill_fields_are_read_by_label(make_page: PageBuilder) -> None:
     values = {name: field.value for name, field in reading.fields.items()}
     assert values["hospital"] == "Apollo Lite Clinic"
     assert values["bill_no"] == "APO/2026/31199"
-    assert values["patient_name"] == "Venkat Pillai"
+    assert values["patient_name"] == "Kiran Bhosale"
     assert (values["age"], values["sex"]) == ("50", "M")
-    assert values["policy_number"] == "STH2402405"  # OCR's $ for S fixed by the code kind
+    assert values["policy_number"] == "STH2409318"  # OCR's $ for S fixed by the code kind
     assert (values["admission_date"], values["discharge_date"]) == ("2026-11-21", "2026-11-27")
     assert (values["room_type"], values["room_rate"], values["room_days"]) == (
         "Single room",
@@ -64,9 +64,9 @@ def test_every_value_has_a_box_and_a_confidence(make_page: PageBuilder) -> None:
 
 
 def test_value_stops_at_the_next_label_on_the_same_row(make_page: PageBuilder) -> None:
-    page = make_page(["Precision Diagnostics Lab", "Patient: Venkat Pillai Collected: 2026-11-21"])
+    page = make_page(["Precision Diagnostics Lab", "Patient: Kiran Bhosale Collected: 2026-11-21"])
     reading = read_page_with_ocr(page, DocType.LAB_REPORT, "p1")
-    assert reading.value("patient_name") == "Venkat Pillai"
+    assert reading.value("patient_name") == "Kiran Bhosale"
     assert reading.value("collected_date") == "2026-11-21"
 
 

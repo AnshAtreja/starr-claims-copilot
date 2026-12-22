@@ -20,7 +20,7 @@ BOOK = load_rulebook(Path(__file__).resolve().parents[3] / "rulesets")
 SUMMARY = [
     "Apollo Lite Clinic",
     "DISCHARGE SUMMARY",
-    "Name: Venkat Pillai",
+    "Name: Kiran Bhosale",
     "Date of admission: 2026-11-21",
     "Date of discharge: 2026-11-27",
     "Diagnosis: Dengue fever (A90)",
@@ -29,7 +29,7 @@ BILL = [
     "Apollo Lite Clinic",
     "FINAL BILL / INVOICE",
     "Bill No: APO/2026/31199",
-    "Patient: Venkat Pillai",
+    "Patient: Kiran Bhosale",
     "Particulars Amount (Rs)",
     "Room rent 108,000.00",
     "Diagnostics 4,800.90",
@@ -99,7 +99,7 @@ def test_ocr_only_reads_every_field_and_times_every_stage() -> None:
     run = claim()
     asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), None, BOOK)))
     assert run.facts is not None
-    assert run.facts.value("patient_name") == "Venkat Pillai"
+    assert run.facts.value("patient_name") == "Kiran Bhosale"
     assert run.facts.value("diagnosis") == "Dengue fever"
     assert run.facts.value("total_billed") == "112800.90"  # OCR alone keeps its misread digit
     assert set(run.stage_ms) == {
@@ -139,7 +139,7 @@ def test_when_the_model_is_unavailable_the_page_keeps_its_ocr_reading() -> None:
     run = claim()
     asyncio.run(run_pipeline(run, Deps(FakeOcr(OCR), reader, BOOK)))
     assert run.facts is not None
-    assert run.facts.value("patient_name") == "Venkat Pillai"
+    assert run.facts.value("patient_name") == "Kiran Bhosale"
     assert all(page.read_by == "ocr" and page.notes for page in run.pages)
 
 

@@ -6,8 +6,8 @@ type PageBuilder = Callable[..., OcrPage]
 
 
 def test_two_column_card_rows_join_label_and_value(make_page: PageBuilder) -> None:
-    page = make_page(["Member: || Geeta Menon", "Policy No: || STH2400074"])
-    assert [row.text for row in page.rows] == ["Member: Geeta Menon", "Policy No: STH2400074"]
+    page = make_page(["Member: || Asha Bhide", "Policy No: || STH2407160"])
+    assert [row.text for row in page.rows] == ["Member: Asha Bhide", "Policy No: STH2407160"]
 
 
 def test_tilted_page_keeps_each_label_with_its_value(make_page: PageBuilder) -> None:
