@@ -1,11 +1,16 @@
 """Builds synthetic OCR pages, so reader tests need no images, no OCR engine and no claim data."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 import yaml
 
+from claims_core.adjudication import BillLine, ClaimInput, ClauseAnswer, Question, Stay, Treatment
+from claims_core.citations import price_by_table, verify_line
+from claims_core.member import Member
 from claims_core.ocr import Box, OcrPage, OcrWord
 from claims_core.policy import RuleBook, Ruleset
 from claims_core.terms import TermTable
@@ -40,6 +45,8 @@ def make_page() -> PageBuilder:
 
 RULESETS = Path(__file__).resolve().parents[3] / "rulesets"
 
+type ClaimBuilder = Callable[..., ClaimInput]
+
 
 @pytest.fixture(scope="session")
 def book() -> RuleBook:
@@ -50,3 +57,45 @@ def book() -> RuleBook:
     return RuleBook(
         tuple(Ruleset.model_validate(yaml.safe_load(f.read_text())) for f in plans), terms
     )
+
+
+@pytest.fixture
+def make_claim(book: RuleBook) -> ClaimBuilder:
+    """A claim as the rules see it. Lines are (description, amount) and are placed by the real
+    wording table; anything it cannot place stays unresolved."""
+
+    def build(
+        plan: str = "smart",
+        lines: Sequence[tuple[str, str | None]] = (),
+        *,
+        sum_insured: str | None = "1000000",
+        room: tuple[str, str, int] | None = ("Single room", "18000", 6),
+        admission: date | None = date(2026, 11, 21),
+        discharge: date | None = date(2026, 11, 27),
+        diagnosis: str | None = "Dengue fever",
+        icd10: str | None = None,
+        procedure: str | None = None,
+        hospital: str | None = None,
+        age: int | None = 50,
+        first_start: date | None = None,
+        answers: Mapping[Question, ClauseAnswer] | None = None,
+    ) -> ClaimInput:
+        ruleset = book.ruleset(plan, admission)
+        assert ruleset is not None
+        priced = []
+        for position, (description, amount) in enumerate(lines):
+            line = BillLine(
+                "bill.pdf#1", position, description, Decimal(amount) if amount else None
+            )
+            priced.append(
+                price_by_table(line, book.terms, ruleset) or verify_line(line, None, ruleset)
+            )
+        member = Member(plan, Decimal(sum_insured) if sum_insured else None, age, first_start)
+        room_type, rate, days = room if room else (None, None, None)
+        stay = Stay(admission, discharge, room_type, Decimal(rate) if rate else None, days)
+        treatment = Treatment(diagnosis, icd10, procedure, hospital)
+        return ClaimInput(
+            ruleset, book.terms, member, stay, treatment, tuple(priced), answers or {}
+        )
+
+    return build
