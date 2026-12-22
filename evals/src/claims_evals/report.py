@@ -1,7 +1,8 @@
 """Write the eval report (Markdown for people, JSON for diffs) to evals/reports/.
 
-No names or diagnoses appear in the report: misses show dates and amounts only, since the
-report is committed. The gold labels themselves stay in data/raw/ (gitignored).
+No names or diagnoses appear in the report: misses show dates, amounts, decisions and clause
+numbers only, since the report is committed. Reason texts are scored but never printed (a sub-limit
+reason names the condition). The gold labels themselves stay in data/raw/ (gitignored).
 """
 
 import json
@@ -14,10 +15,10 @@ from statistics import mean
 
 from claims_core.contract import EVAL_RESULT_FIELDS
 from claims_evals.results import ConfigResult
-from claims_evals.score import f1
+from claims_evals.score import decision_score, f1
 
 SHOWN_VALUES = {"admission_date", "discharge_date", "total_billed"}  # not personal on their own
-STAGES = ("normalise", "ocr", "classify", "extract", "resolve")
+STAGES = ("normalise", "ocr", "classify", "extract", "resolve", "member", "adjudicate")
 
 
 def summary(result: ConfigResult, usd_inr: Decimal) -> dict[str, object]:
@@ -30,6 +31,7 @@ def summary(result: ConfigResult, usd_inr: Decimal) -> dict[str, object]:
         for name in EVAL_RESULT_FIELDS
     }
     stage_ms = {s: round(mean(c.stage_ms.get(s, 0) for c in result.claims)) for s in STAGES}
+    decisions = decision_score(result.decisions)
     return {
         "configuration": result.name,
         "claims": len(result.claims),
@@ -39,6 +41,12 @@ def summary(result: ConfigResult, usd_inr: Decimal) -> dict[str, object]:
         "recall": round(score.recall, 4),
         "fields_correct": f"{score.correct}/{score.total}",
         "field_accuracy": per_field,
+        "decisions_correct": f"{decisions.decisions}/{decisions.total}",
+        "payable_exact": f"{decisions.payable_exact}/{decisions.total}",
+        "payable_mean_abs_error_inr": str(decisions.mean_abs_error),
+        "payable_max_abs_error_inr": str(decisions.max_abs_error),
+        "clauses_correct": f"{decisions.clauses}/{decisions.total}",
+        "reasons_correct": f"{decisions.reasons}/{decisions.total}",
         "inr_per_claim": str((live * usd_inr / claims).quantize(Decimal("0.01"))),
         "usd_per_claim": str((live / claims).quantize(Decimal("0.000001"))),
         "inr_spent_this_run": str((spent * usd_inr).quantize(Decimal("0.01"))),
@@ -55,11 +63,11 @@ def write_report(
     results: Sequence[ConfigResult], out: Path, today: date, usd_inr: Decimal, *, partial: bool
 ) -> Path:
     out.mkdir(parents=True, exist_ok=True)
-    stem = f"{today.isoformat()}-fields" + ("-partial" if partial else "")
+    stem = f"{today.isoformat()}-claims" + ("-partial" if partial else "")
     summaries = [summary(r, usd_inr) for r in results]
     (out / f"{stem}.json").write_text(json.dumps(summaries, indent=2) + "\n")
-    lines = _header(today, results, usd_inr) + _table(summaries) + _latency(summaries)
-    lines += _calls(results) + _misses(results)
+    lines = _header(today, results, usd_inr) + _decisions(summaries) + _table(summaries)
+    lines += _latency(summaries) + _calls(results) + _decision_misses(results) + _misses(results)
     (out / f"{stem}.md").write_text("\n".join(lines) + "\n")
     return out / f"{stem}.md"
 
@@ -67,14 +75,31 @@ def write_report(
 def _header(today: date, results: Sequence[ConfigResult], usd_inr: Decimal) -> list[str]:
     n = len(results[0].claims) if results else 0
     return [
-        f"# Field extraction eval, {today.isoformat()}",
+        f"# Claims eval, {today.isoformat()}",
         "",
         f"Claims pack `starr_claims_v1` (verified against `data/manifest.sha256`), {n} gold "
-        f"claims, fields: {', '.join(EVAL_RESULT_FIELDS)}. Cost converts at ₹{usd_inr} per US "
-        "dollar and is the live price of every call, including replays from the cache "
+        "claims. Each claim runs the worker's own stages, from the files to the decision. "
+        f"Scored: the decision, the payable in whole rupees, the clauses applied, the reason "
+        f"text, and the fields {', '.join(EVAL_RESULT_FIELDS)}. Cost converts at ₹{usd_inr} per "
+        "US dollar and is the live price of every call, including replays from the cache "
         '("spent" is what this run actually paid). Reproduce with `make eval`.',
         "",
     ]
+
+
+def _decisions(summaries: list[dict[str, object]]) -> list[str]:
+    rows = [
+        "| Configuration | Decision | Payable exact | Mean abs error ₹ | Max error ₹ | Clauses "
+        "| Reason text |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for s in summaries:
+        rows.append(
+            f"| {s['configuration']} | {s['decisions_correct']} | {s['payable_exact']} | "
+            f"{s['payable_mean_abs_error_inr']} | {s['payable_max_abs_error_inr']} | "
+            f"{s['clauses_correct']} | {s['reasons_correct']} |"
+        )
+    return ["## Decisions", "", *rows, ""]
 
 
 def _table(summaries: list[dict[str, object]]) -> list[str]:
@@ -95,7 +120,7 @@ def _table(summaries: list[dict[str, object]]) -> list[str]:
             str(s["claims_failed"]),
         ]
         rows.append("| " + " | ".join(cells) + " |")
-    return ["## Results", "", *rows, ""]
+    return ["## Fields", "", *rows, ""]
 
 
 def _latency(summaries: list[dict[str, object]]) -> list[str]:
@@ -130,8 +155,29 @@ def _calls(results: Sequence[ConfigResult]) -> list[str]:
     return ["## Model calls", "", *rows, ""]
 
 
+def _decision_misses(results: Sequence[ConfigResult]) -> list[str]:
+    lines = ["## Decision misses", "", "Reason texts are not shown; decisions and amounts are."]
+    for result in results:
+        lines += ["", f"### {result.name}", ""]
+        wrong = [
+            d for d in result.decisions
+            if not (d.decision_correct and d.payable_exact and d.clauses_correct
+                    and d.reason_correct)
+        ]  # fmt: skip
+        for d in wrong:
+            got = f"{d.decision} {d.payable}" if d.decision else "not finished"
+            lines.append(
+                f"- {d.claim_id}: got {got} [{', '.join(d.clauses)}], expected "
+                f"{d.expected_decision} {d.expected_payable} [{', '.join(d.expected_clauses)}]"
+                + ("" if d.reason_correct or not d.decision else "; reason text differs")
+            )
+        if not wrong:
+            lines.append("- none")
+    return [*lines, ""]
+
+
 def _misses(results: Sequence[ConfigResult]) -> list[str]:
-    lines = ["## Misses", "", "Names and diagnoses are not shown; dates and amounts are."]
+    lines = ["## Field misses", "", "Names and diagnoses are not shown; dates and amounts are."]
     for result in results:
         lines += ["", f"### {result.name}", ""]
         failed = [c for c in result.claims if c.error]

@@ -26,6 +26,8 @@ class GoldClaim:
     fields: dict[str, str]  # the brief's five fields, as strings
     decision: str
     payable_amount: int
+    reason: str
+    policy_clauses: tuple[str, ...]
 
 
 def verify_pack(pack: Path = PACK, manifest: Path = MANIFEST) -> list[str]:
@@ -59,6 +61,8 @@ def load_gold(pack: Path = PACK) -> list[GoldClaim]:
                 fields=fields,
                 decision=gold["decision"],
                 payable_amount=int(gold["payable_amount"]),
+                reason=str(gold["reason"]),
+                policy_clauses=tuple(str(c) for c in gold["policy_clauses"]),
             )
         )
     return claims

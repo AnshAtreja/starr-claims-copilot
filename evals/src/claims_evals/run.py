@@ -1,7 +1,8 @@
-"""Run the field-level evals: python -m claims_evals.run [options] (see --help).
+"""Run the evals: python -m claims_evals.run [options] (see --help).
 
 Runs the worker's own pipeline stages in memory on the gold claims, once per configuration,
-scores the five fields of the brief and writes a report to evals/reports/.
+scores the five fields of the brief and the decision, payable, clauses and reason, and writes a
+report to evals/reports/.
 """
 
 import argparse
@@ -11,12 +12,13 @@ from decimal import Decimal
 from pathlib import Path
 
 from claims_core.contract import EVAL_RESULT_FIELDS
+from claims_core.decision import Outcome
 from claims_evals.budget import SpendGuard
 from claims_evals.configs import CallCollector, build_deps
 from claims_evals.dataset import ROOT, GoldClaim, load_gold, today, verify_pack
 from claims_evals.report import write_report
 from claims_evals.results import ClaimOutcome, ConfigResult
-from claims_evals.score import score_claim
+from claims_evals.score import DecisionOutcome, score_claim
 from claims_infra.errors import CacheMissError, LlmError
 from claims_infra.settings import Settings
 from claims_worker.context import ClaimFile, ClaimRun, Deps
@@ -27,7 +29,8 @@ REPORTS = ROOT / "evals" / "reports"
 
 async def run_claim(claim: GoldClaim, deps: Deps, collector: CallCollector) -> ClaimOutcome:
     first_call = len(collector.calls)
-    run = ClaimRun(claim.claim_id, [ClaimFile(p.name, p.read_bytes()) for p in claim.files])
+    files = [ClaimFile(p.name, p.read_bytes()) for p in claim.files]
+    run = ClaimRun(claim.claim_id, files, claim.policy_number)
     error = None
     try:
         await run_pipeline(run, deps)
@@ -37,8 +40,23 @@ async def run_claim(claim: GoldClaim, deps: Deps, collector: CallCollector) -> C
         error = f"model error: {type(exc).__name__}"
     predicted = {name: run.facts.value(name) if run.facts else None for name in EVAL_RESULT_FIELDS}
     outcomes = score_claim(claim.claim_id, predicted, claim.fields)
+    decision = score_decision(claim, run.outcome if error is None else None)
     calls = collector.calls[first_call:]
-    return ClaimOutcome(claim.claim_id, outcomes, calls, dict(run.stage_ms), error)
+    return ClaimOutcome(claim.claim_id, outcomes, decision, calls, dict(run.stage_ms), error)
+
+
+def score_decision(claim: GoldClaim, outcome: Outcome | None) -> DecisionOutcome:
+    return DecisionOutcome(
+        claim_id=claim.claim_id,
+        decision=outcome.decision.value if outcome else None,
+        payable=outcome.payable if outcome else None,
+        clauses=outcome.clauses if outcome else (),
+        reason="; ".join(outcome.reasons) if outcome else "",
+        expected_decision=claim.decision,
+        expected_payable=Decimal(claim.payable_amount),
+        expected_clauses=claim.policy_clauses,
+        expected_reason=claim.reason,
+    )
 
 
 async def run_config(
