@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from claims_core.checks import Problem, ProblemCode, check_page
-from claims_core.contract import DocType
+from claims_core.contract import EVAL_RESULT_FIELDS, DocType
 from claims_core.fields import Kind, same_value
 from claims_core.normalise import split_diagnosis
 from claims_core.readings import PageReading
@@ -107,6 +107,11 @@ def resolve_claim(readings: Sequence[PageReading]) -> ClaimFacts:
     fields["total_billed"] = total_billed(bills)
     for reading in kept:
         problems.extend(check_page(reading))
+    problems += [
+        Problem(ProblemCode.MISSING_FIELD, None, f"{name} is on no document")
+        for name in EVAL_RESULT_FIELDS
+        if fields[name].value is None
+    ]
     return ClaimFacts(fields, tuple(bills), duplicates, tuple(problems))
 
 

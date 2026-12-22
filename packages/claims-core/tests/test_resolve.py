@@ -64,3 +64,10 @@ def test_missing_documents_give_missing_fields_not_guesses() -> None:
     facts = resolve_claim([])
     assert facts.value("patient_name") is None
     assert facts.fields["total_billed"].reason == "no bill found"
+
+
+def test_a_missing_document_is_a_problem_for_an_officer() -> None:
+    facts = resolve_claim([summary()])  # no bill: nothing to pay is not the same as Rs 0 payable
+    missing = [(p.code, p.page_id, p.detail) for p in facts.problems]
+    assert missing == [(ProblemCode.MISSING_FIELD, None, "total_billed is on no document")]
+    assert resolve_claim([summary(), bill()]).problems == ()

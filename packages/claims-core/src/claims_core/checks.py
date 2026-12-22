@@ -19,7 +19,7 @@ class ProblemCode(StrEnum):
     UNREADABLE_AMOUNT = "unreadable_amount"
     DISCHARGE_BEFORE_ADMISSION = "discharge_before_admission"
     DUPLICATE_BILL_DIFFERS = "duplicate_bill_differs"  # two copies of one bill disagree
-    MISSING_FIELD = "missing_field"
+    MISSING_FIELD = "missing_field"  # one of the brief's five fields is on no document
 
 
 # Problems a second, stronger reading might fix (a misread digit); the rest are about the claim.
@@ -35,7 +35,7 @@ REREAD_ON = frozenset(
 @dataclass(frozen=True)
 class Problem:
     code: ProblemCode
-    page_id: str
+    page_id: str | None  # None: about the claim, not one page
     detail: str
 
 

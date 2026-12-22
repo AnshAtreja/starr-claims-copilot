@@ -82,8 +82,8 @@ def claim(lines: list[tuple[str, str]], *, plan: str | None = "Starr Smart Healt
             "room_days": "6", "admission_date": "2026-11-21", "discharge_date": "2026-11-27",
         }, tuple(lines)),
         reading_from_text("summary.png#1", DocType.DISCHARGE_SUMMARY, {
-            "admission_date": "2026-11-21", "discharge_date": "2026-11-27",
-            "diagnosis": diagnosis, "age": "40",
+            "patient_name": "Nisha Karve", "admission_date": "2026-11-21",
+            "discharge_date": "2026-11-27", "diagnosis": diagnosis, "age": "40",
         }),
     ]  # fmt: skip
     if plan is not None:
