@@ -1,7 +1,8 @@
 [
   {
     "configuration": "ocr-only",
-    "claims": 20,
+    "claims": 60,
+    "gold_claims": 20,
     "claims_failed": 0,
     "field_f1": 0.96,
     "precision": 0.96,
@@ -20,23 +21,55 @@
     "payable_max_abs_error_inr": "56080",
     "clauses_correct": "19/20",
     "reasons_correct": "15/20",
+    "fraud": {
+      "claims": 60,
+      "flags_labelled": 7,
+      "flags_raised": 5,
+      "flags_correct": 5,
+      "precision": 1.0,
+      "recall": 0.7142857142857143,
+      "by_code": {
+        "duplicate_bill": {
+          "correct": 2,
+          "raised": 2,
+          "expected": 2
+        },
+        "impossible_dates": {
+          "correct": 1,
+          "raised": 1,
+          "expected": 1
+        },
+        "total_mismatch": {
+          "correct": 0,
+          "raised": 0,
+          "expected": 2
+        },
+        "name_age_mismatch": {
+          "correct": 2,
+          "raised": 2,
+          "expected": 2
+        }
+      }
+    },
     "inr_per_claim": "0.00",
     "usd_per_claim": "0.000000",
     "inr_spent_this_run": "0.00",
     "model_calls_per_claim": 0.0,
     "stage_ms_mean": {
-      "normalise": 1165,
-      "ocr": 582,
-      "classify": 1,
+      "normalise": 486,
+      "ocr": 661,
+      "classify": 2,
       "extract": 2,
       "resolve": 0,
       "member": 0,
+      "fraud": 1,
       "adjudicate": 0
     }
   },
   {
     "configuration": "default",
-    "claims": 20,
+    "claims": 60,
+    "gold_claims": 20,
     "claims_failed": 0,
     "field_f1": 1.0,
     "precision": 1.0,
@@ -55,23 +88,55 @@
     "payable_max_abs_error_inr": "0.00",
     "clauses_correct": "20/20",
     "reasons_correct": "20/20",
-    "inr_per_claim": "2.60",
-    "usd_per_claim": "0.029495",
+    "fraud": {
+      "claims": 60,
+      "flags_labelled": 7,
+      "flags_raised": 7,
+      "flags_correct": 7,
+      "precision": 1.0,
+      "recall": 1.0,
+      "by_code": {
+        "duplicate_bill": {
+          "correct": 2,
+          "raised": 2,
+          "expected": 2
+        },
+        "impossible_dates": {
+          "correct": 1,
+          "raised": 1,
+          "expected": 1
+        },
+        "total_mismatch": {
+          "correct": 2,
+          "raised": 2,
+          "expected": 2
+        },
+        "name_age_mismatch": {
+          "correct": 2,
+          "raised": 2,
+          "expected": 2
+        }
+      }
+    },
+    "inr_per_claim": "0.43",
+    "usd_per_claim": "0.004858",
     "inr_spent_this_run": "0.00",
-    "model_calls_per_claim": 4.7,
+    "model_calls_per_claim": 4.82,
     "stage_ms_mean": {
-      "normalise": 1188,
-      "ocr": 590,
+      "normalise": 467,
+      "ocr": 633,
       "classify": 2,
-      "extract": 144,
+      "extract": 163,
       "resolve": 0,
       "member": 0,
+      "fraud": 1,
       "adjudicate": 0
     }
   },
   {
-    "configuration": "extract=gemini:gemini-3.5-flash-lite",
-    "claims": 20,
+    "configuration": "extract=gemini:gemini-helium",
+    "claims": 60,
+    "gold_claims": 20,
     "claims_failed": 0,
     "field_f1": 1.0,
     "precision": 1.0,
@@ -90,17 +155,48 @@
     "payable_max_abs_error_inr": "0.00",
     "clauses_correct": "20/20",
     "reasons_correct": "20/20",
-    "inr_per_claim": "0.44",
-    "usd_per_claim": "0.004982",
+    "fraud": {
+      "claims": 60,
+      "flags_labelled": 7,
+      "flags_raised": 7,
+      "flags_correct": 7,
+      "precision": 1.0,
+      "recall": 1.0,
+      "by_code": {
+        "duplicate_bill": {
+          "correct": 2,
+          "raised": 2,
+          "expected": 2
+        },
+        "impossible_dates": {
+          "correct": 1,
+          "raised": 1,
+          "expected": 1
+        },
+        "total_mismatch": {
+          "correct": 2,
+          "raised": 2,
+          "expected": 2
+        },
+        "name_age_mismatch": {
+          "correct": 2,
+          "raised": 2,
+          "expected": 2
+        }
+      }
+    },
+    "inr_per_claim": "2.70",
+    "usd_per_claim": "0.030661",
     "inr_spent_this_run": "0.00",
-    "model_calls_per_claim": 4.7,
+    "model_calls_per_claim": 4.82,
     "stage_ms_mean": {
-      "normalise": 1203,
-      "ocr": 591,
+      "normalise": 470,
+      "ocr": 632,
       "classify": 2,
-      "extract": 148,
+      "extract": 163,
       "resolve": 0,
       "member": 0,
+      "fraud": 1,
       "adjudicate": 0
     }
   }
