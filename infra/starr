@@ -76,6 +76,8 @@ restore() {
     exit 1
   }
   sql "drop database if exists starr_restored" "create database starr_restored"
+  # What stands in single quotes is filled in by the container's shell, not by this one.
+  # shellcheck disable=SC2016
   compose exec --no-TTY backup sh -c '
     PGPASSWORD=$(cat /run/secrets/database_password) pg_restore --host db --username starr \
       --dbname starr_restored --exit-on-error "/backups/$1"' sh "$(basename "$1")"
