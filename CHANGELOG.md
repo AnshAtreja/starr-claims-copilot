@@ -76,6 +76,8 @@ Notable changes, newest first. Format based on [Keep a Changelog](https://keepac
   section 8).
 
 ### Added
+- Every push to `main` goes live once all tests have passed (ADR-0014). GitHub signs in to AWS without a stored
+  key, and the variable `DEPLOY_ON_PUSH` switches it off ([guide](docs/deployment/aws.md)).
 - The whole system in containers for one server (Phase 7, ADR-0013): `infra/compose.yaml`, two images,
   and one script to install, start, look after, back up and restore it (`infra/starr`). The live link
   and an insurer's own server run the same file ([on-prem guide](docs/deployment/on-prem.md)).

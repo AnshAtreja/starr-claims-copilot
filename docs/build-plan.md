@@ -147,7 +147,8 @@ Phase 7 hardens a running system instead of deploying for the first time.
   twice, and none failed. With Gemini and the insurer's sandbox: 20 of 20 gold decisions and amounts, field
   F1 1.000, 7 of 7 fraud flags, no false alarm, at 17.2 s and ₹0.45 a claim. With OCR alone and the mock
   core: 16 of 20, 18 of 20, 0.970, 5 of 7, no false alarm, 12.4 s. Changed on the way: AWS refused
-  CloudFront to a new account, so TLS ends on our server (ADR-0013).
+  CloudFront to a new account, so TLS ends on our server (ADR-0013). Added on 24 Dec: every push to `main`
+  goes live once all tests have passed (ADR-0014).
 
 ### Phase 8: Bonus
 

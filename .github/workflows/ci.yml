@@ -1,3 +1,5 @@
+# Tests every push and every pull request, and puts what was pushed to main on the live link.
+# Each action is named by its commit: a version's tag could be moved to other code.
 name: ci
 
 on:
@@ -5,9 +7,16 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency: # one run after the other on a branch, so an older version never goes live after a newer one
+  group: ${{ github.workflow }}-${{ github.ref }}
+
 jobs:
   python:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres: # the database tests run against a real Postgres, as in production
         image: postgres:17-alpine
@@ -21,8 +30,8 @@ jobs:
           --health-cmd "pg_isready -U starr -d starr"
           --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
       - name: Install Tesseract OCR
@@ -40,12 +49,14 @@ jobs:
 
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: apps/web
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4 # the version is in package.json, and pnpm fetches the Node named there
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # pnpm's version is in package.json, and pnpm fetches the Node named there.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: apps/web/package.json
       - name: Install
@@ -59,8 +70,9 @@ jobs:
 
   containers: # what a server runs: the scripts, the two images, and the whole system started once
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Shell scripts
         run: shellcheck infra/starr infra/*.sh infra/aws/*.sh
       - name: Images
@@ -72,3 +84,28 @@ jobs:
             settings.example.env > settings.env
           sudo ./starr install < /dev/null
           curl --fail --silent --show-error http://localhost/healthz
+
+  deploy: # what was pushed to main goes live, once everything above has passed (ADR-0014)
+    needs: [python, web, containers]
+    # The variable is set in the repository's settings, so deploying can be switched off without a push.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ON_PUSH == 'true'
+    runs-on: ubuntu-24.04-arm # the same kind of processor as the server's
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # GitHub vouches for this job to AWS, so no AWS key is stored here
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: false # nothing that another job has saved gets near AWS
+      - name: Sign in to AWS for an hour, as the role that may only deploy
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE }}
+          role-session-name: github-${{ github.run_id }}
+          aws-region: ap-south-1
+          mask-aws-account-id: true
+      - name: Build, upload and switch the server over
+        run: make deploy

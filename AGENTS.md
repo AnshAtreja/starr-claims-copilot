@@ -175,6 +175,8 @@ from the OpenAPI schema.
   trailers, "Generated with ..." footers or any other AI attribution.**
 - Never commit secrets, `.env` files, raw claim documents (`data/raw/`) or anything listed in
   `.git/info/exclude`.
+- **A push to `main` goes live** once CI has passed (ADR-0014). Run `make check` before it, and `make eval`
+  where section 7 asks for it: CI has no claims pack, so it cannot see a loss of accuracy.
 - Update `CHANGELOG.md` for user-visible changes, `ARCHITECTURE.md` when components or the data
   model change, and add an ADR in `docs/adr/` for significant decisions.
 
@@ -200,7 +202,9 @@ from the OpenAPI schema.
 | Run the mock core, and the process that delivers decisions to the core | `make core-mock`, `make core-sync` |
 | Compare our decisions with the core's | `make reconcile` |
 | Evals on the claims pack; the adjudication models on made-up wording | `make eval`; `make eval-wording` |
-| Build the containers for a server; put this folder on the live link; score the live link | `make images`; `make deploy`; `make eval-live URL=https://...` |
+| Build the containers for a server; score the live link | `make images`; `make eval-live URL=https://...` |
+| Put a version on the live link: push to `main`, or from a laptop | `git push`; `make deploy` |
+| Stop or start deploying at every push | `gh variable set DEPLOY_ON_PUSH --body false` (or `true`) |
 
 Adding a dependency: `uv add --package <member> <dep>` (for example `--package claims-infra`),
 then `make install`. A plain `uv sync` installs only the root project and uninstalls the

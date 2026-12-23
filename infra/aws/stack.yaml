@@ -92,18 +92,39 @@ Resources:
     Type: AWS::IAM::InstanceProfile
     Properties: { Roles: [!Ref ServerRole] }
 
-  # --- What a deployment may do: upload the two images and run commands on this server. The owner's
-  # --- sign-in takes this role on for an hour; a build server could too, without any other right.
+  # --- What a deployment may do: upload the two images and run commands on this server. Two can take
+  # --- this role on, for an hour: the owner's sign-in, and a job on GitHub that runs for the branch main
+  # --- of this one repository. GitHub signs a pass for each job, and AWS checks it, so there is no key
+  # --- to store or to lose. The numbers are GitHub's own for the owner and the repository: somebody who
+  # --- got hold of the names later would have other numbers.
+  GitHub:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
   DeployRole:
     Type: AWS::IAM::Role
     Properties:
       AssumeRolePolicyDocument:
-        Statement: [{ Effect: Allow, Principal: { AWS: !Ref AWS::AccountId }, Action: "sts:AssumeRole" }]
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { AWS: !Ref AWS::AccountId }, Action: "sts:AssumeRole" }
+          - Effect: Allow
+            Principal: { Federated: !Ref GitHub }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: repo:AnshAtreja@74976437/starr-claims-copilot@1506057387:ref:refs/heads/main
       Policies:
         - PolicyName: only-what-a-deployment-needs
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
+              - Sid: ReadWhatTheStackIsCalled
+                Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Ref AWS::StackId
               - Sid: SignInToTheImageRegistry
                 Effect: Allow
                 Action: ecr:GetAuthorizationToken

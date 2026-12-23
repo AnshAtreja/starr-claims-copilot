@@ -7,7 +7,8 @@
     python infra/aws/live.py run status   a command of ./starr on the server: status, logs, backup
     python infra/aws/live.py shell        a session on the server, for example to add a person
 
-Every call names one AWS profile, so no other account can be changed by accident.
+On a laptop every call names one AWS profile, so no other account can be changed by accident. A push
+to main runs `deploy` on GitHub, where the job has signed in before (.github/workflows/ci.yml).
 """
 
 import argparse
@@ -32,7 +33,8 @@ from dotenv import dotenv_values
 
 STACK, ROLE, FOLDER = "starr-live", "starr-live-setup", "/starr/live"
 REGION = ["--region", "ap-south-1"]
-ACCOUNT = ["--profile", "personal/ansh", *REGION]
+ON_GITHUB = "GITHUB_ACTIONS" in os.environ
+ACCOUNT = REGION if ON_GITHUB else ["--profile", "personal/ansh", *REGION]
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 OWNERS = ("GEMINI_API_KEY", "CORE_SOAP_USERNAME", "CORE_SOAP_PASSWORD")
@@ -53,7 +55,10 @@ def aws(*command: str, given: str | None = None, role: dict[str, str] | None = N
 
 def deployer() -> dict[str, str]:
     """An hour in the role that deploys (DeployRole in stack.yaml), as environment variables. The
-    owner's sign-in may do everything itself, but AWS's services refuse it when they act for it."""
+    owner's sign-in may do everything itself, but AWS's services refuse it when they act for it.
+    A job on GitHub is in that role from the start."""
+    if ON_GITHUB:
+        return dict(os.environ)
     role = ("--role-arn", outputs()["DeployRole"], "--role-session-name", "deploy")
     keys = aws("sts", "assume-role", *role)["Credentials"]
     return os.environ | {

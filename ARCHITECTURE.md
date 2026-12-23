@@ -486,9 +486,11 @@ applied once each under an advisory lock by whichever process starts first.
 - `infra/starr` is the one script to run it with: install, start, status, logs, people, backup, restore.
   On-prem guide: [`docs/deployment/on-prem.md`](docs/deployment/on-prem.md).
 - The live link: one t4g.small (2 cores, 2 GiB) in Mumbai, described by one CloudFormation template
-  (`infra/aws/stack.yaml`) with the data on a disk of its own. `make deploy` builds the images, uploads
-  them and switches the server over; a version that does not come up is undone. How to deploy, costs
-  and credits: [`docs/deployment/aws.md`](docs/deployment/aws.md).
+  (`infra/aws/stack.yaml`) with the data on a disk of its own. How to deploy, costs and credits:
+  [`docs/deployment/aws.md`](docs/deployment/aws.md).
+- Every push to `main` goes live once all tests have passed (ADR-0014). GitHub then runs `make deploy`, as a
+  laptop can: it builds the images, uploads them and switches the server over, and a version that does not
+  come up is undone. GitHub holds no AWS key, and one variable switches the automatic part off.
 - It has to run alone until 31 Jan: Docker restarts what stops, a timer restarts what no longer
   answers, and AWS restarts a server that hangs. One step of a claim cannot block the queue: a page
   gets 60 seconds of OCR, a download two minutes, a model 45 seconds, a whole claim 45 minutes.
@@ -509,6 +511,7 @@ applied once each under an advisory lock by whichever process starts first.
 | Frontend | React SPA | Next.js | Internal tool behind a login; static files; nothing extra to run |
 | Look and controls | shadcn/ui, copied into the repo and cut down | MUI or Mantine as a package; our own controls | Code we can explain and change; keyboard and screen readers come with it (ADR-0012) |
 | Sign-in | Sessions in Postgres, an `HttpOnly` cookie | JWT; a hosted identity provider | Can be ended at once; no script can read it; no extra service for five officers (ADR-0011) |
+| Releases | Every push to `main`, after all tests | A button; AWS CodePipeline; the server fetches versions itself | The tests already run on GitHub; what is live is always a tested commit (ADR-0014) |
 | Deployment | One server + Compose | Kubernetes, ECS | Mumbai residency, the same on-prem, cost, operable by a small team (ADR-0013) |
 | Database | PostgreSQL on the same server | Amazon RDS | Costs nothing more and is the same on-prem; RDS is the step for production in the cloud (ADR-0013) |
 | Secrets | Parameter Store, read into memory | Secrets Manager; an `.env` file on the server | Free, encrypted, in no disk copy; each part sees only its own (ADR-0013) |

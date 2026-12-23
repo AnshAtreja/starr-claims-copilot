@@ -2,7 +2,8 @@
 
 The live link runs in a personal AWS account on the **free plan**, in `ap-south-1` (Mumbai) for
 data residency. This page says how it is put together, how to deploy, what it costs against the
-credits, and how access works. Why it is built this way: [ADR-0013](../adr/0013-one-server-one-compose-file-secrets-outside-it.md).
+credits, and how access works. Why it is built this way: [ADR-0013](../adr/0013-one-server-one-compose-file-secrets-outside-it.md),
+and for the releases [ADR-0014](../adr/0014-every-push-to-main-goes-live-after-the-tests.md).
 Account details (ids, emails) stay out of the repo.
 
 ## What there is
@@ -16,6 +17,7 @@ Everything is described by `infra/aws/stack.yaml` and made by CloudFormation as 
 | A fixed address and a firewall | Web traffic only (ports 80 and 443). No SSH |
 | Two image registries | The versions of the application; the last five are kept |
 | Four small roles | One job each: set up, deploy, run, copy the disk. No access keys |
+| GitHub as a sign-in | A job on GitHub may take the deploy role for an hour, if it runs for the branch `main` of this repository |
 | A copy of the data disk every night at 03:00 | The last five are kept |
 | An alarm | Restarts the server when its own check has failed for three minutes |
 | A monthly budget of $20 | Mails the owner at 80%, and when the forecast is above it |
@@ -25,18 +27,34 @@ works with (`starr-live-setup`), because both have to be there before it.
 
 ## How to deploy
 
-Sign in once with `aws login --profile personal/ansh`. Then:
+**Push to `main`.** GitHub runs all tests. When every one has passed, its job `deploy` puts that commit on the
+live link ([ci.yml](../../.github/workflows/ci.yml)). When one fails, nothing changes and GitHub mails whoever pushed.
+A pull request runs the tests and never deploys. After a change to rules, prompts or fraud checks run `make eval`
+before the push: the claims pack is not on GitHub, so its tests cannot see a loss of accuracy.
 
-| Step | Command | Who |
+| When you want to | Do this |
+|---|---|
+| Keep the link as it is, for example while others test it | `gh variable set DEPLOY_ON_PUSH --body false`. The tests still run. `true` switches it on again. On the website: Settings, Secrets and variables, Actions, Variables |
+| Go back to an older version | Revert the commit and push. Quicker: open the older run on GitHub and choose "Re-run all jobs" |
+| Find out why a version did not come up | Read the job `deploy` on GitHub: it ends with what the server said. The version before is running again by then |
+
+**From a laptop.** Sign in once with `aws login --profile personal/ansh`. Then:
+
+| Step | Command | When |
 |---|---|---|
 | Make or change the AWS resources | `uv run python infra/aws/live.py create --alert-email <address>` | once, and after a change of `stack.yaml` |
-| Build this folder and switch the server to it | `make deploy` | for every version |
+| Build this folder and switch the server to it | `make deploy` | when GitHub is down, or to try a version that is not on `main` |
 | Copy the Gemini key and the core's login from `.env` to AWS | `make live-secrets` | the owner, once and when one changes |
 | Ask the running copy to score itself on the claims pack | `make eval-live URL=https://...` | after a change; costs about ₹0.45 a claim when models are on |
 
 `make deploy` builds both images, uploads them, sends the Compose file, the scripts and the settings
 (`infra/aws/live.env`) to the server and starts them. It ends when the address answers. If the new version
-does not come up, the one before is started again and the command says so.
+does not come up, the one before is started again and the command says so. GitHub runs the same command.
+
+**To connect GitHub** (done once, on 24 Dec): `live.py create` makes AWS accept the passes that GitHub signs for this
+repository. The address of the deploy role, an output of the stack, goes to GitHub as the secret
+`AWS_DEPLOY_ROLE`, and the variable `DEPLOY_ON_PUSH` is set to `true`. The address is no key: without a pass for `main`
+nobody can use it.
 
 **Looking after it:** `uv run python infra/aws/live.py run status` runs a command of `./starr` on the
 server (`status`, `logs worker`, `backup`, `restore <file>`, `people list`). `live.py shell` opens a
@@ -185,6 +203,9 @@ and [sizes](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/gener
 - AWS services do not accept this kind of sign-in when they act on its behalf (seen on 23 Dec with
   CloudFormation and Run Command). So CloudFormation has a role of its own, and a deployment takes on
   the deploy role for an hour. Both may do less than the owner.
+- GitHub holds no AWS key either. It signs a pass for each job, and AWS exchanges it for an hour in the deploy
+  role only if the pass names this repository, by its number, and the branch `main`. A pull request or another
+  branch is refused.
 - Nobody signs in to the server from outside: commands and sessions go through Systems Manager, and AWS
   logs each of them.
 - The server answers questions about its role only to itself, with a session token (IMDSv2, one hop), so

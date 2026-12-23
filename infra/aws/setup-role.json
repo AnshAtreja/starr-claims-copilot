@@ -68,6 +68,21 @@
       ]
     },
     {
+      "Sid": "GitHubsSignInAndNoOther",
+      "Effect": "Allow",
+      "Action": [
+        "iam:AddClientIDToOpenIDConnectProvider",
+        "iam:CreateOpenIDConnectProvider",
+        "iam:DeleteOpenIDConnectProvider",
+        "iam:GetOpenIDConnectProvider",
+        "iam:RemoveClientIDFromOpenIDConnectProvider",
+        "iam:TagOpenIDConnectProvider",
+        "iam:UntagOpenIDConnectProvider",
+        "iam:UpdateOpenIDConnectProviderThumbprint"
+      ],
+      "Resource": "arn:aws:iam::*:oidc-provider/token.actions.githubusercontent.com"
+    },
+    {
       "Sid": "TheRoleWithWhichAnAlarmRestartsAServer",
       "Effect": "Allow",
       "Action": "iam:CreateServiceLinkedRole",
