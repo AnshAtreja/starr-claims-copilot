@@ -11,6 +11,7 @@ from claims_core.member import PolicyRecord
 from claims_core.ocr import OcrPage
 from claims_core.policy import Ruleset
 from claims_core.readings import PageReading
+from claims_core.submission import CoreClaim, Receipt, Submission
 
 
 class OcrEngine(Protocol):
@@ -51,7 +52,21 @@ class ClauseInterpreter(Protocol):
 class PolicyDirectory(Protocol):
     """The insurer's system of record for policies: the core system (its SOAP GetPolicy)."""
 
-    async def policy(self, policy_number: str) -> PolicyRecord | None: ...
+    async def policy(self, policy_number: str) -> PolicyRecord | None:
+        """None when the core has no such policy."""
+        ...
+
+
+class DecisionLedger(Protocol):
+    """The insurer's system of record for claim decisions: the core system again."""
+
+    async def submit(self, submission: Submission) -> Receipt:
+        """Safe to repeat: the same request id returns the first receipt."""
+        ...
+
+    async def claim(self, claim_id: str) -> CoreClaim | None:
+        """None when the core has no decision for the claim."""
+        ...
 
 
 class BillRegister(Protocol):

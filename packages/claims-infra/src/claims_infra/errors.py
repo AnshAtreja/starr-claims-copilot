@@ -47,3 +47,24 @@ class DocumentError(InfraError):
 class RulesetError(InfraError):
     """A ruleset or wording file that does not load or validate. Raised at startup, never later:
     a process must not run with rules it cannot read."""
+
+
+class CoreError(InfraError):
+    """Base class for errors of the insurer's core system."""
+
+
+class CoreConfigError(CoreError):
+    """Unusable core system settings, such as no password. Raised at startup."""
+
+
+class CoreUnavailableError(CoreError):
+    """The core gave no usable answer: down, busy, too slow, or refusing our login. The request
+    itself may be fine, so the same call can succeed later."""
+
+    retryable = True
+
+
+class CoreRejectedError(CoreError):
+    """The core refused the request as malformed. That is a bug on our side: never retried."""
+
+    retryable = False

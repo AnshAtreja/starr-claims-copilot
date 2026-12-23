@@ -3,21 +3,30 @@
 `database_url` is a clean, migrated Postgres database for one test, and `db` opens a pool on it.
 Tests that use them are skipped when no Postgres is reachable: start one with `make up` (CI runs
 one as a service). The test database sits beside the development one and is rebuilt per run.
+
+`mock_core` is the real SOAP client talking to the mock core inside the test's own process.
 """
 
 import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import dataclass, field
 
+import httpx2
 import psycopg
 import pytest
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from psycopg.rows import dict_row
 
+from claims_infra.core_system.client import SoapCore
+from claims_infra.core_system.factory import MOCK
 from claims_infra.db.migrate import migrate
 from claims_infra.db.pool import Pool, conninfo, open_pool
 from claims_infra.settings import Settings
+from core_mock.app import create_app
+from core_mock.policies import MADE_UP
+from core_mock.system import CoreSystem
 
 TEST_DATABASE = "starr_test"
 
@@ -69,3 +78,48 @@ def db(database_url: str) -> PoolFactory:
             await pool.close()
 
     return connect
+
+
+class Wire(httpx2.AsyncBaseTransport):
+    """The network between the client and the mock core. It can be cut, and it can lose answers:
+    the core has then done the work, and the client cannot know."""
+
+    def __init__(self, core: CoreSystem) -> None:
+        self._core = httpx2.ASGITransport(app=create_app(core, latency=(0, 0)))
+        self.cut, self.lose_answers, self.sent = False, 0, 0
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        self.sent += 1
+        if self.cut:
+            raise httpx2.ConnectError("refused", request=request)
+        response = await self._core.handle_async_request(request)
+        if self.lose_answers:
+            self.lose_answers -= 1
+            raise httpx2.ReadTimeout("no answer", request=request)
+        return response
+
+
+@dataclass
+class MockCore:
+    system: CoreSystem = field(init=False)
+    wire: Wire = field(init=False)
+    client: SoapCore = field(init=False)
+    now: float = 1000.0  # both sides read this clock, and waiting moves it
+    waits: list[float] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.system = CoreSystem(MADE_UP, clock=lambda: self.now)
+        self.wire = Wire(self.system)
+        self.client = SoapCore(
+            httpx2.AsyncClient(transport=self.wire), "http://core.test/core", MOCK,
+            clock=lambda: self.now, sleep=self._wait, rng=lambda: 1.0,
+        )  # fmt: skip
+
+    async def _wait(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        self.now += seconds
+
+
+@pytest.fixture
+def mock_core() -> MockCore:
+    return MockCore()
