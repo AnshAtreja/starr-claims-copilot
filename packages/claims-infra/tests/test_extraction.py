@@ -44,6 +44,7 @@ def gateway(provider: FakeProvider) -> LlmGateway:
         guard=ResidencyGuard(frozenset({"in"})),
         cache=InMemoryReplyCache(),
         cache_mode=LlmCacheMode.OFF,
+        timeout_s=5,
     )
 
 

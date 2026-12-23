@@ -44,7 +44,9 @@ class Settings(BaseSettings):
     llm_route_interpret_clause: str = "gemini:gemini-4-neon,gemini:gemini-helium"
     llm_route_chat: str = "gemini:gemini-helium,gemini:gemini-3.5-flash-lite"
     llm_fallback_route: str = ""  # appended to every route: the last resort, e.g. another provider
-    llm_timeout_seconds: float = Field(default=120.0, gt=0)  # per model attempt, retries included
+    # What each model on a route gets for one answer, its retry included. The slowest of 561 answers
+    # took 12 s; a model that hangs costs a claim this long before the next one is asked.
+    llm_timeout_seconds: float = Field(default=45.0, gt=0)
     # LLM provider accounts: keys, and where each account processes data (ADR-0004).
     openai_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None

@@ -69,8 +69,8 @@ class LlmGateway:
         guard: ResidencyGuard,
         cache: ReplyCache,
         cache_mode: LlmCacheMode,
+        timeout_s: float,
         sink: CallSink | None = None,
-        timeout_s: float = 120.0,
         clock: Callable[[], float] = time.perf_counter,
     ) -> None:
         self._routes = routes

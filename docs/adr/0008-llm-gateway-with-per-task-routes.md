@@ -42,9 +42,10 @@ against tying the system to one vendor or one model:
    does not start. A Gemini key also needs `GEMINI_PAID_TIER=true`: on the free tier Google may
    use prompts to improve its products, so claim documents only go through a billed project.
 6. **Failures are handled in layers.** The adapter retries a transient HTTP error (429, 5xx) once.
-   The gateway gives each model a time limit (`LLM_TIMEOUT_SECONDS`) and moves to the next model
-   on a provider error, a timeout, an answer cut short (output limit) or refused (safety), or a
-   reply outside the schema. Cut-short and invalid replies are billed, so their cost is recorded.
+   The gateway gives each model a time limit (`LLM_TIMEOUT_SECONDS`, 45 seconds: the slowest of
+   561 recorded answers took 12) and moves to the next model on a provider error, a timeout, an
+   answer cut short (output limit) or refused (safety), or a reply outside the schema. Cut-short
+   and invalid replies are billed, so their cost is recorded.
    When the whole route fails, the error says whether a later retry can help, and the job queue
    backs off or sends the claim to an officer. An unknown exception is a bug and propagates.
    Failure records carry status codes and field names, never document text or values read.
