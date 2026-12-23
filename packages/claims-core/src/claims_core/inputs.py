@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 from claims_core.adjudication import BillLine, Stay, Treatment
 from claims_core.resolve import ClaimFacts
 
-MEMBER_FIELDS = ("plan", "sum_insured", "date_of_birth", "age")
+MEMBER_FIELDS = ("patient_name", "plan", "sum_insured", "date_of_birth", "age")
 
 
 def bill_lines(facts: ClaimFacts) -> tuple[BillLine, ...]:

@@ -9,6 +9,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from enum import StrEnum
+
+from claims_core.checks import Problem, ProblemCode
+from claims_core.normalise import same_person
 
 
 @dataclass(frozen=True)
@@ -23,6 +27,18 @@ class PolicyRecord:
     date_of_birth: date | None
     sum_insured: Decimal | None
     first_policy_start: date | None
+
+
+class NoRecord(StrEnum):
+    """Why there is no record from the core, as the officer reads it."""
+
+    NOT_ASKED = "core system not consulted"
+    NO_ANSWER = "the core system did not answer"
+    UNKNOWN_POLICY = "the core system has no policy with this number"
+
+
+type Found = PolicyRecord | NoRecord
+type Documents = Mapping[str, str | None]  # the claim's resolved values (inputs.MEMBER_FIELDS)
 
 
 @dataclass(frozen=True)
@@ -40,52 +56,85 @@ def age_on(born: date, on: date) -> int:
     return on.year - born.year - ((on.month, on.day) < (born.month, born.day))
 
 
+def policy_problems(found: Found, patient: str | None) -> tuple[Problem, ...]:
+    """What the core's answer says against the claim. An officer must look before anything is
+    paid: the number may be mistyped, or the policy somebody else's."""
+    if found is NoRecord.UNKNOWN_POLICY:
+        return (Problem(ProblemCode.POLICY_NOT_FOUND, None, found.value),)
+    if isinstance(found, PolicyRecord) and _is_another_person(found, patient):
+        detail = "the core system's member is not the patient on the documents"
+        return (Problem(ProblemCode.OTHER_MEMBER, None, detail),)
+    return ()
+
+
 def resolve_member(
-    documents: Mapping[str, str | None],
-    record: PolicyRecord | None,
+    documents: Documents,
+    found: Found,
     *,
     plan_for: Callable[[str | None], str | None],
     admission: date | None,
 ) -> Member:
-    """`documents` holds the claim's resolved values: plan, sum_insured, date_of_birth, age."""
     sources: dict[str, str] = {}
     notes: list[str] = []
-    plan = _plan(documents, record, plan_for, sources, notes)
-    sum_insured = record.sum_insured if record and record.sum_insured is not None else None
-    sources["sum_insured"] = "core"
-    if sum_insured is None:
-        sum_insured, sources["sum_insured"] = _decimal(documents.get("sum_insured")), "ID card"
-    age = _age(documents, record, admission, sources, notes)
-    if record is None:
+    record = found if isinstance(found, PolicyRecord) else None
+    if isinstance(found, NoRecord):
         notes.append(
-            "core system not consulted: the first policy start date is unknown, so the waiting "
+            f"{found.value}: the first policy start date is unknown, so the waiting "
             "periods (clauses 3.1 and 3.2) are not verified"
         )
+    plan = _plan(documents, record, plan_for, sources, notes)
+    sum_insured = _sum_insured(documents, record, sources, notes)
+    # The plan, sum insured and start date are the policy's. The birth date is the member's, so it
+    # says nothing about a patient who is somebody else.
+    own = (
+        record if record and not _is_another_person(record, documents.get("patient_name")) else None
+    )
+    age = _age(documents, own, admission, sources, notes)
     first_start = record.first_policy_start if record else None
     sources["first_policy_start"] = "core" if first_start else "not known"
     return Member(plan, sum_insured, age, first_start, sources, tuple(notes))
 
 
+def _is_another_person(record: PolicyRecord, patient: str | None) -> bool:
+    names_known = bool(record.member_name and patient)
+    return names_known and not same_person(record.member_name, patient or "")
+
+
 def _plan(
-    documents: Mapping[str, str | None],
+    documents: Documents,
     record: PolicyRecord | None,
     plan_for: Callable[[str | None], str | None],
     sources: dict[str, str],
     notes: list[str],
 ) -> str | None:
+    printed = plan_for(documents.get("plan"))
+    plan = plan_for(record.plan) if record else None
+    if plan is not None:
+        sources["plan"] = "core"
+        if printed not in (None, plan):
+            notes.append("the ID card shows another plan; the core system's is used")
+        return plan
     if record is not None:
-        plan = plan_for(record.plan)
-        if plan is not None:
-            sources["plan"] = "core"
-            return plan
         notes.append("the core's plan name matches no ruleset; the ID card's is used")
-    plan = plan_for(documents.get("plan"))
-    sources["plan"] = "ID card" if plan else "not found"
-    return plan
+    sources["plan"] = "ID card" if printed else "not found"
+    return printed
+
+
+def _sum_insured(
+    documents: Documents, record: PolicyRecord | None, sources: dict[str, str], notes: list[str]
+) -> Decimal | None:
+    printed = _decimal(documents.get("sum_insured"))
+    if record is None or record.sum_insured is None:
+        sources["sum_insured"] = "ID card" if printed is not None else "not found"
+        return printed
+    sources["sum_insured"] = "core"
+    if printed not in (None, record.sum_insured):
+        notes.append("the ID card shows another sum insured; the core system's is used")
+    return record.sum_insured
 
 
 def _age(
-    documents: Mapping[str, str | None],
+    documents: Documents,
     record: PolicyRecord | None,
     admission: date | None,
     sources: dict[str, str],
@@ -93,8 +142,12 @@ def _age(
 ) -> int | None:
     """Age at admission: from the date of birth when known, else the age printed on documents."""
     born, source = (record.date_of_birth, "core") if record and record.date_of_birth else (None, "")
-    if born is None and documents.get("date_of_birth"):
-        born, source = date.fromisoformat(str(documents["date_of_birth"])), "ID card"
+    printed_birth = documents.get("date_of_birth")
+    on_card = date.fromisoformat(printed_birth) if printed_birth else None
+    if born is None:
+        born, source = on_card, "ID card"
+    elif on_card not in (None, born):
+        notes.append("the ID card shows another date of birth; the core system's is used")
     printed = _int(documents.get("age"))
     if born is not None and admission is not None:
         age = age_on(born, admission)

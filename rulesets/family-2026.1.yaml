@@ -6,7 +6,7 @@
 # effective date; adjudications store the version they used.
 version: family-2026.1
 plan: family
-plan_names: ["Starr Family Floater"]
+plan_names: ["Starr Family Floater", FAMILY]  # on the ID card, in the core system
 effective_from: 2026-01-01
 wording:
   title: "Starr Family Floater: Policy Wording"

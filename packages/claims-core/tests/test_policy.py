@@ -36,6 +36,11 @@ def test_plan_names_match_through_ocr_noise_but_not_vaguely(book: RuleBook) -> N
     assert book.plan_for(None) is None
 
 
+@pytest.mark.parametrize("plan", ["smart", "family", "senior"])
+def test_the_core_systems_name_for_a_plan_is_known_too(book: RuleBook, plan: str) -> None:
+    assert book.plan_for(plan.upper()) == plan  # SMART, FAMILY and SENIOR, as GetPolicy says it
+
+
 def test_the_version_in_force_on_the_admission_date_is_chosen(book: RuleBook) -> None:
     current = book.ruleset("smart", None)
     assert current is not None

@@ -6,7 +6,7 @@
 # effective date; adjudications store the version they used.
 version: senior-2026.1
 plan: senior
-plan_names: ["Starr Senior Care"]
+plan_names: ["Starr Senior Care", SENIOR]  # on the ID card, in the core system
 effective_from: 2026-01-01
 wording:
   title: "Starr Senior Care: Policy Wording"

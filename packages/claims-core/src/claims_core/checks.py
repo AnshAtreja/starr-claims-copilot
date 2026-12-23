@@ -20,6 +20,8 @@ class ProblemCode(StrEnum):
     DISCHARGE_BEFORE_ADMISSION = "discharge_before_admission"
     DUPLICATE_BILL_DIFFERS = "duplicate_bill_differs"  # two copies of one bill disagree
     MISSING_FIELD = "missing_field"  # one of the brief's five fields is on no document
+    POLICY_NOT_FOUND = "policy_not_found"  # the core system does not know the claim's policy
+    OTHER_MEMBER = "other_member"  # it does, and the policy is another person's
 
 
 # Problems a second, stronger reading might fix (a misread digit); the rest are about the claim.
@@ -42,6 +44,8 @@ QUERY_TEXT: dict[ProblemCode, tuple[str, str | None]] = {
     ProblemCode.DUPLICATE_BILL_DIFFERS: ("Two copies of the bill do not match", "7.4"),
     ProblemCode.UNREADABLE_AMOUNT: ("A bill amount could not be read", None),
     ProblemCode.MISSING_FIELD: ("A required field is missing from the documents", None),
+    ProblemCode.POLICY_NOT_FOUND: ("The core system has no policy with this number", None),
+    ProblemCode.OTHER_MEMBER: ("The policy is another member's in the core system", None),
 }  # fmt: skip
 
 

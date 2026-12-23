@@ -14,8 +14,10 @@ import httpx2
 import structlog
 
 from claims_core.policy import RuleBook
+from claims_core.ports import PolicyDirectory
 from claims_infra.adjudication.categoriser import LlmLineCategoriser
 from claims_infra.adjudication.interpreter import LlmClauseInterpreter
+from claims_infra.core_system.factory import connect_core
 from claims_infra.db.bills_repo import PostgresBillRegister
 from claims_infra.db.claims_repo import PROCESS_CLAIM
 from claims_infra.db.migrate import migrate
@@ -45,14 +47,17 @@ async def run_worker(settings: Settings, stop: asyncio.Event) -> None:
     try:
         async with pool.connection() as conn:
             await migrate(conn)
-        # trust_env=False: never send .netrc credentials or env proxies to a URL a request named
-        async with httpx2.AsyncClient(timeout=30.0, trust_env=False) as downloads:
+        async with (
+            # trust_env=False: never send .netrc credentials or env proxies to a URL a request named
+            httpx2.AsyncClient(timeout=30.0, trust_env=False) as downloads,
+            connect_core(settings) as core,
+        ):
             sink = ClaimCallSink()
-            deps = _deps(settings, pool, rulebook, sink)
+            deps = _deps(settings, pool, rulebook, sink, core)
             storage = LocalStorage(Path(settings.storage_local_root))
             ctx = WorkerContext(pool, storage, downloads, deps, sink, settings)
             queue = JobQueue(pool, [PROCESS_CLAIM], owner=owner_name())
-            log.info("worker_started", concurrency=at_once)
+            log.info("worker_started", concurrency=at_once, mock_core=settings.core_use_mock)
             await serve(
                 queue, partial(process_claim, ctx=ctx), partial(mark_failed, ctx=ctx),
                 at_once=at_once, poll_s=settings.worker_poll_seconds, stop=stop,
@@ -61,7 +66,9 @@ async def run_worker(settings: Settings, stop: asyncio.Event) -> None:
         await pool.close()
 
 
-def _deps(settings: Settings, pool: Pool, rulebook: RuleBook, sink: ClaimCallSink) -> Deps:
+def _deps(
+    settings: Settings, pool: Pool, rulebook: RuleBook, sink: ClaimCallSink, core: PolicyDirectory
+) -> Deps:
     today = datetime.now(ZoneInfo("Asia/Kolkata")).date()  # prices in force at start-up
     gateway = build_gateway(settings, cache=PostgresReplyCache(pool), today=today, sink=sink)
     models = settings.extract_with_model  # the kill switch covers every model task
@@ -72,6 +79,7 @@ def _deps(settings: Settings, pool: Pool, rulebook: RuleBook, sink: ClaimCallSin
         PostgresBillRegister(pool),
         categoriser=LlmLineCategoriser(gateway) if models else None,
         interpreter=LlmClauseInterpreter(gateway) if models else None,
+        policies=core,
         concurrency=settings.worker_page_concurrency,
     )
 

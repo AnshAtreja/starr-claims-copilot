@@ -12,15 +12,12 @@ from claims_core.contract import DocType
 from claims_core.contract import FraudFlag as Flag
 from claims_core.fraud.case import Case
 from claims_core.member import age_on
-from claims_core.normalise import name_match, parse_date
+from claims_core.normalise import parse_date, same_person
 from claims_core.readings import FieldReading
 from claims_core.resolve import DOC_NAMES
 from claims_core.signals import Evidence, Signal
 
 CODE, VERSION = Flag.NAME_AGE_MISMATCH, "1"
-# On the claims pack the right person's name, misread, scores 0.67 or more and another person's
-# 0.40 or less. Of 1,225 pairs of different members, 5 score above this line.
-SAME_PERSON = 0.55
 AGE_TOLERANCE = 1  # hospitals often print the age as this year minus the birth year
 NAMED = (DocType.BILL, DocType.DISCHARGE_SUMMARY, DocType.LAB_REPORT, DocType.PRESCRIPTION)
 AGED = (DocType.BILL, DocType.DISCHARGE_SUMMARY)
@@ -56,7 +53,7 @@ def _other_names(case: Case) -> tuple[Evidence, ...]:
 
 
 def _same_person(known: tuple[str, ...], name: FieldReading) -> bool:
-    return any(name_match(a, b) >= SAME_PERSON for a in known for b in name.seen)
+    return any(same_person(a, b) for a in known for b in name.seen)
 
 
 def _conflicting_ages(case: Case) -> tuple[Evidence, ...]:

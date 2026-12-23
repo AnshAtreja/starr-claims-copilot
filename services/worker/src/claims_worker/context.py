@@ -67,7 +67,7 @@ class Deps:
     bills: BillRegister  # every bill claimed so far, to notice one that comes back
     categoriser: LineCategoriser | None = None  # None: unplaced bill lines go to an officer
     interpreter: ClauseInterpreter | None = None  # None: clause questions go to an officer
-    policies: PolicyDirectory | None = None  # None: the core system is not consulted (Phase 4)
+    policies: PolicyDirectory | None = None  # None: the core system is not consulted (evals)
     concurrency: int = 4  # pages worked on at once inside a stage
     reread: bool = True  # send pages that fail a check to the reread_page route
 

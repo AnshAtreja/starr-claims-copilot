@@ -15,7 +15,7 @@ from claims_core.policy import Ruleset
 from claims_core.readings import reading_from_text
 from claims_core.resolve import resolve_claim
 from claims_infra.bills import InMemoryBillRegister
-from claims_infra.errors import LlmUnavailableError
+from claims_infra.errors import CoreUnavailableError, LlmUnavailableError
 from claims_infra.rulesets import load_rulebook
 from claims_worker.context import ClaimRun, Deps, StageContext
 from claims_worker.stages import adjudicate, member
@@ -66,11 +66,18 @@ class Interpreter:
 
 
 class Policies:
-    def __init__(self, first_start: date) -> None:
-        self.first_start = first_start
+    """The core system: knows every policy, unless it is told to know none or to be down."""
 
-    async def policy(self, policy_number: str) -> PolicyRecord:
-        return PolicyRecord(policy_number, "Starr Smart Health", "Member", 40, "F",
+    def __init__(self, first_start: date = date(2020, 4, 1), *, member: str = "Nisha Karve",
+                 known: bool = True, down: bool = False) -> None:  # fmt: skip
+        self.first_start, self.member, self.known, self.down = first_start, member, known, down
+
+    async def policy(self, policy_number: str) -> PolicyRecord | None:
+        if self.down:
+            raise CoreUnavailableError("scripted outage")
+        if not self.known:
+            return None
+        return PolicyRecord(policy_number, "SMART", self.member, 40, "F",
                             date(1986, 5, 1), Decimal(1000000), self.first_start)  # fmt: skip
 
 
@@ -180,7 +187,55 @@ def test_an_injury_is_settled_by_the_table_without_asking_the_model() -> None:
     assert run.outcome.decision is Decision.APPROVE
 
 
+def test_a_listed_condition_on_a_new_policy_is_rejected_without_asking_the_model() -> None:
+    """A hernia 11 days into cover: whether it was an accident could change nothing."""
+    interpreter = Interpreter()
+    run = run_stages(claim(STANDARD, diagnosis="Inguinal hernia (K40.9)"),
+                     interpreter=interpreter, policies=Policies(date(2026, 11, 10)))  # fmt: skip
+    assert interpreter.asked == []
+    assert run.outcome is not None
+    assert (run.outcome.decision, run.outcome.payable) == (Decision.REJECT, Decimal(0))
+    assert run.outcome.reasons == (
+        "Specific waiting period: inguinal hernia within 24 months of cover (clause 3.2)",
+    )
+
+
 def test_an_old_policy_asks_no_clause_questions() -> None:
     interpreter = Interpreter()
     run_stages(claim(STANDARD), interpreter=interpreter, policies=Policies(date(2020, 4, 1)))
     assert interpreter.asked == []
+
+
+# --- What the core system says about the policy ---
+
+
+def test_a_core_that_is_down_changes_no_decision_and_is_noted() -> None:
+    run = run_stages(claim(STANDARD), policies=Policies(down=True))
+    assert run.outcome is not None
+    assert (run.outcome.decision, run.outcome.payable) == (Decision.APPROVE, Decimal(49000))
+    assert run.member is not None
+    assert run.member.notes[0].startswith("the core system did not answer")
+    assert run.adjudication is not None
+    assert [f.clause_id for f in run.adjudication.findings] == ["3.1", "3.2"]  # not verified
+
+
+def test_an_unknown_policy_is_queried_with_the_amount_still_worked_out() -> None:
+    run = run_stages(claim(STANDARD), policies=Policies(known=False))
+    assert run.outcome is not None
+    assert (run.outcome.decision, run.outcome.payable) == (Decision.QUERY, Decimal(49000))
+    assert run.outcome.reasons[0] == "The core system has no policy with this number"
+
+
+def test_somebody_elses_policy_is_queried() -> None:
+    run = run_stages(claim(STANDARD), policies=Policies(member="Kishor Bhosale"))
+    assert run.outcome is not None
+    assert run.outcome.decision is Decision.QUERY
+    assert run.outcome.reasons[0] == "The policy is another member's in the core system"
+
+
+def test_an_unknown_policy_is_told_even_when_no_plan_could_be_read() -> None:
+    run = run_stages(claim(STANDARD, plan=None), policies=Policies(known=False))
+    assert run.outcome is not None
+    assert run.outcome.reasons == (
+        adjudicate.NO_PLAN, "The core system has no policy with this number",
+    )  # fmt: skip
