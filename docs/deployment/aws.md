@@ -32,10 +32,13 @@ live link ([ci.yml](../../.github/workflows/ci.yml)). When one fails, nothing ch
 A pull request runs the tests and never deploys. After a change to rules, prompts or fraud checks run `make eval`
 before the push: the claims pack is not on GitHub, so its tests cannot see a loss of accuracy.
 
+On 24 Dec a push was live after three and a half minutes: a good one and a half for the tests, which run side
+by side, and just under two for the deployment. The link itself was away for 16 seconds.
+
 | When you want to | Do this |
 |---|---|
 | Keep the link as it is, for example while others test it | `gh variable set DEPLOY_ON_PUSH --body false`. The tests still run. `true` switches it on again. On the website: Settings, Secrets and variables, Actions, Variables |
-| Go back to an older version | Revert the commit and push. Quicker: open the older run on GitHub and choose "Re-run all jobs" |
+| Go back to an older version | Revert the commit and push. Quicker: open the older run on GitHub and run its job `deploy` again: two minutes, without the tests. GitHub allows that for 30 days |
 | Find out why a version did not come up | Read the job `deploy` on GitHub: it ends with what the server said. The version before is running again by then |
 
 **From a laptop.** Sign in once with `aws login --profile personal/ansh`. Then:
@@ -205,7 +208,7 @@ and [sizes](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/gener
   the deploy role for an hour. Both may do less than the owner.
 - GitHub holds no AWS key either. It signs a pass for each job, and AWS exchanges it for an hour in the deploy
   role only if the pass names this repository, by its number, and the branch `main`. A pull request or another
-  branch is refused.
+  branch is refused. Tried on 24 Dec from another branch: the pass was genuine, and AWS turned it down.
 - Nobody signs in to the server from outside: commands and sessions go through Systems Manager, and AWS
   logs each of them.
 - The server answers questions about its role only to itself, with a session token (IMDSv2, one hop), so
