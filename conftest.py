@@ -61,6 +61,8 @@ def database_url(_test_database: str) -> str:
             " where schemaname = 'public' and tablename <> 'schema_migrations'"
         ).fetchall()
         tables = sql.SQL(", ").join(sql.Identifier(row[0]) for row in rows)
+        # Without triggers, for this connection only: the audit log refuses to be emptied.
+        conn.execute("set session_replication_role = replica")
         conn.execute(sql.SQL("truncate {} restart identity cascade").format(tables))
     return _test_database
 

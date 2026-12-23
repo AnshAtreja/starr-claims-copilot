@@ -1,7 +1,7 @@
 """Hash-chained, append-only audit log (AGENTS.md rule 7).
 
 Each event stores the hash of the previous one, so changing or deleting any past event breaks
-every hash after it; a database trigger also refuses UPDATE and DELETE outright. Events are
+every hash after it; the database also refuses UPDATE, DELETE and TRUNCATE outright. Events are
 serialised with a transaction-scoped advisory lock, so the chain never forks.
 """
 

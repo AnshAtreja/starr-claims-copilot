@@ -90,7 +90,12 @@ def test_audit_events_link_into_a_chain_that_detects_edits(db: PoolFactory) -> N
 
 
 @pytest.mark.parametrize(
-    "statement", ["update audit_events set actor = 'x'", "delete from audit_events"]
+    "statement",
+    [
+        "update audit_events set actor = 'x'",
+        "delete from audit_events",
+        "truncate audit_events cascade",
+    ],
 )
 def test_audit_events_cannot_be_changed_or_deleted(db: PoolFactory, statement: str) -> None:
     async def scenario() -> None:
