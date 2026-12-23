@@ -85,6 +85,16 @@ def test_a_clause_answer_must_name_a_listed_item_inside_its_quote(book: RuleBook
     assert verify_answer(Question.LISTED_CONDITION, other_clause, ruleset).applies is None
 
 
+def test_an_accepted_item_is_in_the_policys_own_words(book: RuleBook) -> None:
+    """The rules look items up in the ruleset, so a model's capitals must not reach them."""
+    ruleset = smart(book)
+    placed = verify_line(LINE, proposal(item="Diet charges for Attendant"), ruleset)
+    assert placed.item == "diet charges for attendant"
+    quote = "Cosmetic treatment, self-inflicted injury and treatment outside India are excluded."
+    named = AnswerProposal(True, "Cosmetic treatment", "5.2", quote, 0.99)
+    assert verify_answer(Question.EXCLUSION, named, ruleset).item == "cosmetic treatment"
+
+
 def test_a_cited_no_is_a_settled_answer(book: RuleBook) -> None:
     no = AnswerProposal(False, None, "5.2", "treatment outside India are excluded", 0.9)
     answer = verify_answer(Question.EXCLUSION, no, smart(book))

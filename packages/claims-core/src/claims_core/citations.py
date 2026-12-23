@@ -67,16 +67,17 @@ def verify_line(line: BillLine, proposal: LineProposal | None, ruleset: Ruleset)
         note = f"the model named an unknown category {proposal.category!r}"
         return PricedLine(line, None, source="model (not verified)", note=note)
     item = proposal.item if category is LineCategory.NON_PAYABLE else None
+    listed = _as_listed(item, ruleset.non_payable.items)
     expected = ruleset.citation(category, item)
     problems = _citation_problems(ruleset, proposal.clause_id, proposal.quote, expected)
-    if category is LineCategory.NON_PAYABLE and not _listed(item, ruleset.non_payable.items):
+    if category is LineCategory.NON_PAYABLE and listed is None:
         problems.append(f"{item!r} is not a clause {ruleset.non_payable.clause} item")
     if proposal.confidence < MIN_CONFIDENCE:
         problems.append(f"confidence {proposal.confidence:.2f} is below {MIN_CONFIDENCE}")
     citation = Citation(proposal.clause_id, proposal.quote)
     if problems:
         return PricedLine(line, None, item, "model (not verified)", citation, "; ".join(problems))
-    return PricedLine(line, category, item, "model (verified)", citation)
+    return PricedLine(line, category, listed, "model (verified)", citation)
 
 
 def expected_clause(question: Question, ruleset: Ruleset) -> str:
@@ -100,10 +101,11 @@ def verify_answer(
         Question.LISTED_CONDITION: ruleset.specific_waiting_period.conditions,
         Question.EXCLUSION: ruleset.exclusions.items,
     }.get(question)
+    listed = _as_listed(proposal.item, allowed or ())
     if proposal.applies and allowed is not None:
-        if not _listed(proposal.item, allowed):
+        if listed is None:
             problems.append(f"{proposal.item!r} is not listed in clause {clause}")
-        elif fold(proposal.item or "") not in fold(proposal.quote):
+        elif fold(listed) not in fold(proposal.quote):
             problems.append("the quote does not contain the item it names")
     if proposal.confidence < MIN_CONFIDENCE:
         problems.append(f"confidence {proposal.confidence:.2f} is below {MIN_CONFIDENCE}")
@@ -111,7 +113,7 @@ def verify_answer(
     if problems:
         note = "; ".join(problems)
         return ClauseAnswer(question, None, proposal.item, "model (not verified)", citation, note)
-    item = proposal.item if proposal.applies else None
+    item = listed if proposal.applies else None
     return ClauseAnswer(question, proposal.applies, item, "model (verified)", citation)
 
 
@@ -129,5 +131,6 @@ def _citation_problems(
     return problems
 
 
-def _listed(item: str | None, allowed: tuple[str, ...]) -> bool:
-    return item is not None and fold(item) in {fold(a) for a in allowed}
+def _as_listed(item: str | None, allowed: tuple[str, ...]) -> str | None:
+    """The item in the policy's own words, by which the rules know it; None if it is not listed."""
+    return next((a for a in allowed if item is not None and fold(a) == fold(item)), None)

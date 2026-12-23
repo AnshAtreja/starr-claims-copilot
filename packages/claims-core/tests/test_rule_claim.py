@@ -3,7 +3,10 @@
 from dataclasses import replace
 from decimal import Decimal
 
-from claims_core.adjudication import FindingKind
+import pytest
+
+from claims_core.adjudication import FindingKind, Question
+from claims_core.citations import AnswerProposal, verify_answer
 from claims_core.rules import co_pay, sub_limits, sum_insured
 from claims_core.rules.state import Working
 
@@ -30,6 +33,16 @@ def test_a_cataract_under_the_cap_is_unchanged_and_says_so(make_claim) -> None:
     state = sub_limits.apply(totalled(make_claim(procedure="Phacoemulsification"), "35000"))
     assert state.total == Decimal(35000)
     assert "within" in state.steps[-1].note
+
+
+@pytest.mark.parametrize("named", ["cataract", "Cataract"])
+def test_a_cataract_only_a_model_recognises_is_capped_too(make_claim, named) -> None:
+    claim = make_claim(diagnosis="Clouded natural lens, right eye")
+    quote = "Treatment of cataract, inguinal hernia, knee replacement"
+    proposal = AnswerProposal(True, named, "3.2", quote, 0.95)
+    answer = verify_answer(Question.LISTED_CONDITION, proposal, claim.ruleset)
+    claim = replace(claim, answers={answer.question: answer})
+    assert sub_limits.apply(totalled(claim, "65000")).total == Decimal(40000)
 
 
 def test_other_treatments_have_no_sub_limit(make_claim) -> None:
