@@ -21,7 +21,6 @@ from claims_core.adjudication import (
     PricedLine,
     Step,
 )
-from claims_core.decision import Outcome
 from claims_core.member import Member
 from claims_core.policy import Citation
 from claims_core.signals import Signal
@@ -98,15 +97,6 @@ def finding_json(finding: Finding) -> dict[str, Any]:
 
 def citation_json(citation: Citation | None) -> dict[str, str] | None:
     return {"clause_id": citation.clause_id, "quote": citation.quote} if citation else None
-
-
-def outcome_json(outcome: Outcome) -> dict[str, Any]:
-    return {
-        "decision": outcome.decision.value,
-        "payable": str(outcome.payable),
-        "reasons": list(outcome.reasons),
-        "clauses": list(outcome.clauses),
-    }
 
 
 def _fields(obj: object) -> dict[str, Any]:

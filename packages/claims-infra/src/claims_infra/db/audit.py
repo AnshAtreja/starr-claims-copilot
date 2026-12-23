@@ -7,6 +7,7 @@ serialised with a transaction-scoped advisory lock, so the chain never forks.
 
 import hashlib
 import json
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -45,6 +46,11 @@ async def append_event(
     return digest
 
 
+def _stored_body(row: dict[str, Any]) -> dict[str, Any]:
+    return _body(row["at"], row["actor"], row["claim_id"], row["event_type"], row["payload"],
+                 row["prev_hash"])  # fmt: skip
+
+
 def _body(
     at: datetime,
     actor: str,
@@ -63,18 +69,50 @@ def _body(
     }
 
 
+@dataclass(frozen=True)
+class AuditEvent:
+    id: int
+    at: datetime
+    actor: str  # system:<component>, or the name of the person
+    event_type: str
+    payload: dict[str, Any]
+    hash: str
+    intact: bool  # what is stored still gives this hash
+
+
+async def claim_events(conn: AsyncConnection[dict[str, Any]], claim_id: UUID) -> list[AuditEvent]:
+    """What happened to a claim, oldest first."""
+    cursor = await conn.execute(
+        "select e.*, u.name from audit_events e left join users u on e.actor = 'user:' || u.id"
+        " where e.claim_id = %s order by e.id",
+        (claim_id,),
+    )
+    return [
+        AuditEvent(row["id"], row["at"], row["name"] or row["actor"], row["event_type"],
+                   row["payload"], row["hash"], event_hash(_stored_body(row)) == row["hash"])
+        for row in await cursor.fetchall()
+    ]  # fmt: skip
+
+
+async def count_events(conn: AsyncConnection[dict[str, Any]]) -> int:
+    row = await (await conn.execute("select count(*) as events from audit_events")).fetchone()
+    assert row is not None
+    return int(row["events"])
+
+
 async def verify_chain(conn: AsyncConnection[dict[str, Any]]) -> int | None:
     """The id of the first event whose hash or link does not match, or None if the chain holds.
-    Recomputes every hash from the stored fields, so any edit to a past event is found."""
-    cursor = await conn.execute(
-        "select id, at, actor, claim_id, event_type, payload, prev_hash, hash"
-        " from audit_events order by id"
-    )
-    previous: str | None = None
-    async for row in cursor:
-        body = _body(row["at"], row["actor"], row["claim_id"], row["event_type"], row["payload"],
-                     row["prev_hash"])  # fmt: skip
-        if row["prev_hash"] != previous or event_hash(body) != row["hash"]:
-            return int(row["id"])
-        previous = row["hash"]
+    Recomputes every hash from the stored fields, so any edit to a past event is found. The log only
+    grows, so a named cursor reads it a thousand events at a time."""
+    async with conn.transaction(), conn.cursor(name="audit_chain") as cursor:
+        cursor.itersize = 1000
+        await cursor.execute(
+            "select id, at, actor, claim_id, event_type, payload, prev_hash, hash"
+            " from audit_events order by id"
+        )
+        previous: str | None = None
+        async for row in cursor:
+            if row["prev_hash"] != previous or event_hash(_stored_body(row)) != row["hash"]:
+                return int(row["id"])
+            previous = row["hash"]
     return None

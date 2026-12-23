@@ -12,7 +12,8 @@ from uuid import UUID, uuid4
 
 from psycopg import AsyncConnection
 
-from claims_core.contract import Decision
+from claims_core.contract import Decision, FraudFlag
+from claims_core.review import Kind, ReasonCode
 from claims_core.submission import Receipt, Submission
 from claims_infra.db.audit import append_event
 from claims_infra.db.claims_repo import set_status
@@ -36,7 +37,9 @@ class NewDecision:
     decision: Decision
     payable: Decimal
     reason: str  # sent to the core as Remarks
-    adjudication_id: UUID | None  # the draft the officer had in front of them
+    kind: Kind  # how it compares with the draft
+    reason_code: ReasonCode | None = None
+    checked_flags: tuple[FraudFlag, ...] = ()  # the fraud flags the officer said they checked
 
 
 @dataclass(frozen=True)
@@ -54,21 +57,17 @@ class SentDecision:
 async def record_decision(conn: Conn, new: NewDecision) -> UUID:
     decision_id = uuid4()
     async with conn.transaction():
-        cursor = await conn.execute(
-            "select external_id, status from claims where id = %s for update", (new.claim_id,)
-        )
-        claim = await cursor.fetchone()
-        if claim is None or claim["status"] not in DECIDABLE:
-            raise NotDecidableError("no draft to decide on")
+        claim = await lock_claim(conn, new.claim_id)
         await conn.execute(
             "update decisions set superseded = true where external_id = %s and not superseded",
             (claim["external_id"],),
         )
         await conn.execute(
             "insert into decisions (id, claim_id, external_id, adjudication_id, actor, decision,"
-            " payable, reason) values (%s, %s, %s, %s, %s, %s, %s, %s)",
-            (decision_id, new.claim_id, claim["external_id"], new.adjudication_id, new.actor,
-             new.decision.value, new.payable, new.reason),
+            " payable, reason, kind, reason_code)"
+            " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (decision_id, new.claim_id, claim["external_id"], claim["adjudication_id"], new.actor,
+             new.decision.value, new.payable, new.reason, new.kind.value, new.reason_code),
         )  # fmt: skip
         await set_status(conn, new.claim_id, "decided")
         await enqueue(
@@ -81,10 +80,25 @@ async def record_decision(conn: Conn, new: NewDecision) -> UUID:
         await append_event(
             conn, actor=new.actor, event_type="decided", claim_id=new.claim_id,
             payload={"decision_id": str(decision_id), "decision": new.decision.value,
-                     "payable": str(new.payable), "reason": new.reason,
-                     "adjudication_id": str(new.adjudication_id) if new.adjudication_id else None},
+                     "payable": str(new.payable), "reason": new.reason, "kind": new.kind.value,
+                     "reason_code": new.reason_code, "checked_flags": list(new.checked_flags),
+                     "adjudication_id": _text(claim["adjudication_id"])},
         )  # fmt: skip
     return decision_id
+
+
+async def lock_claim(conn: Conn, claim_id: UUID) -> dict[str, Any]:
+    """A claim that can be decided, locked until the transaction ends. The core knows a claim by its
+    id alone, so every copy received under that id is locked with it."""
+    cursor = await conn.execute(
+        "select id, external_id, status, adjudication_id from claims where external_id ="
+        " (select external_id from claims where id = %s) order by id for update",
+        (claim_id,),
+    )
+    claim = next((row for row in await cursor.fetchall() if row["id"] == claim_id), None)
+    if claim is None or claim["status"] not in DECIDABLE:
+        raise NotDecidableError("no draft to decide on")
+    return claim
 
 
 async def undelivered(conn: Conn, decision_id: UUID) -> Submission | None:
@@ -168,6 +182,10 @@ async def _lock_claim(conn: Conn, decision_id: UUID) -> tuple[UUID, bool]:
     row = await cursor.fetchone()
     assert row is not None, "decisions are never deleted"
     return row["claim_id"], not row["superseded"]
+
+
+def _text(value: UUID | None) -> str | None:
+    return str(value) if value else None
 
 
 def _push_key(decision_id: UUID) -> str:

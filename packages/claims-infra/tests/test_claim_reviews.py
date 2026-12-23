@@ -1,0 +1,234 @@
+"""What officers do with a claim before and besides deciding it: open it, find it, retry it."""
+
+import asyncio
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+
+from claims_core.contract import Decision
+from claims_core.decision import Outcome
+from claims_core.review import Kind, Role
+from claims_infra.db.audit import claim_events, verify_chain
+from claims_infra.db.claims_repo import (
+    NewClaim,
+    create_claim,
+    get_claim,
+    open_claim,
+    retry_claim,
+    save_outcome,
+    set_status,
+)
+from claims_infra.db.decisions_repo import NewDecision, record_decision
+from claims_infra.db.drafts_repo import lock_draft
+from claims_infra.db.queue_view import QueueFilter, View, count_claims, list_claims
+from claims_infra.db.users_repo import User, add_user, find_user
+from claims_infra.errors import NotDecidableError, NotFailedError
+from claims_infra.queue import JobQueue
+from claims_infra.rulesets import load_rulebook
+
+BOOK = load_rulebook(Path(__file__).resolve().parents[3] / "rulesets")
+
+
+async def person(conn: Any, name: str) -> User:
+    await add_user(conn, name, name.title(), Role.OFFICER, "a long password")
+    found = await find_user(conn, name)
+    assert found is not None
+    return found[0]
+
+
+async def received(conn: Any, external_id: str) -> UUID:
+    claim_id, _ = await create_claim(
+        conn, NewClaim(external_id, "STH1", "seed", None, str(uuid4()), [])
+    )
+    return claim_id
+
+
+async def drafted(conn: Any, external_id: str, decision: Decision = Decision.PARTIAL,
+                  payable: int = 83767, facts: dict[str, Any] | None = None) -> UUID:  # fmt: skip
+    claim_id = await received(conn, external_id)
+    outcome = Outcome(decision, Decimal(payable), ("Payable as per policy",), ())
+    result = {"decision": decision.value, "payable_amount": payable, "fraud_flags": []}
+    await save_outcome(conn, claim_id, facts=facts or {"fields": {}}, result=result, draft=outcome,
+                       adjudication_id=None)  # fmt: skip
+    return claim_id
+
+
+async def opened(conn: Any, claim_id: UUID, user: User) -> None:
+    await open_claim(conn, claim_id, user_id=user.id, actor=user.actor)
+
+
+def test_opening_a_waiting_claim_puts_it_in_review_with_the_first_officer(db) -> None:
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as conn:
+            asha, kiran = await person(conn, "asha"), await person(conn, "kiran")
+            claim_id = await drafted(conn, "CLM-T1")
+            for user in (asha, asha, kiran):
+                await opened(conn, claim_id, user)
+            (row,), _ = await list_claims(conn, QueueFilter(), limit=9, offset=0)
+            assert (row.status, row.reviewer) == ("in_review", "Asha")
+            events = [
+                (e.event_type, e.actor, e.payload) for e in await claim_events(conn, claim_id)
+            ]
+            assert events[-2:] == [  # one entry each, although Asha looked twice
+                ("claim_opened", "Asha", {"review_started": True}),
+                ("claim_opened", "Kiran", {"review_started": False}),
+            ]
+
+    asyncio.run(scenario())
+
+
+def test_opening_a_decided_claim_changes_nothing_but_is_recorded(db) -> None:
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as conn:
+            asha, claim_id = await person(conn, "asha"), await drafted(conn, "CLM-T1")
+            await set_status(conn, claim_id, "synced")
+            await opened(conn, claim_id, asha)
+            claim = await get_claim(conn, claim_id)
+            assert claim is not None
+            assert claim.status == "synced"
+            assert (await claim_events(conn, claim_id))[-1].event_type == "claim_opened"
+
+    asyncio.run(scenario())
+
+
+def test_the_queue_puts_the_longest_wait_first_and_each_claim_in_one_view(db) -> None:
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as conn:
+            for name in ("CLM-T1", "CLM-T2"):
+                await drafted(conn, name)
+            failed, done = await received(conn, "CLM-T3"), await drafted(conn, "CLM-T4")
+            await received(conn, "CLM-T5")
+            await set_status(conn, failed, "failed", error="unreadable PDF")
+            await record_decision(conn, NewDecision(
+                done, (await person(conn, "asha")).actor, Decision.REJECT, Decimal(0),
+                "Not covered", Kind.OVERRIDDEN,
+            ))  # fmt: skip
+            assert await count_claims(conn) == {View.OPEN: 2, View.PROCESSING: 2, View.DECIDED: 1}
+            seen = {}
+            for view in View:
+                rows, total = await list_claims(conn, QueueFilter(view), limit=9, offset=0)
+                assert total == len(rows)
+                seen[view] = [row.external_id for row in rows]
+            assert seen == {
+                View.OPEN: ["CLM-T1", "CLM-T2"],
+                View.PROCESSING: ["CLM-T3", "CLM-T5"],  # the failed one needs somebody
+                View.DECIDED: ["CLM-T4"],
+            }
+            (decided,), _ = await list_claims(conn, QueueFilter(View.DECIDED), limit=9, offset=0)
+            assert (decided.decision, decided.decided_by) == (Decision.REJECT, "Asha")
+
+    asyncio.run(scenario())
+
+
+def test_the_queue_is_searched_filtered_and_cut_into_pages(db) -> None:
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as conn:
+            for n in range(1, 6):
+                await drafted(conn, f"CLM-T{n}", Decision.QUERY if n % 2 else Decision.APPROVE)
+
+            async def found(wanted: QueueFilter, offset: int = 0) -> tuple[list[str], int]:
+                rows, total = await list_claims(conn, wanted, limit=2, offset=offset)
+                return [row.external_id for row in rows], total
+
+            assert await found(QueueFilter(), offset=2) == (["CLM-T3", "CLM-T4"], 5)
+            assert await found(QueueFilter(search="clm-t4 ")) == (["CLM-T4"], 1)
+            assert await found(QueueFilter(search="%")) == ([], 0)  # not a wildcard
+            assert await found(QueueFilter(draft=Decision.QUERY)) == (["CLM-T1", "CLM-T3"], 3)
+            assert await found(QueueFilter(flagged=True)) == ([], 0)
+
+    asyncio.run(scenario())
+
+
+def test_a_failed_claim_can_be_processed_again_and_only_a_failed_one(db) -> None:
+    async def scenario() -> None:
+        async with db() as pool:
+            queue = JobQueue(pool, ["process_claim"], owner="test")
+            async with pool.connection() as conn:
+                claim_id = await received(conn, "CLM-T1")
+                job = await queue.lease()
+                assert job is not None
+                with pytest.raises(NotFailedError):
+                    await retry_claim(conn, claim_id, actor="user:asha")
+                await queue.fail(job, "unreadable PDF", retryable=False)
+                await set_status(conn, claim_id, "failed", error="unreadable PDF")
+                await retry_claim(conn, claim_id, actor="user:asha")
+                claim = await get_claim(conn, claim_id)
+                assert claim is not None
+                assert (claim.status, claim.error) == ("received", None)
+                assert (await claim_events(conn, claim_id))[-1].event_type == "retry_requested"
+            again = await queue.lease()
+            assert again is not None
+            assert (again.id, again.attempts) == (job.id, 1)
+
+    asyncio.run(scenario())
+
+
+def test_a_claim_no_ruleset_fits_can_still_be_decided(db) -> None:
+    """The plan was not readable, so nothing was priced: the bill's total is all there is."""
+
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as conn:
+            total = {"fields": {"total_billed": {"value": "5500.00"}}}
+            priced = await drafted(conn, "CLM-T1", Decision.QUERY, 0, total)
+            unread = await drafted(conn, "CLM-T2", Decision.QUERY, 0)
+            async with conn.transaction():
+                draft, current = await lock_draft(conn, priced, BOOK)
+                assert (draft.billed, draft.approve_min_percent) == (Decimal(5500), 100)
+                assert (draft.unread, current) == (False, None)
+                draft, _ = await lock_draft(conn, unread, BOOK)
+                assert (draft.billed, draft.unread) == (0, True)
+                with pytest.raises(NotDecidableError):
+                    await lock_draft(conn, uuid4(), BOOK)
+
+    asyncio.run(scenario())
+
+
+def test_a_decision_waits_for_another_officers_to_finish(db) -> None:
+    """Both saw an undecided claim. The second must find the first one's decision, not miss it."""
+
+    async def scenario() -> None:
+        async with db() as pool:
+            async with pool.connection() as conn:
+                claim_id = await drafted(conn, "CLM-T1")
+            first_has_it = asyncio.Event()
+
+            async def first() -> UUID:
+                async with pool.connection() as conn, conn.transaction():
+                    await lock_draft(conn, claim_id, BOOK)
+                    first_has_it.set()
+                    await asyncio.sleep(0.1)
+                    return await record_decision(conn, NewDecision(
+                        claim_id, "user:asha", Decision.PARTIAL, Decimal(83767), "As drafted",
+                        Kind.ACCEPTED,
+                    ))  # fmt: skip
+
+            async def second() -> UUID | None:
+                await first_has_it.wait()
+                async with pool.connection() as conn, conn.transaction():
+                    _, current = await lock_draft(conn, claim_id, BOOK)
+                    return current.id if current else None
+
+            made, seen = await asyncio.gather(first(), second())
+            assert made == seen
+
+    asyncio.run(scenario())
+
+
+def test_an_event_that_was_changed_shows_it(db) -> None:
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as conn:
+            claim_id = await drafted(conn, "CLM-T1")
+            assert all(event.intact for event in await claim_events(conn, claim_id))
+            await conn.execute("alter table audit_events disable trigger audit_events_no_update")
+            await conn.execute(
+                "update audit_events set payload = jsonb_set(payload, '{payable_amount}', '99999')"
+                " where event_type = 'draft_decision'"
+            )
+            await conn.execute("alter table audit_events enable trigger audit_events_no_update")
+            assert [e.intact for e in await claim_events(conn, claim_id)] == [True, False]
+            assert await verify_chain(conn) is not None
+
+    asyncio.run(scenario())

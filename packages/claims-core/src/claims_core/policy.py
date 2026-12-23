@@ -207,6 +207,10 @@ class RuleBook:
             versions = [r for r in versions if r.effective_from <= on]
         return versions[-1] if versions else None
 
+    def version(self, version: str) -> Ruleset | None:
+        """The ruleset an earlier adjudication was priced under."""
+        return next((r for r in self.rulesets if r.version == version), None)
+
 
 def days_text(days: int) -> str:
     return "1 day" if days == 1 else f"{days} days"

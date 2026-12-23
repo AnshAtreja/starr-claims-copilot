@@ -11,8 +11,10 @@ from uuid import UUID, uuid4
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
+from claims_core.decision import Outcome
 from claims_infra.db.audit import append_event
-from claims_infra.queue import enqueue
+from claims_infra.errors import NotFailedError
+from claims_infra.queue import enqueue, requeue
 
 type Conn = AsyncConnection[dict[str, Any]]
 
@@ -63,8 +65,11 @@ class FileRow:
     storage_key: str | None
 
 
-async def create_claim(conn: Conn, claim: NewClaim) -> tuple[UUID, bool]:
-    """The claim's id, and False when the same request was already received (idempotency)."""
+async def create_claim(
+    conn: Conn, claim: NewClaim, *, actor: str | None = None
+) -> tuple[UUID, bool]:
+    """The claim's id, and False when the same request was already received (idempotency). `actor`
+    is the person who sent it, if it was one."""
     claim_id = uuid4()
     async with conn.transaction():
         cursor = await conn.execute(
@@ -90,9 +95,9 @@ async def create_claim(conn: Conn, claim: NewClaim) -> tuple[UUID, bool]:
                  file.size_bytes, file.storage_key),
             )  # fmt: skip
         payload = {"claim_id": str(claim_id)}
-        await enqueue(conn, PROCESS_CLAIM, payload, idempotency_key=f"process:{claim_id}")
+        await enqueue(conn, PROCESS_CLAIM, payload, idempotency_key=_process_key(claim_id))
         await append_event(
-            conn, actor=f"system:{claim.source}", event_type="claim_received",
+            conn, actor=actor or f"system:{claim.source}", event_type="claim_received",
             payload={"files": len(claim.files), "source": claim.source}, claim_id=claim_id,
         )  # fmt: skip
     return claim_id, True
@@ -161,16 +166,19 @@ async def save_outcome(
     *,
     facts: dict[str, Any],
     result: dict[str, Any],
-    adjudication_id: UUID | None = None,
+    draft: Outcome,
+    adjudication_id: UUID | None,
 ) -> None:
-    """Resolved facts and the eval hook result, then `ready`, with an audit event that names the
-    adjudication behind the draft decision (none when no ruleset could be chosen)."""
+    """Resolved facts, the draft and the eval hook result, then `ready`, with an audit event that
+    names the adjudication behind the draft decision (none when no ruleset could be chosen)."""
     async with conn.transaction():
         await conn.execute(
-            "update claims set facts = %s, result = %s, status = 'ready', progress = 100,"
+            "update claims set facts = %s, result = %s, draft_decision = %s, draft_payable = %s,"
+            " draft_reasons = %s, adjudication_id = %s, status = 'ready', progress = 100,"
             " stage = 'done', error = null, updated_at = now() where id = %s",
-            (Jsonb(facts), Jsonb(result), claim_id),
-        )
+            (Jsonb(facts), Jsonb(result), draft.decision.value, draft.payable, list(draft.reasons),
+             adjudication_id, claim_id),
+        )  # fmt: skip
         await append_event(
             conn, actor="system:worker", event_type="draft_decision",
             payload={"decision": result["decision"], "payable_amount": result["payable_amount"],
@@ -195,3 +203,45 @@ async def record_stage(
         " values (%s, %s, %s, now() - make_interval(secs => %s), %s, %s, %s)",
         (claim_id, stage, attempt, duration_ms / 1000, duration_ms, detail, error),
     )
+
+
+async def open_claim(conn: Conn, claim_id: UUID, *, user_id: UUID, actor: str) -> None:
+    """Somebody opened the claim. If it was waiting for a decision, it is now in review with them.
+    The audit log says who has seen a claim: once per person in twelve hours, not at every look."""
+    async with conn.transaction():
+        cursor = await conn.execute(
+            "update claims set status = 'in_review', reviewer_id = %s, review_started_at = now(),"
+            " updated_at = now() where id = %s and status = 'ready' returning id",
+            (user_id, claim_id),
+        )
+        started = await cursor.fetchone() is not None
+        cursor = await conn.execute(
+            "select 1 from audit_events where claim_id = %s and actor = %s"
+            " and event_type = 'claim_opened' and at > now() - interval '12 hours'",
+            (claim_id, actor),
+        )
+        if started or await cursor.fetchone() is None:
+            await append_event(
+                conn, actor=actor, event_type="claim_opened", claim_id=claim_id,
+                payload={"review_started": started},
+            )  # fmt: skip
+
+
+async def retry_claim(conn: Conn, claim_id: UUID, *, actor: str) -> None:
+    """Puts a claim whose processing failed back in the queue. It resumes after its last stage."""
+    async with conn.transaction():
+        cursor = await conn.execute(
+            "update claims set status = 'received', error = null, updated_at = now()"
+            " where id = %s and status = 'failed' returning id",
+            (claim_id,),
+        )
+        if await cursor.fetchone() is None:
+            raise NotFailedError("only a failed claim can be processed again")
+        await requeue(conn, _process_key(claim_id))
+        await append_event(
+            conn, actor=actor, event_type="retry_requested", claim_id=claim_id, payload={}
+        )
+
+
+def _process_key(claim_id: UUID) -> str:
+    return f"process:{claim_id}"

@@ -25,6 +25,7 @@ from claims_core.contract import Decision
 from claims_core.ocr import Box, OcrPage, OcrWord
 from claims_core.ports import PageReader, PolicyDirectory
 from claims_core.reconcile import Verdict
+from claims_core.review import Kind
 from claims_infra.db.audit import verify_chain
 from claims_infra.db.bills_repo import PostgresBillRegister
 from claims_infra.db.claims_repo import (
@@ -378,7 +379,7 @@ def test_a_claim_is_looked_up_in_the_core_decided_by_an_officer_and_delivered_on
                 assert "sum insured" in draft["member"]["notes"][0]
                 decision_id = await record_decision(conn, NewDecision(
                     claim_id, "user:asha", Decision.PARTIAL, draft["payable"], "As drafted",
-                    draft["id"],
+                    Kind.ACCEPTED,
                 ))  # fmt: skip
 
             core.sessions.clear()  # the core restarts, and then an answer is lost on the way back

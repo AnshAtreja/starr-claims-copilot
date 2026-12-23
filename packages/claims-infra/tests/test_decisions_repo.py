@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from claims_core.contract import Decision
+from claims_core.review import Kind
 from claims_core.submission import Receipt, Submission
 from claims_infra.db import decisions_repo
 from claims_infra.db.audit import verify_chain
@@ -34,7 +35,7 @@ async def ready_claim(conn: Any, external_id: str = "CLM-T1", key: str = "k1") -
 
 def decision(claim_id: UUID, **changes: Any) -> NewDecision:
     made = NewDecision(claim_id, "user:asha", Decision.PARTIAL, Decimal(83767),
-                       "Room rent limit (clause 4.1)", None)  # fmt: skip
+                       "Room rent limit (clause 4.1)", Kind.ACCEPTED)  # fmt: skip
     return replace(made, **changes)
 
 

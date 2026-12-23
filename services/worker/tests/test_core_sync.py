@@ -13,6 +13,7 @@ import pytest
 
 from claims_core.contract import Decision
 from claims_core.reconcile import Verdict
+from claims_core.review import Kind
 from claims_infra.db.claims_repo import NewClaim, create_claim, get_claim, set_status
 from claims_infra.db.decisions_repo import PUSH_DECISION, NewDecision, record_decision
 from claims_infra.db.pool import Pool
@@ -35,7 +36,8 @@ class Office:
     async def decide(self, payable: int = 83767) -> UUID:
         async with self.pool.connection() as conn:
             return await record_decision(conn, NewDecision(
-                self.claim_id, "user:asha", Decision.PARTIAL, Decimal(payable), "As drafted", None,
+                self.claim_id, "user:asha", Decision.PARTIAL, Decimal(payable), "As drafted",
+                Kind.ACCEPTED,
             ))  # fmt: skip
 
     async def work(self) -> None:
