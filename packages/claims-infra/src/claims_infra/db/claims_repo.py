@@ -5,6 +5,7 @@ transaction: either all of them exist or none does (no claim without a job, no o
 """
 
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -66,12 +67,18 @@ class FileRow:
 
 
 async def create_claim(
-    conn: Conn, claim: NewClaim, *, actor: str | None = None
+    conn: Conn, claim: NewClaim, *, actor: str | None = None, same_for: timedelta | None = None
 ) -> tuple[UUID, bool]:
-    """The claim's id, and False when the same request was already received (idempotency). `actor`
-    is the person who sent it, if it was one."""
+    """The claim's id, and False when the same request was already received (idempotency): ever, or
+    within `same_for`. `actor` is the person who sent it, if it was one."""
     claim_id = uuid4()
     async with conn.transaction():
+        if same_for is not None:  # an older claim gives up the key, so this one is new
+            await conn.execute(
+                "update claims set idempotency_key = idempotency_key || '/' || id"
+                " where idempotency_key = %s and created_at < now() - %s",
+                (claim.idempotency_key, same_for),
+            )
         cursor = await conn.execute(
             "insert into claims (id, external_id, policy_number, source, network, idempotency_key)"
             " values (%s, %s, %s, %s, %s, %s)"

@@ -37,7 +37,7 @@
      "eval hook"
     ],
     "summary": "Submit Claim",
-    "description": "Queues the claim and answers at once (200; the brief names no code and every client accepts\n200). Sending the same request again returns the same status URL.",
+    "description": "Queues the claim and answers at once (200; the brief names no code and every client accepts\n200). The same request sent again soon returns the same status URL, and a claim that had failed\nis then tried again.",
     "operationId": "submit_claim_api_eval_claims_post",
     "requestBody": {
      "content": {

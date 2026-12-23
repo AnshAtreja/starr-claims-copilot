@@ -36,7 +36,8 @@ export interface paths {
         /**
          * Submit Claim
          * @description Queues the claim and answers at once (200; the brief names no code and every client accepts
-         *     200). Sending the same request again returns the same status URL.
+         *     200). The same request sent again soon returns the same status URL, and a claim that had failed
+         *     is then tried again.
          */
         post: operations["submit_claim_api_eval_claims_post"];
         delete?: never;

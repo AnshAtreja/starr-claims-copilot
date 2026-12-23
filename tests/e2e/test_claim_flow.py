@@ -11,7 +11,7 @@ import io
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from pathlib import Path
-from typing import Any
+from typing import Any, LiteralString
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -243,6 +243,37 @@ def test_the_eval_hook_returns_ready_with_the_contract_shape(
             assert draft["adjudication_id"] == str(row["id"])
 
     asyncio.run(stored())
+
+
+def test_the_same_request_is_a_new_claim_later_and_another_try_after_a_failure(
+    database_url: str, db: PoolFactory, tmp_path: Path
+) -> None:
+    body = {"claim_id": "CLM-T1", "policy_number": "SH-12345", "network": True,
+            "files": [base64.b64encode(BILL_PDF).decode()]}  # fmt: skip
+
+    def change(statement: LiteralString) -> None:
+        async def go() -> None:
+            async with db() as pool, pool.connection() as conn:
+                await conn.execute(statement)
+
+        asyncio.run(go())
+
+    with TestClient(create_app(settings_for(database_url, tmp_path))) as client:
+
+        def send() -> str:
+            return str(client.post("/api/eval/claims", json=body).json()["status_url"])
+
+        first = send()
+        change("update claims set status = 'failed'")
+        change("update jobs set status = 'dead', attempts = 5")
+        assert send() == first
+        assert client.get(urlsplit(first).path).json()["status"] == "queued"
+
+        change("update claims set created_at = now() - interval '6 minutes'")
+        second = send()
+        assert second != first
+        assert send() == second
+        assert client.get(urlsplit(first).path).status_code == 200  # the old address still works
 
 
 def test_the_hook_is_hidden_unless_enabled(database_url: str, tmp_path: Path) -> None:

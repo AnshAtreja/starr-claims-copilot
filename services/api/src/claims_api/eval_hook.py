@@ -1,6 +1,8 @@
 """The eval hook (ARCHITECTURE.md section 10): the automated tests submit claims here and poll the
 status URL. Enabled only when EVAL_HOOK_ENABLED=true; otherwise both routes answer 404."""
 
+from contextlib import suppress
+from datetime import timedelta
 from uuid import UUID
 
 import structlog
@@ -12,9 +14,14 @@ from claims_api.files import FileRefError
 from claims_api.runtime import RuntimeDep
 from claims_core.contract import EvalStatus
 from claims_core.eval_result import eval_status
-from claims_infra.db.claims_repo import NewClaim, create_claim, get_claim
+from claims_infra.db.claims_repo import NewClaim, create_claim, get_claim, retry_claim
+from claims_infra.errors import NotFailedError
 
 log = structlog.get_logger()
+
+# A client that got no answer sends its request again within seconds: that is the same claim. Later
+# it is a new one, because the rules may have changed since.
+SAME_REQUEST = timedelta(minutes=5)
 
 
 def require_eval_hook(runtime: RuntimeDep) -> None:
@@ -30,7 +37,8 @@ router = APIRouter(
 @router.post("/claims")
 async def submit_claim(body: EvalClaimRequest, runtime: RuntimeDep) -> EvalClaimAccepted:
     """Queues the claim and answers at once (200; the brief names no code and every client accepts
-    200). Sending the same request again returns the same status URL."""
+    200). The same request sent again soon returns the same status URL, and a claim that had failed
+    is then tried again."""
     settings = runtime.settings
     if len(body.files) > settings.claim_max_files:
         raise HTTPException(422, f"at most {settings.claim_max_files} files per claim")
@@ -48,7 +56,10 @@ async def submit_claim(body: EvalClaimRequest, runtime: RuntimeDep) -> EvalClaim
         files=files,
     )
     async with runtime.pool.connection() as conn:
-        claim_id, created = await create_claim(conn, claim)
+        claim_id, created = await create_claim(conn, claim, same_for=SAME_REQUEST)
+        if not created:
+            with suppress(NotFailedError):
+                await retry_claim(conn, claim_id, actor="system:eval_hook")
     log.info("eval_claim_received", claim_id=str(claim_id), created=created, files=len(files))
     base = settings.public_base_url.rstrip("/")
     return EvalClaimAccepted(status_url=f"{base}/api/eval/claims/{claim_id}")
