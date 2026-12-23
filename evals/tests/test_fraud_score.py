@@ -52,7 +52,9 @@ def test_the_report_names_every_miss_and_false_alarm() -> None:
 
 def test_claims_without_gold_labels_do_not_look_like_failures(tmp_path: Path) -> None:
     result = ConfigResult("ocr-only", [ClaimOutcome("CLM-D", [], None, CLEAN, [], {}, None)])
-    path = write_report([result], tmp_path, date(2026, 12, 22), Decimal(88), partial=True)
+    path = write_report(
+        [result], tmp_path, date(2026, 12, 22), Decimal(88), core=None, partial=True
+    )
     fields = path.read_text().split("## Fields")[1].split("## Fraud flags")[0]
     assert "n/a" in fields
     assert "0.000" not in fields

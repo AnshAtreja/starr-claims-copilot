@@ -14,6 +14,7 @@ from pathlib import Path
 from statistics import mean
 
 from claims_core.contract import EVAL_RESULT_FIELDS
+from claims_core.policy import inr
 from claims_evals.report_fraud import fraud_section, fraud_summary
 from claims_evals.results import ConfigResult
 from claims_evals.score import decision_score, f1
@@ -64,20 +65,31 @@ def _accuracy(statuses: list[str]) -> float:
 
 
 def write_report(
-    results: Sequence[ConfigResult], out: Path, today: date, usd_inr: Decimal, *, partial: bool
-) -> Path:
+    results: Sequence[ConfigResult], out: Path, today: date, usd_inr: Decimal, *,
+    core: str | None, partial: bool,
+) -> Path:  # fmt: skip
+    """`core` names the core system that was asked about each policy, if one was."""
     out.mkdir(parents=True, exist_ok=True)
-    stem = f"{today.isoformat()}-claims" + ("-partial" if partial else "")
+    stem = f"{today.isoformat()}-claims" + ("-with-core" if core else "")
+    stem += "-partial" if partial else ""
     summaries = [summary(r, usd_inr) for r in results]
     (out / f"{stem}.json").write_text(json.dumps(summaries, indent=2) + "\n")
-    lines = _header(today, usd_inr) + _decisions(summaries) + _table(summaries)
+    lines = _header(today, usd_inr, core) + _decisions(summaries) + _rejections(results)
+    lines += _table(summaries)
     lines += fraud_section(results) + _latency(summaries) + _calls(results)
     lines += _decision_misses(results) + _misses(results)
     (out / f"{stem}.md").write_text("\n".join(lines) + "\n")
     return out / f"{stem}.md"
 
 
-def _header(today: date, usd_inr: Decimal) -> list[str]:
+def _header(today: date, usd_inr: Decimal, core: str | None) -> list[str]:
+    asked = (
+        f"Every policy was looked up in {core}, which knows when it first started, so the waiting "
+        'periods (clauses 3.1 and 3.2) apply. Reproduce with `make eval ARGS="--core"`.'
+        if core
+        else "The core system was not asked. Only it knows when a policy first started, so no "
+        "waiting period (clauses 3.1 and 3.2) was checked. Reproduce with `make eval`."
+    )
     return [
         f"# Claims eval, {today.isoformat()}",
         "",
@@ -87,7 +99,9 @@ def _header(today: date, usd_inr: Decimal) -> list[str]:
         "the payable in whole rupees, the clauses applied, the reason text, and the fields "
         f"{', '.join(EVAL_RESULT_FIELDS)}. Scored on every claim run: the fraud flags. Cost "
         f"converts at ₹{usd_inr} per US dollar and is the live price of every call, including "
-        "replays from the cache. Reproduce with `make eval`.",
+        "replays from the cache.",
+        "",
+        asked,
         "",
         "Configurations: `ocr-only` uses no model, `default` uses the routes in settings "
         "(ADR-0008), and the others change the route of the task they name. The model calls table "
@@ -109,6 +123,31 @@ def _decisions(summaries: list[dict[str, object]]) -> list[str]:
             f"{s['clauses_correct']} | {s['reasons_correct']} |"
         )
     return ["## Decisions", "", *rows, ""]
+
+
+def _rejections(results: Sequence[ConfigResult]) -> list[str]:
+    rows = [
+        "| Configuration | Claim | Decision | Clause | Payable otherwise |",
+        "|---|---|---|---|---|",
+    ]
+    for result in results:
+        rejected = [(c.claim_id, c.rejection) for c in result.claims if c.rejection]
+        for claim_id, r in rejected:
+            clauses = ", ".join(r.clauses)
+            rows.append(f"| {result.name} | {claim_id} | {r.decision} | {clauses} | "
+                        f"{inr(r.otherwise)} |")  # fmt: skip
+        total = sum((r.otherwise for _, r in rejected), Decimal(0))
+        rows.append(f"| {result.name} | {len(rejected)} in all | | | {inr(total)} |")
+    return [
+        "## Rejected claims",
+        "",
+        "Claims that a clause makes not payable, and what would have been paid without it. When "
+        "the documents are in doubt too, the claim stays a query, for ₹0. Only a gold claim has a "
+        "label that confirms the rejection.",
+        "",
+        *rows,
+        "",
+    ]
 
 
 def _table(summaries: list[dict[str, object]]) -> list[str]:

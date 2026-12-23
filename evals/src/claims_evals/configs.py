@@ -10,6 +10,7 @@ extract=<route>[+task=...]   default, with tasks re-routed, e.g.
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from claims_core.ports import PolicyDirectory
 from claims_evals.dataset import ROOT, today
 from claims_infra.adjudication.categoriser import LlmLineCategoriser
 from claims_infra.adjudication.interpreter import LlmClauseInterpreter
@@ -63,13 +64,14 @@ def build_deps(
     collector: CallCollector,
     *,
     allow_spend: bool,
+    policies: PolicyDirectory | None = None,
     cache: Path = CACHE_DIR,
 ) -> Deps:
     ocr = TesseractOcr()
     rulebook = load_rulebook(RULESETS)
     bills = InMemoryBillRegister()  # empty at the start of each configuration
     if config == OCR_ONLY:
-        return Deps(ocr, None, rulebook, bills)
+        return Deps(ocr, None, rulebook, bills, policies=policies)
     updates: dict[str, object] = dict(route_updates(config))
     if not allow_spend:
         updates["llm_cache_mode"] = (
@@ -84,4 +86,5 @@ def build_deps(
         bills,
         categoriser=LlmLineCategoriser(gateway),
         interpreter=LlmClauseInterpreter(gateway),
+        policies=policies,
     )

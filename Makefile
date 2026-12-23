@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 .PHONY: help install lint fmt typecheck test check data seed up down logs api worker core-mock core-sync \
-	reconcile core-check submit eval llm-check llm-smoke
+	reconcile core-check submit eval eval-wording llm-check llm-smoke
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -62,6 +62,9 @@ submit: ## Send one pack claim to the local eval hook and wait (CLAIM=CLM001)
 
 eval: ## Run the evals and write a report to evals/reports/ (replays recorded model answers: free)
 	uv run python -m claims_evals.run $(ARGS)
+
+eval-wording: ## Try the models on made-up wording that the claims pack never uses (replays: free)
+	uv run python -m claims_evals.wording $(ARGS)
 
 llm-check: ## Check LLM keys, routes, prices and model ids (free calls only)
 	uv run python -m claims_infra.llm.check
