@@ -59,6 +59,18 @@ def test_inside_30_days_an_injury_is_an_accident_and_an_illness_is_asked(book: R
     assert Question.ACCIDENT in illness.to_ask
 
 
+def test_nothing_is_asked_about_a_claim_that_the_table_already_rejects(book: RuleBook) -> None:
+    """A hernia 11 days into cover: clause 3.2 rejects it, whether or not it was an accident."""
+    new = member(date(2026, 11, 10))
+    hernia = treatment("Inguinal hernia", "K40.9", hospital="City Hospital, Dubai")
+    result = screen(hernia, new, ADMITTED, smart(book), book.terms)
+    assert result.answers[Question.LISTED_CONDITION].applies is True
+    assert result.to_ask == ()
+    for question in (Question.ACCIDENT, Question.EXCLUSION):
+        answer = result.answers[question]
+        assert (answer.applies, answer.note) == (None, "not asked: clause 3.2 rejects the claim")
+
+
 def test_an_exclusion_hint_asks_the_model_and_never_rejects_alone(book: RuleBook) -> None:
     cosmetic = screen(treatment("Rhinoplasty"), member(None), ADMITTED, smart(book), book.terms)
     assert cosmetic.to_ask == (Question.EXCLUSION,)

@@ -1,6 +1,7 @@
 """From an adjudication and the documents' problems to the claim's decision (ARCHITECTURE 7).
 
-- reject: an eligibility rule fails (3.1, 3.2, 5.2), so nothing is payable;
+- reject: an eligibility rule fails (3.1, 3.2, 5.2), so nothing is payable, whatever the rules
+  left open about the rest of the claim;
 - query: inconsistent documents or a fraud signal (clause 7.4), or anything the rules could not
   settle; the payable is still computed, so the officer sees it;
 - approve: the payable is at least the ruleset's share of the billed total (95%), else partial.
@@ -38,20 +39,18 @@ def cited(text: str, clause: str | None) -> str:
 
 
 def decide(adjudication: Adjudication, claim: ClaimInput) -> Outcome:
-    queries = _about_documents(claim.problems, claim.signals)
-    officer = [f for f in adjudication.findings if f.kind is FindingKind.OFFICER]
-    queries += _unique(cited(f.text, f.clause_id) for f in officer)
-    rejected = [f for f in adjudication.findings if f.kind is FindingKind.REJECT]
-    rejects = _unique(cited(f.text, f.clause_id) for f in rejected)
+    doubts = _about_documents(claim.problems, claim.signals)
+    clauses = adjudication.clauses_applied()
+    rejects = _found(adjudication, FindingKind.REJECT)
+    if rejects:  # an open question cannot make it payable; documents that are wrong could
+        decision = Decision.QUERY if doubts else Decision.REJECT
+        return Outcome(decision, Decimal(0), (*doubts, *rejects), clauses)
+    queries = (*doubts, *_found(adjudication, FindingKind.OFFICER))
     amounts = _unique(
         cited(step.note, step.clause_id)
         for step in adjudication.steps
         if step.rule_id in AMOUNT_RULES and step.before != step.after
     )
-    clauses = adjudication.clauses_applied()
-    if rejects:
-        decision = Decision.QUERY if queries else Decision.REJECT
-        return Outcome(decision, Decimal(0), (*queries, *rejects), clauses)
     payable = adjudication.payable
     reasons = (*queries, *(amounts or (AS_PER_POLICY,)))  # a queried claim still shows its basis
     if queries:
@@ -65,6 +64,10 @@ def undecided(reason: str, problems: Sequence[Problem], signals: Sequence[Signal
     """No ruleset could be chosen (the plan is unknown): an officer decides; nothing computed."""
     reasons = (reason, *_about_documents(problems, signals))
     return Outcome(Decision.QUERY, Decimal(0), reasons, ())
+
+
+def _found(adjudication: Adjudication, kind: FindingKind) -> tuple[str, ...]:
+    return _unique(cited(f.text, f.clause_id) for f in adjudication.findings if f.kind is kind)
 
 
 def _about_documents(problems: Sequence[Problem], signals: Sequence[Signal]) -> tuple[str, ...]:

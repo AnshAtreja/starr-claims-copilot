@@ -2,7 +2,8 @@
 
 Waiting periods matter only for a young policy, so clauses 3.1 and 3.2 are asked about only when
 the first policy start date is known and the admission falls inside the period. Clause 5.2 is
-asked about only when the table spots a hint. Everything else costs no model call.
+asked about only when the table spots a hint. Once the table finds a condition that clause 3.2
+rejects, nothing else can change the outcome. Everything else costs no model call.
 """
 
 import calendar
@@ -74,4 +75,12 @@ def screen(
             to_ask.append(Question.EXCLUSION)
             hints[Question.EXCLUSION] = item
             break
+    waiting = answers.get(Question.LISTED_CONDITION)
+    if waiting is not None and waiting.applies:
+        note = f"not asked: clause {ruleset.specific_waiting_period.clause} rejects the claim"
+        for question in to_ask:
+            answers[question] = ClauseAnswer(
+                question, None, hints.get(question), source="not asked", note=note
+            )
+        return Screening(answers)
     return Screening(answers, tuple(to_ask), hints)

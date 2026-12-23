@@ -74,6 +74,17 @@ def test_a_reject_on_inconsistent_documents_goes_to_an_officer(make_claim) -> No
     assert len(outcome.reasons) == 2
 
 
+def test_an_open_question_does_not_reopen_a_rejected_claim(make_claim) -> None:
+    """Whatever the unknown line is, nothing is payable: an officer has nothing to settle."""
+    answer = ClauseAnswer(Question.EXCLUSION, True, "cosmetic treatment")
+    claim = make_claim(
+        lines=[*SMALL, ("Mystery charge", "100")], answers={Question.EXCLUSION: answer}
+    )
+    outcome = decide(adjudicate(claim), claim)
+    assert outcome.decision is Decision.REJECT
+    assert outcome.reasons == ("Excluded: cosmetic treatment (clause 5.2)",)
+
+
 def test_an_unplaced_line_queries_the_claim(make_claim) -> None:
     claim = make_claim(lines=[*SMALL, ("Mystery charge", "100")])
     assert decide(adjudicate(claim), claim).decision is Decision.QUERY
