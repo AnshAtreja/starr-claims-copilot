@@ -186,19 +186,20 @@ from the OpenAPI schema.
 
 | Task | Command |
 |---|---|
-| Install Python deps | `make install` (`uv sync --all-packages`) |
-| Lint, format check, types, tests | `make check` |
+| Install everything (Python workspace, web app) | `make install` |
+| Lint, format check, types, tests, for Python and the web app | `make check` |
 | Auto-format | `make fmt` |
 | Get the claims pack into `data/raw/` | `make data` |
 | Run the stack | `make up` / `make down` |
-| Load the pack's bills (duplicate detection) and members (mock core) | `make seed` |
+| Load the pack's bills (duplicate detection) and members (mock core); put its claims in the queue | `make seed`; `make claims` |
+| Run the workbench; bring its API types up to date after a change of the API | `make web`; `make web-types` |
 | Run the mock core, and the process that delivers decisions to the core | `make core-mock`, `make core-sync` |
 | Compare our decisions with the core's | `make reconcile` |
 | Evals on the claims pack; the adjudication models on made-up wording | `make eval`; `make eval-wording` |
 
 Adding a dependency: `uv add --package <member> <dep>` (for example `--package claims-infra`),
 then `make install`. A plain `uv sync` installs only the root project and uninstalls the
-workspace members.
+workspace members. For the web app: `pnpm --dir apps/web add <dep>`.
 
 Local-only files: if `CLAUDE.local.md` exists, follow it too. Paths listed in
 `.git/info/exclude` are private: never stage them or copy their contents into committed files.

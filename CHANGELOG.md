@@ -5,12 +5,20 @@ Notable changes, newest first. Format based on [Keep a Changelog](https://keepac
 ## [Unreleased]
 
 ### Changed
+- A bill whose lines add up to its printed total confirms its own reading: the total's confidence is
+  then 0.95 even when OCR read one of the lines differently, as it did in 12 of the pack's 60 claims.
+  The field's reason says whether the printed total agrees.
+- The rules' notes read as sentences for an officer ("INR 18,000 a day is above the normal room limit
+  of INR 10,000 a day"), evidence of impossible dates names the document of each date, and amounts in
+  evidence are written like all others.
+- `make install` and `make check` cover the web app too, and CI has a job for it.
 - The worker asks the insurer's core system for the member's plan, sum insured, date of birth and
   first policy start, so the waiting periods (3.1, 3.2) are now checked. When the core does not
   answer, the ID card is used, as before.
 - `make seed` also writes the pack's members to the mock core's policy file (`data/work/`).
 - Eval reports list the claims that a clause rejects, with what would have been paid otherwise, and
-  say whether the core was asked. With `--core` a report has a name of its own.
+  say whether the core was asked. With `--core` a report has a name of its own. Each report names
+  the exact command that gives it again.
 - Log lines written while a job runs carry its job, claim and stage.
 - Gemini 3.5 Flash-Lite reads the pages by default, with Gemini Helium as its fallback
   (`LLM_ROUTE_EXTRACT_PAGE`). On the 60-claim pack both read every page alike, at ₹0.43 a claim
@@ -45,6 +53,21 @@ Notable changes, newest first. Format based on [Keep a Changelog](https://keepac
   section 8).
 
 ### Added
+- The officer workbench (Phase 5, M5, G2), a React app over a new API (ADR-0011):
+  - sign-in with sessions kept in the database (migration `0006_workbench.sql`), officers and
+    supervisors, three test logins (`SEED_DEMO_USERS`) and `make user` for real people;
+  - the queue: claims to decide, being read, and decided; by claim id, draft or flags;
+  - the claim: every value linked to its place on the page, what was taken off the bill and by which
+    clause, each line with its working, fraud flags with their evidence, the claim's history;
+  - decisions: accept the draft, or pay another amount, reject or query with a reason. Flags have to
+    be ticked off, and paying more than `OFFICER_LIMIT_INR` (₹1,00,000) against the draft takes a
+    supervisor;
+  - uploads with progress, and reading a failed claim again;
+  - metrics: turnaround against `TURNAROUND_TARGET_DAYS`, waiting and late claims, drafts kept and
+    overridden with the reasons, time and model cost per claim; and a check of the whole audit chain
+    for supervisors.
+- `make claims` puts the pack's claims in the queue, `make web` runs the workbench, and
+  `make web-types` regenerates its types from the API's schema.
 - `make eval-wording` tries the model tasks that no claim of the pack needs (unfamiliar bill lines,
   was it an accident, is it excluded) on 24 made-up cases in `evals/labels/unfamiliar_wording.yaml`.
   Each answer scores right, left to an officer, or wrong.

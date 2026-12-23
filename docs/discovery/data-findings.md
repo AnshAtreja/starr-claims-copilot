@@ -139,6 +139,10 @@ All 286 files of the 60 claims were rendered and read with Tesseract (about 17 s
   line-sum check catches such a bill whenever its printed total was read correctly, and with a
   model configured the bill is then re-read. With the vision model reading, all four totals are
   right (Gemini Helium and Flash-Lite alike, 20 of 20).
+- **A bill proves its own reading:** in 12 of the 60 claims OCR and the vision model read one bill
+  amount differently (CLM002's diagnostics: ₹7,900 against ₹7,000). In all 12 the lines add up to
+  the printed total with the model's reading, so the workbench does not ask an officer to check
+  those totals.
 
 ## 7. What adjudication showed (Phase 2, 22 Dec)
 

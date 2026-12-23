@@ -30,7 +30,7 @@ Phase 7 hardens a running system instead of deploying for the first time.
 | 2. Adjudication | Compute the payable amount with a reason on every line | M3 | Done 22 Dec |
 | 3. Fraud signals | Catch the four planted fraud patterns, with evidence | M4 | Done 22 Dec |
 | 4. Core integration | Push decisions safely to the legacy SOAP core | M6 | Done 22 Dec |
-| 5. Workbench and audit | Officers can trust a number, decide and be accountable | M5, G2 | Planned |
+| 5. Workbench and audit | Officers can trust a number, decide and be accountable | M5, G2 | Done 22 Dec |
 | 6. Change request | Ship the client's mid-week change safely | M7 | Unlocks Wed 23 Dec, 10:00 |
 | 7. Deploy and harden | The live link survives evaluation unattended | G1, live link | AWS access works (22 Dec); next: walking skeleton |
 | 8. Bonus | Extra points once the core is solid | Bonus | If time allows |
@@ -115,6 +115,13 @@ Phase 7 hardens a running system instead of deploying for the first time.
   timeline; turnaround and override metrics.
 - **Exit criteria:** an officer processes a claim end to end in the browser, and every action
   appears in the audit trail.
+- **Status (22 Dec):** done; the exit criterion is met with the pack's claims on the local stack. In
+  the browser, CLM023's query was sent after its flag was checked, CLM001 was paid differently with a
+  reason, and scans were uploaded and read; the mock core confirmed both decisions, and each step is
+  in the claim's history. An end-to-end test does the same through the API with the real worker, and
+  the web app has its own tests. Trying it also changed the copilot: a bill whose lines add up to
+  its printed total now confirms its own reading, which settles the one amount that the two readers
+  read differently in 12 of the 60 claims.
 
 ### Phase 6: Change request (starts Wed 23 Dec, 10:00)
 
@@ -127,7 +134,8 @@ Phase 7 hardens a running system instead of deploying for the first time.
 ### Phase 7: Deploy and harden (parallel track)
 
 - **Scope:** AWS account baseline (MFA, budget alerts); one free-tier-eligible t4g.small in
-  Mumbai ([`deployment/aws.md`](deployment/aws.md)); Compose; TLS; backups; eval hook enabled; the
+  Mumbai ([`deployment/aws.md`](deployment/aws.md)); Compose; Caddy serving the workbench and the API
+  at one address, with security headers; TLS; backups; eval hook enabled; the
   sandbox instead of the mock core (`CORE_USE_MOCK=false`); one core sync process that restarts by
   itself, and a nightly `make reconcile`; all 60 claims through the live URL; failure
   drills (kill a worker, core down, slow core); a credit forecast to 31 Jan.

@@ -14,14 +14,14 @@ evals. Designed to run in India: an AWS Mumbai VM, or on-prem with the same Dock
 | Area | Requirement | Status |
 |---|---|---|
 | M1 | Discovery, architecture, rollout plan, data residency | Drafted: [`docs/discovery/`](docs/discovery/), [`ARCHITECTURE.md`](ARCHITECTURE.md) |
-| M2 | Ingestion: multi-file upload, page classification, structured extraction, async with retries and progress | Phase 1, built 22 Dec: multi-file claims through the eval hook (workbench upload in Phase 5), page rendering with deskew, OCR with word boxes, rule-first page classifier, vision model + OCR readings with deterministic checks and re-reads, fields resolved across documents; Postgres job queue with retries, dead letter, resume from the last stage and progress. Field F1 on the 20 gold claims: 1.000 with the vision model (Gemini Flash-Lite by default, ₹0.43 per claim; Helium reads the same at ₹2.70), 0.960 with OCR alone (free) |
+| M2 | Ingestion: multi-file upload, page classification, structured extraction, async with retries and progress | Phase 1, built 22 Dec: multi-file claims from the workbench or the eval hook, page rendering with deskew, OCR with word boxes, rule-first page classifier, vision model + OCR readings with deterministic checks and re-reads, fields resolved across documents; Postgres job queue with retries, dead letter, resume from the last stage and progress. Field F1 on the 20 gold claims: 1.000 with the vision model (Gemini Flash-Lite by default, ₹0.43 per claim; Helium reads the same at ₹2.70), 0.960 with OCR alone (free) |
 | M3 | Adjudication: deterministic rules + LLM clause interpretation with citations, reason on every line | Phase 2, built 22 Dec: versioned plan rulesets with the clause index of each policy wording; eleven rules, one module each (waiting periods, exclusions, line categories, non-payables, room-rent limit and proportionate deduction, sub-limits, co-pay, sum insured, rounding), each step with its rule id, clause and amounts before and after; the wording table places bill lines, and a model task places unfamiliar wording and answers clause questions, used only when its quote checks out against the clause. On the 20 gold claims: 20/20 decisions and 20/20 payables exact with the model readings. With the policy start dates that only the core has, the gold claims stay at 20/20, and 11 of the other 40 are inside a waiting period and pay nothing ([data findings](docs/discovery/data-findings.md), section 9). No claim of the pack needs a model for unfamiliar bill wording or for the accident and exclusion questions, so those are tried on 24 made-up cases: all 24 answers are right ([report](evals/reports/2026-12-22-wording.md)) |
 | M4 | Fraud and quality signals | Phase 3, built 22 Dec: four detectors, one module each (`duplicate_bill`, `impossible_dates`, `total_mismatch`, `name_age_mismatch`), each with the values that disagree and the pages they are printed on. A signal sends the claim to an officer under clause 7.4 and never changes the amount. It is raised only when a misread cannot explain it: the vision model and OCR both read every page ([ADR-0009](docs/adr/0009-fraud-signals-a-misread-cannot-explain.md)). A bill register finds the same bill in another claim. Against our own labels (the client gave none), on all 60 claims: 7 of 7 flags with the model readings (Gemini Helium or Flash-Lite), 5 of 7 with OCR alone, no false alarm in any |
-| M5 | Officer workbench: queue, source-linked fields, approve/override, turnaround metrics | Phase 5 |
+| M5 | Officer workbench: queue, source-linked fields, approve/override, turnaround metrics | Phase 5, built 22 Dec: a queue with the longest wait first; a claim view where every value leads to its place on the page it was read from, and back; what was taken off the bill and by which clause, then every line with its steps and the clause's own words; the fraud flags, each to be ticked off before deciding; accept the draft with one press, or pay another amount, reject or query with a reason; upload with progress; turnaround, override and cost metrics. The rules for a decision are in the tested core, not in the page: paying more than ₹1,00,000 against the draft takes a supervisor, and nobody overwrites a colleague's decision unseen ([ADR-0011](docs/adr/0011-the-server-keeps-the-session-and-checks-every-decision.md)). Works by keyboard and on a phone |
 | M6 | SOAP core adapter: sessions, retries, idempotency, reconciliation | Phase 4, built 22 Dec against our mock of the published contract and checked against the insurer's sandbox the same day ([contract](docs/integration/core-soap-contract.md), last section). The claim pipeline asks the core who is insured (plan, sum insured, date of birth, first policy start for the waiting periods) and goes on with the ID card when it is down. An officer's decision and its delivery job are saved in one transaction; one process sends decisions in order, renews sessions before they expire and retries for a day; the decision's id is the `RequestId`, so a repeated call is not a second submission. `make reconcile` compares our decisions with the core's ([ADR-0010](docs/adr/0010-deliver-decisions-to-the-core-once.md)) |
 | M7 | Change request: new claim type and co-pay rule | Phase 6; unlocks Wed 23 Dec, 10:00 IST |
 | G1 | Reproducible evals: field F1, payable error, decision accuracy, rupee cost, latency per step | `make eval` reports field F1, ₹ per claim and latency per step (Phase 1), decision accuracy, exact payables, payable error, clauses and reasons (Phase 2), and precision and recall of the fraud flags (Phase 3); `--core` runs them with the core's records (Phase 4). `make eval-wording` tries the model tasks that the pack never needs on made-up wording |
-| G2 | Audit trail of every automated and human decision | Append-only, hash-chained `audit_events` with a chain verifier (Phase 1); timeline in Phase 5 |
+| G2 | Audit trail of every automated and human decision | Append-only, hash-chained `audit_events` (Phase 1). The workbench shows each claim's history in words and says when an entry was changed after it was written; a supervisor can check the whole chain (Phase 5) |
 | Bonus | Hindi handwriting, grounded officer chat, Docker Compose on-prem install | Phase 8 |
 
 ## How it works
@@ -39,40 +39,49 @@ it.
 ## Quickstart (local)
 
 Prerequisites: Python 3.12 with [uv](https://docs.astral.sh/uv/), Docker, Tesseract
-(`brew install tesseract`); Node 20 with pnpm once the web app lands.
+(`brew install tesseract`) and [pnpm](https://pnpm.io/installation) 10 (it fetches the right Node by
+itself).
 
 ```bash
 cp .env.example .env          # then fill in secrets (never commit .env)
-make install                  # Python workspace + dev tools
+make install                  # Python workspace, dev tools, web app
 make llm-check                # LLM keys, routes and model ids (free); needs GEMINI_API_KEY
 make data FROM=~/Downloads/starr_claims_v1   # or plain `make data` to download the pack
 make up                       # local stack: Postgres on localhost:15432
 make check                    # lint, format check, strict types, tests (database tests need `make up`)
 ```
 
-Process a claim end to end on your machine (free: OCR only, no model calls):
+### The workbench
 
 ```bash
-EVAL_HOOK_ENABLED=true make api                    # terminal 1: API on :8080
+make seed                                 # once: the pack's bills and members (about a minute, free)
+make claims CLAIMS="CLM003 CLM016 CLM023" # puts claims in the queue; all 60 when none is named
+make core-mock                            # terminal 1: stands in for the insurer's core system
+make api                                  # terminal 2: API on :8080
+EXTRACT_WITH_MODEL=false make worker      # terminal 3: reads the claims; free, with OCR alone
+make core-sync                            # terminal 4: delivers officers' decisions to the core
+make web                                  # terminal 5: http://localhost:5173
+```
+
+Sign in with a [test login](#test-logins). Three claims to start with: CLM003 (a room above the
+limit, ₹83,767 of ₹1,39,300), CLM016 (discharged before admitted) and CLM023 (another patient's name
+on the discharge summary). Without `EXTRACT_WITH_MODEL=false` the vision model reads too, for about
+₹0.43 a claim.
+
+Without the mock core, claims still work: the member's details come from the ID card, and the
+waiting periods are marked as not verified. `make core-check` calls the core once in every way we
+use it, and `make core-mock ARGS="--busy-rate 0.3 --latency 10 20"` makes it a bad day: busy a third
+of the time and often slower than our 15 second timeout.
+
+### The eval hook
+
+```bash
+EVAL_HOOK_ENABLED=true make api                               # terminal 1
 EVAL_HOOK_ENABLED=true EXTRACT_WITH_MODEL=false make worker   # terminal 2
-make submit CLAIM=CLM001                           # terminal 3: sends the pack's CLM001, waits for ready
+make submit CLAIM=CLM032                                      # terminal 3: sends it and waits for `ready`
 ```
 
-To see a duplicate bill caught, load the pack's bills and members once (`make seed`, about a minute,
-free), then `make submit CLAIM=CLM032`: a query, because its bill came with CLM004 first.
-
-The insurer's core system is replaced by a mock on your machine (`CORE_USE_MOCK=true`). Without it
-claims still work: the member's details come from the ID card, and the waiting periods are marked
-as not verified. To run it, with the same 2 to 6 second answers and expiring sessions:
-
-```bash
-make core-mock                                     # terminal 4: answers for the pack's members after `make seed`
-make core-check                                    # calls it once in every way we use it
-make core-sync                                     # terminal 5: delivers officers' decisions (made in the workbench, Phase 5)
-```
-
-`make core-mock ARGS="--busy-rate 0.3 --latency 10 20"` makes it a bad day: busy a third of the time
-and often slower than our 15 second timeout.
+The answer is a query, because CLM032's bill came with CLM004 first (this needs `make seed`).
 
 ## Eval hook (automated tests)
 
@@ -92,7 +101,15 @@ the core system nor the ID card gives is `query` with nothing payable, for an of
 
 ## Test logins
 
-Demo users are seeded when the workbench lands (25 Dec) and will be listed here.
+| Username | Password | Role |
+|---|---|---|
+| `asha` | `starr-officer-1` | Officer |
+| `kiran` | `starr-officer-2` | Officer |
+| `nisha` | `starr-supervisor` | Supervisor: may also pay more than ₹1,00,000 against a draft, and check the whole audit trail |
+
+They are created at start-up while `SEED_DEMO_USERS=true`, which is only for made-up claims. For real
+people, turn it off and use `make user ARGS='meera "Meera Rao" --role officer'`; it asks for the
+password.
 
 ## Repository layout
 
@@ -133,4 +150,5 @@ documents under my direction; I review the changes and keep the decisions in `do
 | 22 Dec | Phase 2: transcribed the three policy wordings into versioned rulesets with a script and tests that check them against the PDFs, found from the gold set that payables are rounded per line, then built the rules engine, decision logic, citation checks, the categorisation and clause-question model tasks, the member and adjudicate stages, migration 0002 and decision scoring in the evals | Asked for Phase 2; the evals ran on recorded model answers only (free) |
 | 22 Dec | Phase 3: labelled fraud in all 60 claims from the page images before writing any detector, then built the four detectors, the bill register, the signals table, the fraud stage and its scoring; found and fixed a Phase 1 gap (a claim with no readable bill came out as partial with ₹0 instead of a query); measured the planned image hash and removed it because it misled; ran both models on claims 21 to 60 and compared them on all 60 | Asked for Phase 3, and for modular code that does not guess the coming change request; approved the paid run (₹124 spent of ₹170 allowed); made Flash-Lite the default reader on its results |
 | 22 Dec | Phase 4: built a mock of the published SOAP contract that shares no code with our client, then the client (sessions, retries, circuit breaker), the member lookup, the decisions table with its delivery job, the core sync process, reconciliation and a masked live check; tested them under injected faults and with the real processes, including a restart of the machine in the middle of a delivery. Ran the live check against the insurer's sandbox (every policy of the pack looked up, one made-up ₹0 claim submitted twice) and fixed what it showed: the core's names for the plans, and a rejection that an open question had turned into a query. Asked a real model the pack's three open clause questions (₹2.19) and fixed what that showed: a right answer was refused because it cited "Clause 3.2" instead of "3.2". Then wrote 24 made-up bill lines and treatments for the model tasks that the pack never needs, decided each right answer before asking, and fixed what they showed (24 of 24 right, ₹5.12): a capital letter in a model's answer could switch off the cataract sub-limit, and the answer for a long bill would have been cut off | Asked for Phase 4, for the live check and for the made-up cases, and approved the paid questions; keeps the sandbox password in their own `.env` |
+| 22 Dec | Phase 5: designed the workbench around the paper bill and a highlighter, then built the sign-in, the decision rules in the core, the claims API, the React app and its tests; used it in a browser with the pack's claims and fixed what that showed (signing out left the claim on the screen, evidence without the name of its document, technical wording in the rules' notes, a bill that adds up being called doubtful) | Asked for Phase 5 |
 | 22 Dec | Compared OpenAI, Gemini and Claude prices and India-residency options from the providers' own documentation; designed per-task model routes; built the provider-neutral LLM gateway core with tests; then compared Gemini models per task, built the Gemini adapter, timeouts and fallbacks, and checked Bedrock's India profiles with read-only AWS calls | Raised the cost question and asked for switchable providers; chose Gemini as the first provider; created and funded the key, kept it out of chat, and approved the live smoke test (3 calls, $0.0032) |
