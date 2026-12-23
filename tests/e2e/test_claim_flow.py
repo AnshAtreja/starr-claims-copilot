@@ -21,8 +21,11 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from claims_api.main import create_app
+from claims_core.contract import Decision
 from claims_core.ocr import Box, OcrPage, OcrWord
-from claims_core.ports import PageReader
+from claims_core.ports import PageReader, PolicyDirectory
+from claims_core.reconcile import Verdict
+from claims_infra.db.audit import verify_chain
 from claims_infra.db.bills_repo import PostgresBillRegister
 from claims_infra.db.claims_repo import (
     PROCESS_CLAIM,
@@ -31,6 +34,7 @@ from claims_infra.db.claims_repo import (
     create_claim,
     get_claim,
 )
+from claims_infra.db.decisions_repo import PUSH_DECISION, NewDecision, record_decision
 from claims_infra.db.pages_repo import load_pages
 from claims_infra.db.pool import Pool
 from claims_infra.queue import JobQueue
@@ -40,6 +44,8 @@ from claims_infra.storage import LocalStorage
 from claims_worker.calls import ClaimCallSink
 from claims_worker.context import Deps
 from claims_worker.process import WorkerContext, process_claim
+from claims_worker.push import SyncContext, push_decision
+from claims_worker.reconcile import reconcile
 
 type PoolFactory = Callable[[], AbstractAsyncContextManager[Pool]]
 
@@ -134,13 +140,15 @@ def settings_for(database_url: str, storage: Path, **overrides: Any) -> Settings
 
 
 async def work_one_job(settings: Settings, pool: Pool, ocr: StandInOcr,
-                       reader: PageReader | None = None) -> None:  # fmt: skip
+                       reader: PageReader | None = None,
+                       policies: PolicyDirectory | None = None) -> None:  # fmt: skip
     queue = JobQueue(pool, [PROCESS_CLAIM], owner="test")
     job = await queue.lease()
     assert job is not None
     async with httpx2.AsyncClient(trust_env=False) as client:
         storage = LocalStorage(Path(settings.storage_local_root))
-        deps = Deps(ocr, reader, BOOK, PostgresBillRegister(pool), concurrency=1)
+        deps = Deps(ocr, reader, BOOK, PostgresBillRegister(pool), policies=policies,
+                    concurrency=1)  # fmt: skip
         ctx = WorkerContext(pool, storage, client, deps, ClaimCallSink(), settings)
         await process_claim(job, ctx)
     await queue.complete(job)
@@ -337,5 +345,61 @@ def test_the_same_bill_under_a_second_claim_id_is_flagged_with_its_evidence(
                 assert events == [
                     "claim_received", "fraud_signals", "adjudicated", "draft_decision",
                 ]  # fmt: skip
+
+    asyncio.run(scenario())
+
+
+def test_a_claim_is_looked_up_in_the_core_decided_by_an_officer_and_delivered_once(
+    database_url: str, db: PoolFactory, tmp_path: Path, mock_core: Any
+) -> None:
+    settings, storage = settings_for(database_url, tmp_path), LocalStorage(tmp_path)
+    pdfs = {"bill.pdf": BILL_PDF, "summary.pdf": SUMMARY_PDF, "card.pdf": CARD_PDF}
+    core = mock_core.system
+    core.policies["SH-12345"] = {
+        "PolicyNumber": "SH-12345", "Plan": "SMART", "MemberName": "RAVI KUMAR",
+        "Age": "46", "Gender": "M", "DateOfBirth": "1980-05-01", "SumInsured": "100000",
+        "FirstPolicyStartDate": "2021-04-01",
+    }  # fmt: skip
+
+    async def scenario() -> None:
+        async with db() as pool:
+            claim_id = await queue_claim(pool, storage, "CLM-T3", pdfs, key="core")
+            await work_one_job(settings, pool, StandInOcr(), policies=mock_core.client)
+            async with pool.connection() as conn:
+                cursor = await conn.execute(
+                    "select id, decision, payable, member from adjudications"
+                )
+                draft = await cursor.fetchone()
+                assert draft is not None
+                # The core says Rs 1,00,000 where the card says 5,00,000: a room at 1% is Rs 1,000
+                # a day, so half of the room rent and of the doctor's fee is payable.
+                assert (draft["decision"], draft["payable"]) == ("partial", 2750)
+                assert draft["member"]["first_policy_start"] == "2021-04-01"
+                assert "sum insured" in draft["member"]["notes"][0]
+                decision_id = await record_decision(conn, NewDecision(
+                    claim_id, "user:asha", Decision.PARTIAL, draft["payable"], "As drafted",
+                    draft["id"],
+                ))  # fmt: skip
+
+            core.sessions.clear()  # the core restarts, and then an answer is lost on the way back
+            mock_core.wire.lose_answers = 2
+            queue = JobQueue(pool, [PUSH_DECISION], owner="test")
+            job = await queue.lease()
+            assert job is not None
+            await push_decision(job, SyncContext(pool, mock_core.client))
+            await queue.complete(job)
+
+            (made,) = core.submissions["CLM-T3"]
+            assert (made.decision, made.amount) == ("PARTIAL", 2750)
+            ((sent, comparison),) = await reconcile(pool, mock_core.client, days=1)
+            assert (sent.id, comparison.verdict) == (decision_id, Verdict.SAME)
+            async with pool.connection() as conn:
+                claim = await get_claim(conn, claim_id)
+                assert claim is not None
+                assert claim.status == "synced"
+                cursor = await conn.execute("select event_type from audit_events order by id")
+                events = [row["event_type"] for row in await cursor.fetchall()]
+                assert events[-3:] == ["draft_decision", "decided", "core_confirmed"]
+                assert await verify_chain(conn) is None
 
     asyncio.run(scenario())
