@@ -59,6 +59,7 @@ files = [
   "services/core-mock/src",
   "evals/src",
   "scripts",
+  "infra/aws",
 ]
 
 [[tool.mypy.overrides]]

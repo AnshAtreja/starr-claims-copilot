@@ -1,0 +1,364 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: The live link of the claims copilot - one small server in Mumbai. Deleting this stack removes all of it.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Gets a mail when the month's cost passes the budget. Empty means no budget.
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+
+Resources:
+  # --- The network: one subnet. The world reaches the web server's two ports, and nothing else.
+  Network:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/24
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+      Tags: [{ Key: Name, Value: starr-live }]
+  Internet:
+    Type: AWS::EC2::InternetGateway
+  InternetForNetwork:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Network, InternetGatewayId: !Ref Internet }
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Network
+      CidrBlock: 10.20.0.0/26
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: true # a new server needs the internet before it has its fixed address
+  Routes:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Network }
+  RouteOut:
+    Type: AWS::EC2::Route
+    DependsOn: InternetForNetwork
+    Properties: { RouteTableId: !Ref Routes, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Internet }
+  RoutesForSubnet:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref Subnet, RouteTableId: !Ref Routes }
+  Firewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Web traffic only, in and out. No SSH.
+      VpcId: !Ref Network
+      SecurityGroupIngress:
+        - { Description: https, IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { Description: "http, sent on to https", IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+      SecurityGroupEgress:
+        - { Description: https, IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { Description: "claim files on http addresses", IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+
+  # --- What the server itself may do in the account: read its own secrets, fetch its own two
+  # --- images, and be reached through Session Manager. It has no access keys.
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: "sts:AssumeRole" }]
+      Policies:
+        - PolicyName: only-what-the-server-needs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadItsSecrets
+                Effect: Allow
+                Action: ssm:GetParametersByPath
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/starr/live
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/starr/live/*
+              - Sid: SignInToTheImageRegistry
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*" # this action knows no narrower resource
+              - Sid: FetchItsImages
+                Effect: Allow
+                Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+                Resource: [!GetAtt AppImages.Arn, !GetAtt WebImages.Arn]
+              - Sid: BeManagedWithoutSsh
+                Effect: Allow
+                Action:
+                  - ssm:UpdateInstanceInformation
+                  - ssmmessages:CreateControlChannel
+                  - ssmmessages:CreateDataChannel
+                  - ssmmessages:OpenControlChannel
+                  - ssmmessages:OpenDataChannel
+                Resource: "*"
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref ServerRole] }
+
+  # --- What a deployment may do: upload the two images and run commands on this server. The owner's
+  # --- sign-in takes this role on for an hour; a build server could too, without any other right.
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement: [{ Effect: Allow, Principal: { AWS: !Ref AWS::AccountId }, Action: "sts:AssumeRole" }]
+      Policies:
+        - PolicyName: only-what-a-deployment-needs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: SignInToTheImageRegistry
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*" # this action knows no narrower resource
+              - Sid: UploadTheImages
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource: [!GetAtt AppImages.Arn, !GetAtt WebImages.Arn]
+              - Sid: RunCommandsOnThisServer
+                Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Server}
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript
+              - Sid: ReadWhatTheySaid
+                Effect: Allow
+                Action: ssm:GetCommandInvocation
+                Resource: "*" # nor does this one
+
+  # --- The images of the application, built and pushed by `live.py deploy`.
+  AppImages:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: starr/app
+      ImageTagMutability: IMMUTABLE # a version never changes once it is there
+      ImageScanningConfiguration: { ScanOnPush: true }
+      EmptyOnDelete: true
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules": [{"rulePriority": 1, "description": "keep the last five versions", "selection":
+          {"tagStatus": "any", "countType": "imageCountMoreThan", "countNumber": 5}, "action": {"type": "expire"}}]}
+  WebImages:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: starr/web
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      EmptyOnDelete: true
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules": [{"rulePriority": 1, "description": "keep the last five versions", "selection":
+          {"tagStatus": "any", "countType": "imageCountMoreThan", "countNumber": 5}, "action": {"type": "expire"}}]}
+
+  # --- The server. The database and the documents are on a disk of their own, so the server can be
+  # --- replaced and the data stays.
+  Data:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      AvailabilityZone: !GetAtt Subnet.AvailabilityZone
+      Size: 18
+      VolumeType: gp3
+      Encrypted: true
+      Tags: [{ Key: Name, Value: starr-live-data }, { Key: "starr:snapshots", Value: nightly }]
+  Server:
+    Type: AWS::EC2::Instance
+    DependsOn: [RouteOut, RoutesForSubnet]
+    Properties:
+      InstanceType: t4g.small
+      # Full speed for as long as it takes. Busy day and night, that is $1.54 a day more.
+      CreditSpecification: { CPUCredits: unlimited }
+      # Amazon Linux 2023 for arm64, 19 Dec 2026. Another image means another server: `live.py replace`.
+      ImageId: ami-07cfc74a73ccd946d
+      SubnetId: !Ref Subnet
+      SecurityGroupIds: [!Ref Firewall]
+      IamInstanceProfile: !Ref ServerProfile
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: 12, VolumeType: gp3, Encrypted: true }
+      MetadataOptions: # the role's temporary keys: only with a token, and out of a container's reach
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      Tags: [{ Key: Name, Value: starr-live }]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          # Runs once, when the server is new. It leaves behind Docker, swap, the data disk at
+          # /srv/starr, the secrets in memory at every start, and a watch over parts that hang.
+          set -euo pipefail
+          trap '/opt/aws/bin/cfn-signal --exit-code $? --stack ${AWS::StackName} --resource Ready --region ${AWS::Region}' EXIT
+          systemctl disable --now sshd # nobody signs in this way
+          dnf install --assumeyes aws-cfn-bootstrap docker amazon-ecr-credential-helper
+
+          dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none
+          chmod 600 /swapfile
+          mkswap /swapfile
+          swapon /swapfile
+          echo '/swapfile none swap defaults 0 0' >> /etc/fstab
+          echo 'vm.swappiness = 10' > /etc/sysctl.d/90-starr.conf
+          sysctl --load /etc/sysctl.d/90-starr.conf
+
+          volume=${Data}
+          disk=/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${!volume/-/}
+          until [ -e "$disk" ]; do sleep 2; done
+          blkid "$disk" || mkfs.xfs -L starr-data "$disk" # only a new disk is formatted
+          udevadm settle
+          mkdir -p /srv/starr /opt/starr
+          echo 'LABEL=starr-data /srv/starr xfs noatime,nofail 0 2' >> /etc/fstab
+          mount /srv/starr
+
+          compose=/usr/local/lib/docker/cli-plugins/docker-compose
+          mkdir -p "$(dirname $compose)"
+          curl --fail --silent --show-error --location --retry 5 --output $compose \
+            https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-aarch64
+          echo "e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce  $compose" | sha256sum --check
+          chmod +x $compose
+          mkdir -p /root/.docker # the server's role opens our image registry, so no login is stored
+          echo '{"credHelpers": {"${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com": "ecr-login"}}' \
+            > /root/.docker/config.json
+
+          cat > /usr/local/sbin/starr-secrets <<'END'
+          #!/usr/bin/python3
+          """Copies the secrets from Parameter Store into memory, one file each, for the app alone.
+          One that is not set is an empty file: the part that needs it then says so."""
+          import json, os, subprocess, time
+
+          FOLDER, APP = "/run/starr-secrets", 10001
+          NAMES = ("database_password", "database_url", "gemini_api_key", "core_soap_username", "core_soap_password")
+          READ = ["aws", "ssm", "get-parameters-by-path", "--region", "${AWS::Region}",
+                  "--path", "/starr/live", "--with-decryption", "--output", "json"]
+          while (answer := subprocess.run(READ, capture_output=True, text=True)).returncode:
+              print("Parameter Store does not answer yet:", answer.stderr.strip(), flush=True)
+              time.sleep(5)
+          found = {p["Name"].rsplit("/", 1)[1]: p["Value"] for p in json.loads(answer.stdout)["Parameters"]}
+          found["database_url"] = "postgresql://starr:" + found["database_password"] + "@db:5432/starr"
+          os.makedirs(FOLDER, mode=0o700, exist_ok=True)
+          for name in NAMES:
+              path = os.path.join(FOLDER, name)
+              with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o400), "w") as file:
+                  file.write(found.get(name, ""))
+              os.chown(path, APP, APP)
+          print("secrets set:", ", ".join(name for name in NAMES if found.get(name)))
+          END
+          chmod 700 /usr/local/sbin/starr-secrets
+          cat > /etc/systemd/system/starr-secrets.service <<'END'
+          [Unit]
+          Description=The claims copilot's secrets, from Parameter Store into memory
+          Wants=network-online.target
+          After=network-online.target
+          Before=docker.service
+          [Service]
+          Type=oneshot
+          RemainAfterExit=yes
+          ExecStart=/usr/local/sbin/starr-secrets
+          TimeoutStartSec=infinity
+          [Install]
+          WantedBy=multi-user.target
+          END
+          mkdir -p /etc/systemd/system/docker.service.d
+          cat > /etc/systemd/system/docker.service.d/starr.conf <<'END'
+          # No container starts before its disk and its secrets are there.
+          [Unit]
+          RequiresMountsFor=/srv/starr
+          Requires=starr-secrets.service
+          After=starr-secrets.service
+          END
+
+          cat > /etc/systemd/system/starr-heal.service <<'END'
+          [Unit]
+          Description=Restarts the parts of the claims copilot that no longer answer
+          After=docker.service
+          [Service]
+          Type=oneshot
+          ExecStart=/bin/sh -c 'docker ps --quiet --filter health=unhealthy | xargs --no-run-if-empty docker restart -t 10'
+          END
+          cat > /etc/systemd/system/starr-heal.timer <<'END'
+          [Timer]
+          OnBootSec=2min
+          OnUnitActiveSec=30s
+          AccuracySec=5s
+          [Install]
+          WantedBy=timers.target
+          END
+          systemctl daemon-reload
+          systemctl enable --now starr-secrets.service docker.service starr-heal.timer
+  DataForServer:
+    Type: AWS::EC2::VolumeAttachment
+    Properties: { InstanceId: !Ref Server, VolumeId: !Ref Data, Device: /dev/sdf }
+  Ready: # the stack is finished only when the server says that it is
+    Type: AWS::CloudFormation::WaitCondition
+    DependsOn: Server
+    CreationPolicy: { ResourceSignal: { Timeout: PT15M } }
+
+  # --- The address people use stays the same when the server is replaced. The name is a free one that
+  # --- says which address it stands for; a domain of our own would take its place in live.py.
+  Address:
+    Type: AWS::EC2::EIP
+    DependsOn: InternetForNetwork
+    Properties:
+      Domain: vpc
+      Tags: [{ Key: Name, Value: starr-live }]
+  AddressForServer:
+    Type: AWS::EC2::EIPAssociation
+    Properties: { AllocationId: !GetAtt Address.AllocationId, InstanceId: !Ref Server }
+
+  # --- Looking after itself until 31 Jan.
+  SnapshotRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement: [{ Effect: Allow, Principal: { Service: dlm.amazonaws.com }, Action: "sts:AssumeRole" }]
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSDataLifecycleManagerServiceRole
+  NightlySnapshots:
+    Type: AWS::DLM::LifecyclePolicy
+    Properties:
+      Description: Data disk of the claims copilot every night at 3 India time - the last five are kept
+      State: ENABLED
+      ExecutionRoleArn: !GetAtt SnapshotRole.Arn
+      PolicyDetails:
+        ResourceTypes: [VOLUME]
+        TargetTags: [{ Key: "starr:snapshots", Value: nightly }]
+        Schedules:
+          - Name: nightly
+            CreateRule: { Interval: 24, IntervalUnit: HOURS, Times: ["21:30"] }
+            RetainRule: { Count: 5 }
+            CopyTags: true
+  RestartWhenStuck:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The server's own check has failed for three minutes, so it is restarted
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed_Instance
+      Dimensions: [{ Name: InstanceId, Value: !Ref Server }]
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions: [!Sub "arn:${AWS::Partition}:automate:${AWS::Region}:ec2:reboot"]
+  Budget:
+    Type: AWS::Budgets::Budget
+    Condition: HasAlertEmail
+    Properties:
+      Budget:
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: 20, Unit: USD } # the server is expected to cost $14.60 a month
+        CostTypes: { IncludeCredit: false } # the credits pay, so counting them would always show 0
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+
+Outputs:
+  HostName: { Value: !Join ["", ["starr-claims.", !Join ["-", !Split [".", !Ref Address]], ".sslip.io"]] }
+  ServerId: { Value: !Ref Server }
+  DeployRole: { Value: !GetAtt DeployRole.Arn }
+  AppImage: { Value: !GetAtt AppImages.RepositoryUri }
+  WebImage: { Value: !GetAtt WebImages.RepositoryUri }

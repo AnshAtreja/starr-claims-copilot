@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 .PHONY: help install lint fmt typecheck test check data seed claims up down logs api worker web web-check \
-	web-types user core-mock core-sync reconcile core-check submit images eval \
+	web-types user core-mock core-sync reconcile core-check submit images deploy live-secrets eval \
 	eval-wording llm-check llm-smoke
 
 help: ## List targets
@@ -86,6 +86,12 @@ eval: ## Run the evals and write a report to evals/reports/ (replays recorded mo
 images: ## Build the two images that infra/compose.yaml runs (docs/deployment/on-prem.md)
 	docker build --file infra/app.Dockerfile --tag starr-copilot-app:latest .
 	docker build --file infra/web.Dockerfile --tag starr-copilot-web:latest .
+
+deploy: ## Build this folder's version and switch the live link to it (docs/deployment/aws.md)
+	uv run python infra/aws/live.py deploy
+
+live-secrets: ## Copy the Gemini key and the core's login from .env to AWS; only names are shown
+	uv run python infra/aws/live.py secrets
 
 eval-wording: ## Try the models on made-up wording that the claims pack never uses (replays: free)
 	uv run python -m claims_evals.wording $(ARGS)
