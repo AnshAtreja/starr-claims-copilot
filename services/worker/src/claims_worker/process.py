@@ -51,7 +51,7 @@ async def _process(job: Job, ctx: WorkerContext, claim_id: UUID) -> None:
             return  # idempotent: a re-delivered job for a finished claim does nothing
         await set_status(conn, claim_id, "processing", stage="intake", progress=5)
         file_rows = await get_files(conn, claim_id)
-    max_bytes = ctx.settings.eval_hook_max_file_mb * 1024 * 1024
+    max_bytes = ctx.settings.claim_max_file_mb * 1024 * 1024
     files = await fetch_files(ctx.pool, ctx.storage, ctx.client, claim_id, max_bytes=max_bytes)
     file_ids = {f.name: row.id for f, row in zip(files, file_rows, strict=True)}
     store = ClaimStore(ctx.pool, ctx.storage, claim_id, attempt=job.attempts, file_ids=file_ids)

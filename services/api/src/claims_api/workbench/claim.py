@@ -1,0 +1,78 @@
+"""One claim: what it says and where, its pages, its history, and processing it again."""
+
+import asyncio
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+
+from claims_api.runtime import RuntimeDep
+from claims_api.workbench.auth import CurrentUser, current_user
+from claims_api.workbench.claim_detail import claim_detail
+from claims_api.workbench.claim_dto import AuditEntry, ClaimDetail
+from claims_infra.db.audit import claim_events
+from claims_infra.db.claim_view import find_page_image, load_claim_record
+from claims_infra.db.claims_repo import get_claim, open_claim, retry_claim
+from claims_infra.documents.render import to_jpeg
+from claims_infra.errors import NotFailedError
+
+# A page's image never changes. "private": never kept by a shared cache such as a CDN.
+IMAGE_HEADERS = {"Cache-Control": "private, max-age=3600"}
+
+router = APIRouter(
+    prefix="/api/claims/{claim_id}", tags=["claims"], dependencies=[Depends(current_user)]
+)
+
+
+@router.get("")
+async def claim(claim_id: UUID, runtime: RuntimeDep) -> ClaimDetail:
+    async with runtime.pool.connection() as conn:
+        record = await load_claim_record(conn, claim_id)
+    if record is None:
+        raise _unknown_claim()
+    return claim_detail(record, runtime.rulebook)
+
+
+@router.post("/open", status_code=204)
+async def opened(claim_id: UUID, runtime: RuntimeDep, user: CurrentUser) -> None:
+    """The officer has the claim on their screen; if it was waiting, it is in review with them."""
+    async with runtime.pool.connection() as conn:
+        if await get_claim(conn, claim_id) is None:
+            raise _unknown_claim()
+        await open_claim(conn, claim_id, user_id=user.id, actor=user.actor)
+
+
+@router.post("/retry", status_code=204)
+async def retry(claim_id: UUID, runtime: RuntimeDep, user: CurrentUser) -> None:
+    async with runtime.pool.connection() as conn:
+        try:
+            await retry_claim(conn, claim_id, actor=user.actor)
+        except NotFailedError as exc:
+            raise HTTPException(409, "Only a claim that failed can be processed again") from exc
+
+
+@router.get("/audit")
+async def history(claim_id: UUID, runtime: RuntimeDep) -> list[AuditEntry]:
+    async with runtime.pool.connection() as conn:
+        events = await claim_events(conn, claim_id)
+    return [AuditEntry.model_validate(event) for event in events]
+
+
+@router.get(
+    "/pages/{page_id}/image",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}},
+)
+async def page_image(claim_id: UUID, page_id: UUID, runtime: RuntimeDep) -> Response:
+    """The page as it was read, straightened: the boxes fit this image. As a JPEG it is about a
+    fifth of the stored PNG, which matters over an office connection."""
+    async with runtime.pool.connection() as conn:
+        key = await find_page_image(conn, claim_id, page_id)
+    if key is None:
+        raise HTTPException(404, "There is no such page")
+    jpeg = await asyncio.to_thread(to_jpeg, await runtime.storage.get(key), 80)
+    return Response(jpeg, media_type="image/jpeg", headers=IMAGE_HEADERS)
+
+
+def _unknown_claim() -> HTTPException:
+    """A new one each time: Python would keep every traceback of an exception raised again."""
+    return HTTPException(404, "There is no such claim")

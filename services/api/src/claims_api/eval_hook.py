@@ -7,7 +7,8 @@ import structlog
 from fastapi import APIRouter, Depends, HTTPException
 
 from claims_api.eval_dto import EvalClaimAccepted, EvalClaimRequest, EvalClaimStatus, EvalResult
-from claims_api.eval_files import FileRefError, request_key, to_new_files
+from claims_api.eval_files import request_key, to_new_files
+from claims_api.files import FileRefError
 from claims_api.runtime import RuntimeDep
 from claims_core.contract import EvalStatus
 from claims_core.eval_result import eval_status
@@ -31,9 +32,9 @@ async def submit_claim(body: EvalClaimRequest, runtime: RuntimeDep) -> EvalClaim
     """Queues the claim and answers at once (200; the brief names no code and every client accepts
     200). Sending the same request again returns the same status URL."""
     settings = runtime.settings
-    if len(body.files) > settings.eval_hook_max_files:
-        raise HTTPException(422, f"at most {settings.eval_hook_max_files} files per claim")
-    max_bytes = settings.eval_hook_max_file_mb * 1024 * 1024
+    if len(body.files) > settings.claim_max_files:
+        raise HTTPException(422, f"at most {settings.claim_max_files} files per claim")
+    max_bytes = settings.claim_max_file_mb * 1024 * 1024
     try:
         files = await to_new_files(body.files, runtime.storage, max_bytes=max_bytes)
     except FileRefError as exc:

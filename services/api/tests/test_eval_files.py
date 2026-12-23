@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from claims_api.eval_dto import EvalClaimRequest, FileObject
-from claims_api.eval_files import FileRefError, request_key, safe_name, to_new_files
+from claims_api.eval_files import request_key, to_new_files
+from claims_api.files import FileRefError, safe_name
 from claims_infra.db.claims_repo import NewFile
 from claims_infra.storage import LocalStorage
 

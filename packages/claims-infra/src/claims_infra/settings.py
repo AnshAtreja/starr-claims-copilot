@@ -77,12 +77,15 @@ class Settings(BaseSettings):
     worker_page_concurrency: int = Field(default=4, ge=1)  # pages worked on at once per claim
     worker_poll_seconds: float = Field(default=1.0, gt=0)
 
-    eval_hook_enabled: bool = False
-    eval_hook_max_files: int = Field(default=20, ge=1)
-    eval_hook_max_file_mb: int = Field(default=15, ge=1)
+    claim_max_files: int = Field(default=20, ge=1)  # uploads and the eval hook
+    claim_max_file_mb: int = Field(default=15, ge=1)
 
-    jwt_secret: SecretStr = SecretStr("change-me")
-    seed_demo_users: bool = True
+    eval_hook_enabled: bool = False
+
+    seed_demo_users: bool = False  # creates the accounts whose passwords are in the README
+    # An officer who departs from the draft may not pay more than this; a supervisor may.
+    officer_limit_inr: Decimal = Field(default=Decimal(100000), ge=0)
+    turnaround_target_days: int = Field(default=4, ge=1)  # from receipt to decision
 
     @property
     def allowed_regions(self) -> frozenset[str]:

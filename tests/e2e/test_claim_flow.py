@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from claims_api.main import create_app
+from claims_api.workbench.demo_users import DEMO_USERS
 from claims_core.contract import Decision
 from claims_core.ocr import Box, OcrPage, OcrWord
 from claims_core.ports import PageReader, PolicyDirectory
@@ -404,3 +405,67 @@ def test_a_claim_is_looked_up_in_the_core_decided_by_an_officer_and_delivered_on
                 assert await verify_chain(conn) is None
 
     asyncio.run(scenario())
+
+
+def test_an_officer_uploads_reviews_and_decides_a_claim_in_the_workbench(
+    database_url: str, db: PoolFactory, tmp_path: Path
+) -> None:
+    """What the browser does, over HTTP: every value leads to its place on a page, and every action
+    is in the audit trail under the officer's name."""
+    settings = settings_for(database_url, tmp_path, seed_demo_users=True)
+    username, name, _, password = DEMO_USERS[0]
+    files = {"bill.pdf": BILL_PDF, "summary.pdf": SUMMARY_PDF, "card.pdf": CARD_PDF}
+
+    async def work() -> None:
+        async with db() as pool:
+            await work_one_job(settings, pool, StandInOcr())
+
+    with TestClient(create_app(settings), base_url="https://claims.example") as client:
+        client.post("/api/session", json={"username": username, "password": password})
+        uploaded = client.post(
+            "/api/claims",
+            data={"claim_id": "CLM-T5", "policy_number": "SH-12345", "network": "true"},
+            files=[("files", file) for file in files.items()],
+        )
+        claim_url = f"/api/claims/{uploaded.json()['id']}"
+        assert client.get(claim_url).json()["draft"] is None  # nobody has read it yet
+        asyncio.run(work())
+
+        (waiting,) = client.get("/api/claims").json()["items"]
+        assert (waiting["patient"], waiting["draft_payable"]) == ("Ravi Kumar", "5500.00")
+        assert client.post(f"{claim_url}/open").status_code == 204
+        claim = client.get(claim_url).json()
+        assert (claim["status"], claim["reviewer"]) == ("in_review", name)
+        pages = {page["id"]: page for page in claim["pages"]}
+        values = [field for field in claim["fields"] if field["value"] is not None]
+        assert len(values) >= len(EXPECTED_FIELDS)
+        lines = claim["adjudication"]["lines"]
+        assert [line["payable"] for line in lines] == ["4000.00", "1500.00"]
+        for item in (*values, *lines):
+            page, box = pages[item["source"]["page_id"]], item["source"]["box"]
+            assert 0 <= box["x0"] < box["x1"] <= page["width"], item
+            assert 0 <= box["y0"] < box["y1"] <= page["height"], item
+        for line in lines:  # the clause a line was placed under can be read in full
+            clause = claim["adjudication"]["clauses"][line["citation"]["clause_id"]]
+            assert line["citation"]["quote"] in clause
+
+        bill = claim["pages"][0]
+        image = client.get(f"{claim_url}/pages/{bill['id']}/image")
+        assert image.headers["content-type"] == "image/jpeg"
+        with Image.open(io.BytesIO(image.content)) as shown:
+            assert shown.size == (bill["width"], bill["height"])  # so the boxes fit it
+
+        decided = client.post(f"{claim_url}/decisions", json={"action": "pay", "amount": "5500"})
+        assert decided.status_code == 201
+        assert client.get("/api/claims").json()["counts"] == {
+            "open": 0, "processing": 0, "decided": 1,
+        }  # fmt: skip
+        history = client.get(f"{claim_url}/audit").json()
+        assert all(event["intact"] for event in history)
+        assert [(event["event_type"], event["actor"]) for event in history] == [
+            ("claim_received", name),
+            ("adjudicated", "system:worker"),
+            ("draft_decision", "system:worker"),
+            ("claim_opened", name),
+            ("decided", name),
+        ]
