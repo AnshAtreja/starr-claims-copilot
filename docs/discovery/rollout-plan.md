@@ -42,11 +42,12 @@ gaps; core double-postings.
 | LLM misreads a clause or invents a category | Medium | High | LLM never computes money; citations verified verbatim; unverifiable answers go to an officer; cached answers for consistency |
 | Rule interpretation differs from Starr's practice (rounding, approve vs partial) | Medium | High | Rulesets signed off by the head of claims; versioned; gold set expanded from historical claims |
 | Core system slow, flaky or sessions expiring | High | Medium | Outbox, retries with backoff and jitter, single-flight re-login, circuit breaker, `RequestId` idempotency, re-login before the session limit, nightly reconciliation |
+| A claim drafted while the core is down misses a waiting period, because only the core knows when a policy started. In the claims pack that is 11 of 60 claims, ₹6,48,300 | Medium | High | The draft says that the waiting periods are not verified, and in the pilot an officer approves every draft; whether such a claim should wait for the core instead is discovery question 18 |
 | Scope changes mid-pilot | High | Medium | Rules as versioned configuration; evals as the regression net; change log per release |
 | Automation bias (officers rubber-stamp drafts) | Medium | High | Flags demand an explicit acknowledgement; random QA sampling; override reasons reviewed weekly |
 | Officer distrust or low adoption | Medium | High | Every number explainable on screen; champions among the pilot officers; weekly feedback loop |
 | Data residency or privacy breach | Low | Very high | India hosting; residency guard in the LLM gateway; PII-free logs; encryption at rest; access audit |
-| Prompt injection inside a document | Low | Medium | Documents treated as data; the LLM cannot change rules or decisions; injected text is surfaced as a warning |
+| Prompt injection inside a document | Low | Medium | Every prompt marks document text as data, and no model computes an amount or picks a decision. What remains is a wrong reading or category for that claim: OCR reads every page too, a test bill line that gives orders goes to an officer (`make eval-wording`), and in the pilot an officer approves every draft |
 | Model or vendor change shifts behaviour | Medium | Medium | Pinned model ids; evals gate every model or prompt change |
 
 ## 4. Data residency approach

@@ -34,5 +34,13 @@ plain-text contract instead of a WSDL
 ([`../integration/core-soap-contract.md`](../integration/core-soap-contract.md)). It matches what
 we built for: expiring sessions (5 minutes or 25 calls), 2-6 s latency and an idempotency key
 (`RequestId`). The port's member lookup becomes `get_policy`, after the `GetPolicy` operation.
-The decision stands: the adapter targets the published contract, the mock mirrors it for tests
-and fault drills, and the owner runs the live smoke test.
+The decision stands: the adapter targets the published contract, and the mock mirrors it for tests
+and fault drills.
+
+As built in Phase 4, there is one adapter, the SOAP client, and it talks to either core; the mock is
+a server with the same contract, not a second adapter. The port became two, one per use:
+`PolicyDirectory` and `DecisionLedger` (ADR-0010).
+
+The live check on the evening of 22 Dec found that one thing was read wrongly: the core names plans
+by a code (`SMART`), not as the ID card prints them. Where the contract is silent, the mock now
+answers as the sandbox does.

@@ -12,7 +12,7 @@ with retries and progress. Volume is ~40,000 claims a month, about 2,000 per wor
 Use a `jobs` table in Postgres. Workers claim jobs with `SELECT ... FOR UPDATE SKIP LOCKED`, hold
 a lease with an expiry, retry with exponential backoff and full jitter, and dead-letter after a
 maximum number of attempts. Jobs are enqueued in the same transaction as the state change that
-causes them. Pushes to the core use a transactional outbox table on the same principle.
+causes them. Pushes to the core use a transactional outbox on the same principle.
 
 ## Consequences
 - No lost or phantom jobs: a claim row and its job commit or roll back together.
@@ -34,5 +34,8 @@ causes them. Pushes to the core use a transactional outbox table on the same pri
   worker, and a crashed worker's job returns to the queue within 5 minutes.
 - Every lease carries a random token (a fencing token). Complete, fail and extend match on it,
   so a worker whose lease expired and was taken over cannot overwrite the new holder's result.
+- The outbox is the `jobs` table itself (Phase 4): a decision and its `push_decision` job are written
+  in one transaction. A separate table would have needed the same leases, retries and dead letter
+  (ADR-0010). Each worker process leases only its own kinds of job.
 - Failures that cannot pass on a retry (a corrupt file, an invalid LLM configuration, a residency
   breach, an HTTP 404) are dead-lettered at once; others retry up to five times.

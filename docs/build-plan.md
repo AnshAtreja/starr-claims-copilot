@@ -29,7 +29,7 @@ Phase 7 hardens a running system instead of deploying for the first time.
 | 1. Ingestion and extraction | Turn uploaded files into structured, source-linked fields | M2, eval hook | Done 22 Dec |
 | 2. Adjudication | Compute the payable amount with a reason on every line | M3 | Done 22 Dec |
 | 3. Fraud signals | Catch the four planted fraud patterns, with evidence | M4 | Done 22 Dec |
-| 4. Core integration | Push decisions safely to the legacy SOAP core | M6 | Contract published; planned |
+| 4. Core integration | Push decisions safely to the legacy SOAP core | M6 | Done 22 Dec |
 | 5. Workbench and audit | Officers can trust a number, decide and be accountable | M5, G2 | Planned |
 | 6. Change request | Ship the client's mid-week change safely | M7 | Unlocks Wed 23 Dec, 10:00 |
 | 7. Deploy and harden | The live link survives evaluation unattended | G1, live link | AWS access works (22 Dec); next: walking skeleton |
@@ -96,8 +96,17 @@ Phase 7 hardens a running system instead of deploying for the first time.
   for the 5-minute / 25-call limit; retries on `SYSTEM_BUSY` and timeouts; circuit breaker;
   `RequestId` idempotency; transactional outbox; reconciliation; the core mock mirrors the
   contract and injects faults.
-- **Exit criteria:** adapter tests green under injected faults; the owner's live smoke test
-  against the sandbox passes.
+- **Exit criteria:** adapter tests green under injected faults; a live check against the sandbox
+  passes.
+- **Status (22 Dec):** done. The live check found one difference, the core's names for the plans,
+  now fixed ([contract](integration/core-soap-contract.md), last section). The tests cover expired
+  and dropped sessions, a busy core, lost answers, broken replies, a refused login, an outage, and a
+  crash between the core's answer and our record of it. A lost answer, an outage or that crash still
+  leaves one submission in the core. A drill with the real processes was cut short by a restart of
+  the machine itself: both decisions waiting for the core were delivered once after it.
+  Reconciliation is on demand; scheduling it comes with the deployment.
+- **Also (22 Dec):** the model tasks that no claim of the pack needs were tried for the first time,
+  on 24 made-up cases (`make eval-wording`). All 24 answers were right.
 
 ### Phase 5: Workbench and audit
 
@@ -118,9 +127,10 @@ Phase 7 hardens a running system instead of deploying for the first time.
 ### Phase 7: Deploy and harden (parallel track)
 
 - **Scope:** AWS account baseline (MFA, budget alerts); one free-tier-eligible t4g.small in
-  Mumbai ([`deployment/aws.md`](deployment/aws.md)); Compose; TLS; backups; eval hook enabled;
-  all 60 claims through the live URL; failure drills (kill a worker, core down, slow core); a
-  credit forecast to 31 Jan.
+  Mumbai ([`deployment/aws.md`](deployment/aws.md)); Compose; TLS; backups; eval hook enabled; the
+  sandbox instead of the mock core (`CORE_USE_MOCK=false`); one core sync process that restarts by
+  itself, and a nightly `make reconcile`; all 60 claims through the live URL; failure
+  drills (kill a worker, core down, slow core); a credit forecast to 31 Jan.
 - **Exit criteria:** the live link works from an incognito window; drills recover; the
   remaining credits cover the instance until 31 Jan.
 

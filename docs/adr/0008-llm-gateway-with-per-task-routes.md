@@ -107,7 +107,10 @@ and, for production volume, compare an OpenAI or Bedrock route. Image token coun
 model, so only the evals' measured cost per claim counts.
 
 Measured on the pack, about 5 pages a claim: ₹0.43 a claim. 2 of the 286 pages were re-read, not
-15%, and no clause question needed a model.
+15%, and no clause question needed a model. With the core's policy dates 8 of the 60 claims ask one,
+at ₹0.73 each: ₹0.52 a claim, and less in practice, because equal questions share one answer. Five
+questions with made-up treatments cost ₹0.60 to ₹1.57 each: the less obvious the case, the longer the
+model reasons. Placing 19 unfamiliar bill lines in one call cost ₹0.20 (`make eval-wording`).
 
 ## Alternatives considered
 - **Hard-code one vendor:** simplest, but every cost or residency change becomes a rewrite.

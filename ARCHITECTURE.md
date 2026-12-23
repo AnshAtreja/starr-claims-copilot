@@ -47,7 +47,7 @@ flowchart LR
     CADDY["Caddy<br/>TLS + static SPA"]
     API["API (FastAPI)<br/>workbench + eval hook"]
     WP["Worker: claim pipeline<br/>OCR, extraction, rules, fraud"]
-    WS["Worker: core sync<br/>outbox delivery + reconcile"]
+    WS["Worker: core sync<br/>delivers decisions, one at a time"]
     PG[("Postgres<br/>state, job queue, audit log")]
     FS[("Document store<br/>originals + page images")]
   end
@@ -70,10 +70,10 @@ flowchart LR
 |---|---|---|
 | `apps/web` | Officer workbench: queue, claim view with source highlights, adjudication lines with citations, flags, approve/override, audit timeline, metrics | React, Vite, TypeScript, TanStack Query, Tailwind |
 | `services/api` | Thin HTTP layer: auth, claims and decisions API, uploads, eval hook, metrics | FastAPI |
-| `services/worker` | Claim pipeline stages; core-sync outbox; reconciliation; periodic jobs | asyncio workers on the Postgres queue |
-| `services/core-mock` | Mirror of the published core contract (`Login`, `GetPolicy`, `SubmitClaimDecision`, `GetClaimStatus`) with latency, session limits and fault injection | FastAPI + lxml |
+| `services/worker` | Two processes, each taking its own kind of job: the claim pipeline, and the core sync that delivers decisions; the reconciliation command | asyncio workers on the Postgres queue |
+| `services/core-mock` | Mirror of the published core contract (`Login`, `GetPolicy`, `SubmitClaimDecision`, `GetClaimStatus`) with latency, session limits and fault injection; shares no code with our client | FastAPI |
 | `packages/claims-core` | Pure domain: models, rules engine, fraud detectors, field resolution, policy clause index | Python, pydantic |
-| `packages/claims-infra` | Adapters: SQLAlchemy repositories, job queue, storage, Tesseract OCR, LLM gateway, SOAP client, audit writer, settings | SQLAlchemy, httpx2, lxml, provider SDKs (adapters only) |
+| `packages/claims-infra` | Adapters: Postgres repositories, job queue, storage, Tesseract OCR, LLM gateway, SOAP client, audit writer, settings | psycopg, httpx2, provider SDKs (adapters only) |
 | Postgres | System of record, job queue, audit log, bill register | Postgres 17 |
 | Document store | Original files (content-addressed by SHA-256) and rendered page images | Local volume (VM/on-prem) or S3 ap-south-1 |
 
@@ -88,14 +88,15 @@ stateDiagram-v2
   failed --> processing: manual retry
   ready --> in_review: officer opens the claim
   in_review --> decided: approve or override (reason required on override)
-  decided --> synced: core acknowledged the decision
-  decided --> sync_retrying: timeout, fault or expired session
+  decided --> synced: the core confirmed the decision
+  decided --> sync_retrying: the core did not answer, or refused it
   sync_retrying --> synced
+  synced --> decided: the officer changes the decision
   synced --> [*]
 ```
 
 Eval hook status mapping: `received` → `queued`; `processing` → `processing`; `ready`,
-`in_review`, `decided`, `synced` → `ready`; `failed` → `failed`.
+`in_review`, `decided`, `synced`, `sync_retrying` → `ready`; `failed` → `failed`.
 
 ## 5. Processing pipeline
 
@@ -105,8 +106,8 @@ concurrently inside a stage (bounded semaphore), every stage writes a `stage_run
 for the latency metrics), and every decision writes an audit event.
 
 Built by 22 Dec: 1-7 in Phase 1 (dedupe is done inside resolve), 8 and 10 in Phase 2 (the member
-snapshot is saved with the adjudication it was used for), 9 in Phase 3. Still to come: the core
-lookup in stage 8 (Phase 4) and uploads from the workbench in stage 1 (Phase 5). A retried claim
+snapshot is saved with the adjudication it was used for), 9 in Phase 3, the core lookup of stage 8
+in Phase 4. Still to come: uploads from the workbench in stage 1 (Phase 5). A retried claim
 reloads its pages, OCR words, page types and readings from Postgres and runs only what is missing
 (`services/worker/src/claims_worker/checkpoint.py`). The worker extends its job lease with a
 heartbeat while a claim runs, and every lease carries a fencing token, so a worker that lost its
@@ -121,7 +122,7 @@ lease can no longer complete or fail the job.
 | 5 | extract | Vision LLM with a per-type JSON schema; each value grounded to OCR boxes | yes | `extracted_fields`, `line_items` | model + prompt version + image hash |
 | 6 | dedupe | Duplicate pages inside the claim excluded from totals | - | `pages.duplicate_of` | deterministic |
 | 7 | resolve | One value per field across documents, with candidates, chosen source and reason | - | resolved facts | deterministic |
-| 8 | member | Core lookup (Phase 4): plan, DOB, sum insured, first policy start date; ID card as unverified fallback | - | `adjudications.member` | policy no |
+| 8 | member | The core's record of the policy: plan, sum insured, DOB, first policy start date; the ID card when the core does not answer. An unknown policy, or another person's, is a problem for an officer | - | `adjudications.member` | policy no |
 | 9 | fraud | Register the claim's bills and find them in earlier claims; four detectors → signals with evidence. Runs before the decision, which a signal turns into `query` | - | `bill_register`, `fraud_signals` | claim + the bill's position in it |
 | 10 | adjudicate | Bill lines → policy categories by the wording table, or by the LLM with a verified clause citation; rules engine → payable per line with steps and citations; draft decision | fallback | `adjudications`, `adjudication_lines`, claim status `ready` | inputs hash + ruleset and wording versions |
 
@@ -179,18 +180,21 @@ adjudication and the documents' problems into the draft decision.
 | 11 | `CO_PAY` (6.1) | After all deductions and sub-limits: Senior 20%; Smart 10% if aged 61+ at admission; Family none; rounded half-up |
 | 12 | `SUM_INSURED_CAP` (1.3) | Cap at the sum insured |
 
-Waiting periods need the first policy start date, which only the core system knows. Until the
-core adapter lands (Phase 4) rules 1 and 2 record a note, "not verified", instead of guessing.
+Waiting periods need the first policy start date, which only the core system knows. When it did not
+answer, or was not asked (the evals without `--core`), rules 1 and 2 record a note, "not verified",
+instead of guessing.
 
-**Decision:** `reject` when an eligibility rule fails (payable 0); `query` when the documents
+**Decision:** `reject` when an eligibility rule fails (payable 0), whatever the rules left open
+about the rest of the claim, unless the documents themselves are in doubt; `query` when the documents
 are inconsistent (clause 7.4: lines do not add up to the total, discharge before admission, room
-line not rate × days, two copies of a bill differ) or something needs an officer (a line the
+line not rate × days, two copies of a bill differ), when the core system does not know the policy
+or has it under another person's name, or when something needs an officer (a line the
 rules could not place, a clause question not settled, an unreadable amount); the payable is
 still computed so the officer sees it. Otherwise `approve` when the payable is at least 95% of
-billed (calibrated on the gold set, set in the ruleset), else `partial`. A claim whose plan
-cannot be read is `query` with nothing computed. Reasons follow the insurer's wording: why the
-claim is queried, then what set the amount ("Cataract sub-limit INR 30,000 (clause 4.3); Co-pay
-20% (clause 6.1)", or "Payable as per policy").
+billed (calibrated on the gold set, set in the ruleset), else `partial`. A claim whose plan neither
+the core nor the ID card gives is `query` with nothing computed. Reasons follow the insurer's
+wording: why the claim is queried, then what set the amount ("Cataract sub-limit INR 30,000 (clause
+4.3); Co-pay 20% (clause 6.1)", or "Payable as per policy").
 
 **Worked example (CLM003, Smart Health, sum insured ₹10,00,000):** the room is charged at
 ₹18,000/day for 6 days against a limit of 1% of sum insured = ₹10,000/day. Room ₹1,08,000 →
@@ -201,18 +205,21 @@ each line, not the total, is what the gold set does: on CLM010 the lines give �
 where one rounding of the total would give ₹44,144 (data findings, section 7).
 
 **Where the LLM helps, and how it is contained:** placing bill wording the table does not know
-("bystander food" → diet charges for attendant, 5.1) and answering clause questions (is "renal
-calculi" a 3.2 condition; was it an accident, 3.1; is it excluded, 5.2). A question is asked only
-when its answer can change the outcome: 3.1 and 3.2 only inside their waiting periods, 5.2 only
-when the table spots a hint. The model returns a proposal with a clause id, a quote and a
-confidence; `claims_core.citations` accepts it only if the quote is in that clause's text (case
-and spacing ignored), the clause is the one the category or question belongs to, the quote
+("bystander food" → diet charges for attendant, 5.1) and answering the clause questions it cannot (is
+a wrist fracture a 3.2 condition; was it an accident, 3.1; is it excluded, 5.2). The table itself
+knows that "renal calculi" are kidney stones. A question is asked only when its answer can change the
+outcome: 3.1 and 3.2 only inside their waiting periods, 5.2 only when the table spots a hint, and
+nothing once the table finds a condition that 3.2 rejects. The model returns a proposal with a clause
+id, a quote and a confidence; `claims_core.citations` accepts it only if the quote is in that clause's
+text (case and spacing ignored), the clause is the one the category or question belongs to, the quote
 contains the clause's words for that category or the item it names, a named item is on the
-clause's list, and the confidence is at least 0.7. Anything else, or a model outage, sends the
+clause's list, and the confidence is at least 0.7. An accepted answer carries the item as the ruleset
+spells it, because the rules look it up there. Anything else, or a model outage, sends the
 line or question to an officer with the reason. Only bill line descriptions and treatment
 details (diagnosis, ICD-10 code, procedure; the hospital only for an exclusion question) reach
 the model: no patient details, dates or amounts. Replies are cached by request, so a retried
-claim gets the same answers at no cost.
+claim gets the same answers at no cost. The claims pack needs few of these answers, so
+`make eval-wording` tries the rest on made-up wording (`evals/labels/unfamiliar_wording.yaml`).
 
 **Rulesets** are versioned YAML at `rulesets/`, one file per plan version (`smart-2026.1.yaml`)
 with an effective date, every parameter filed under its clause, and the clause index of the
@@ -261,46 +268,59 @@ OCR; for amounts, dates and ages, no choice between the two readings may make th
 
 ## 9. Core system integration (SOAP)
 
-The sandbox publishes its contract, transcribed in
+Built in Phase 4 and checked against the insurer's sandbox the same day (22 Dec); the reasons are in
+ADR-0010. The sandbox publishes its contract, transcribed with what it leaves open in
 [`docs/integration/core-soap-contract.md`](docs/integration/core-soap-contract.md): `Login`,
-`GetPolicy`, `SubmitClaimDecision` and `GetClaimStatus` over SOAP 1.1 at `POST /core`, 2-6 s
-responses, and sessions that expire after 5 minutes or 25 calls.
+`GetPolicy`, `SubmitClaimDecision` and `GetClaimStatus` over SOAP 1.1 at `POST /core`, 2-6 s a call,
+and sessions that end after 5 minutes or 25 calls.
 
-- A `CoreClient` port (`get_policy`, `submit_decision`, `get_claim_status`) with two adapters:
-  the real SOAP client (httpx2 + lxml) and the mock, which mirrors the published contract.
-- **Sessions:** lazy login; each worker process counts its calls and the token's age and logs in
-  again after 20 calls or 4.5 minutes; on `SESSION_EXPIRED`, one single-flight re-login shared by
-  concurrent callers, then one retry.
-- **Retries:** exponential backoff with full jitter on timeouts, 5xx and `SYSTEM_BUSY`; a per-call
-  timeout above the 6 s worst case; a circuit breaker so a dead core degrades the pipeline (member
-  data from the ID card, marked unverified) instead of stalling it. `POLICY_NOT_FOUND` and
-  `INVALID_REQUEST` are never retried.
-- **Idempotency:** every submission carries `RequestId = sha256(claim_id + decision_id)`, and the
-  core returns the first result for a repeated `RequestId`. The transactional outbox guarantees
-  at-least-once delivery, so a re-send after a timeout gets the original `ReferenceNumber` back
-  instead of creating a second submission.
-- **Reconciliation:** a periodic job compares our decided claims with `GetClaimStatus` and repairs
-  drift (missing or mismatched), writing audit events.
+- **One client, two ports.** `SoapCore` (`claims_infra/core_system/`) implements both ports of
+  `claims_core.ports`: `PolicyDirectory` (who is insured, asked by the claim pipeline) and
+  `DecisionLedger` (submit a decision, read it back, used by the core sync). `CORE_USE_MOCK` chooses
+  the insurer's core or the mock; the mock is never sent the insurer's password.
+- **Plan names:** the ID card says "Starr Smart Health", the core says `SMART`. Each ruleset lists the
+  names its plan goes by, so a name in another system is data, not code.
+- **Sessions:** one per process, replaced after 20 calls or 4.5 minutes, so a normal call never
+  meets an expired one. On `SESSION_EXPIRED`, all waiting callers share one new login and the call
+  is made again.
+- **Retries:** up to 4 attempts with exponential backoff and full jitter after a timeout (15 s), a
+  lost connection, an unreadable reply or `SYSTEM_BUSY`. A fault about the request itself is raised
+  at once. After 5 failures in a row a circuit breaker stops the calls and lets one through every
+  30 s to look. A refused login opens it at once.
+- **Delivering a decision:** the officer's decision, a `push_decision` job, the claim's status and
+  the audit event are one transaction, so the `jobs` table is the outbox. One separate process
+  delivers the jobs one at a time, in the order decided, and skips a decision that a later one
+  replaced. A job that fails is run again for about a day, at most 10 minutes apart, while the claim
+  shows `sync_retrying`; then it is dead, with an error in the log and an audit event.
+- **Delivering it once:** the decision's own id is the `RequestId`, for which the core returns the
+  first result. So a call whose answer was lost is simply made again, by the client or by a later
+  run of the job, even after a crash.
+- **Reconciliation** (`make reconcile`, on demand) compares the last 7 days' decisions with
+  `GetClaimStatus`. A decision the core does not have, or for which it still holds our earlier one,
+  is sent again with its own `RequestId`. Anything else that differs (a reference or an amount we
+  never sent) is listed for a person and never overwritten. Both write audit events.
+- **When the core is down,** claims go on with the ID card, and the draft says that the waiting
+  periods are not verified. The officer must heed that note: 11 of the pack's 60 claims are inside
+  one (discovery question 18). Decisions wait in the queue. Nothing is lost and nobody waits.
 
 ```mermaid
 sequenceDiagram
-  participant W as Core-sync worker
-  participant O as Outbox (Postgres)
-  participant S as Session manager
+  participant O as Officer
+  participant P as Postgres
+  participant W as Core sync
   participant C as SOAP core
-  W->>O: lease next pending message
-  W->>S: get session
-  S->>C: Login (only if no valid token)
-  C-->>S: SessionToken
-  W->>C: SubmitClaimDecision(RequestId = key, ...)
-  C-->>W: Fault: SESSION_EXPIRED
-  W->>S: refresh (single-flight)
-  S->>C: Login
+  O->>P: decision + push_decision job + audit event (one transaction)
+  W->>P: lease the job
+  W->>C: Login (only without a fresh session)
+  C-->>W: SessionToken
+  W->>C: SubmitClaimDecision(RequestId = decision id)
+  C-->>W: fault SESSION_EXPIRED
+  W->>C: Login
   W->>C: SubmitClaimDecision(same RequestId)
-  C--xW: timeout (ambiguous)
+  C--xW: timeout: did the core take it?
   W->>C: SubmitClaimDecision(same RequestId)
-  C-->>W: original ReferenceNumber and Status
-  W->>O: mark confirmed + audit event
+  C-->>W: the first ReferenceNumber
+  W->>P: core reference, claim synced, audit event
 ```
 
 ## 10. Eval hook (contract kept exactly)
@@ -308,8 +328,8 @@ sequenceDiagram
 Enabled only when `EVAL_HOOK_ENABLED=true`.
 
 - `POST /api/eval/claims` with `{"claim_id", "policy_number", "files": ["<url>", ...],
-  "network": true}` downloads the files (https only, public addresses only, size and type
-  limits), queues the claim and returns `{"status_url"}`.
+  "network": true}` queues the claim and returns `{"status_url"}`. The worker downloads the files
+  (public addresses only, with size and type limits).
 - `GET <status_url>` returns `{"status": "queued|processing|ready|failed", "result":
   {"decision": "approve|partial|reject|query", "payable_amount", "fields": {"patient_name",
   "admission_date", "discharge_date", "diagnosis", "total_billed"}, "fraud_flags": [...]}}`.
@@ -336,7 +356,8 @@ erDiagram
   line_items ||--o{ adjudication_lines : priced_by
   claims ||--o{ fraud_signals : raises
   claims ||--o{ decisions : records
-  decisions ||--o| core_outbox : delivers
+  adjudications |o--o{ decisions : drafts
+  decisions ||--|| jobs : delivered_by
   claims ||--o{ stage_runs : timed_by
   claims ||--o{ llm_calls : costs
   claims ||--o{ audit_events : audited_by
@@ -353,9 +374,8 @@ erDiagram
 | `adjudications` | One row per distinct claim, inputs hash, ruleset version and wording version: member snapshot (plan, sum insured, age at admission, first policy start, each with its source), clause answers and how each was settled, billed, payable, decision, reasons, clauses, claim-level steps, findings |
 | `adjudication_lines` | Per line: page and position, description, category with its source and citation, billed, payable, ordered steps `{rule_id, clause_id, note, before, after}` |
 | `fraud_signals` | Per signal: code, detector version, reason, evidence (JSONB: label, value, page, field) |
-| `decisions` | System and human decisions: actor, decision, payable, reason, override-of |
-| `core_outbox` | Pushes to the core: idempotency key (unique), payload, status, attempts, next attempt, core reference |
-| `jobs` | Queue: kind, payload, status, attempts, run-after, lease owner and expiry, last error, idempotency key |
+| `decisions` | What officers decided: actor, decision, payable, reason, the draft it was made on, whether a later decision replaced it, and the core's reference and status once it is delivered. Its id is the core's `RequestId`; the copilot's own drafts stay in `adjudications` |
+| `jobs` | Queue, and outbox to the core: kind (`process_claim`, `push_decision`), payload, status, attempts, run-after, lease owner and expiry, last error, idempotency key |
 | `stage_runs` | Per stage: start, end, duration, attempt, error |
 | `llm_calls` | Provider and model, task, region, prompt version, tokens, cost, latency, outcome (ok, cache hit, invalid output, incomplete, provider error) with its reason, request hash |
 | `bill_register` | Every bill presented, in the order first presented: the sender's claim id and the bill's position in it, hospital, bill no, policy no, stay, total; indexed by bill no and by policy and stay. Seeded bills have no `claims` row |
@@ -367,8 +387,8 @@ Built in migration `0001_phase1.sql`: `claims`, `claim_files`, `pages`, `extract
 `line_items`, `jobs`, `stage_runs`, `llm_calls`, `llm_replies` and `audit_events`. Built in
 `0002_adjudication.sql`: `adjudications` and `adjudication_lines` (a retried claim upserts the
 same row; a new ruleset version adds one beside it). Built in `0004_fraud.sql`: `bill_register` and
-`fraud_signals`. The other tables arrive with their phases. Migrations are plain SQL, applied once
-each under an advisory lock by whichever process starts first.
+`fraud_signals`; in `0005_decisions.sql`: `decisions`. `users` arrives with the workbench. Migrations
+are plain SQL, applied once each under an advisory lock by whichever process starts first.
 
 ## 12. Security, privacy and residency
 
@@ -380,8 +400,11 @@ each under an advisory lock by whichever process starts first.
   pilot runs synthetic data on global endpoints as a documented exception. ADR-0004 lists which
   providers can process in India and the production order (Bedrock India inference profiles,
   OpenAI's India project for `gpt-6-luna`, Vertex AI in Mumbai, or a self-hosted model).
-- **Untrusted input:** SSRF-safe downloader; file type sniffing and size limits; documents are
-  data, never instructions, and no model output can change a rule or a decision.
+- **Untrusted input:** SSRF-safe downloader; file type sniffing and size limits; every prompt marks
+  document text as data, never instructions. No model computes an amount or picks a decision, so the
+  most a document could talk one into is a wrong reading, category or clause answer about its own
+  claim. Against that: OCR reads every page too, a quote must match its clause, and in the pilot an
+  officer approves every draft.
 - **Access:** officer accounts with hashed passwords, short-lived JWTs, roles (officer,
   supervisor, admin); overrides above a configurable amount need a supervisor.
 - **Audit:** append-only and hash-chained; the application role cannot update or delete audit
@@ -417,7 +440,7 @@ each under an advisory lock by whichever process starts first.
 | Model access | One gateway, a `provider:model` route per task | One vendor's SDK; a hosted router | Price is set by tier and residency by provider; fallbacks ride out outages; evals compare routes (ADR-0008) |
 | Adjudication | Deterministic engine, LLM for semantic mapping | LLM computes the amount | Money must be reproducible, testable and auditable |
 | Fraud signals | Rules over two independent readings; a signal only asks for an officer | A fraud score; asking a model "is this fraud?" | Explainable and reproducible; a misread digit accuses no one (ADR-0009) |
-| Core integration | Outbox + idempotency + reconcile | Synchronous call from the UI | The core is slow and sessions expire; officers must not wait on it |
+| Core integration | Outbox + idempotency + reconcile | Synchronous call from the UI | The core is slow and sessions expire; officers must not wait on it (ADR-0010) |
 | Frontend | React SPA | Next.js | Internal tool behind a login; static files; nothing extra to run |
 | Deployment | One VM + Compose | Kubernetes, PaaS | Mumbai residency, on-prem parity, cost, operable by a small team |
 | Rules | Versioned YAML + code | Hard-coded; a rules product (Drools) | Fast change requests, reproducible history, small rule surface |

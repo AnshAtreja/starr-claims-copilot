@@ -47,10 +47,11 @@ Other costs over the period: a 30 GB gp3 volume (about $4), one public IPv4 addr
 ($0.005 an hour, about $5) and EBS snapshots for backups (under $1). Data out stays within the
 always-free allowance. **Total with t4g.small: about $21, roughly a fifth of the credits.**
 
-Fitting in 2 GiB: one pipeline worker with OCR concurrency 1, a small Postgres
-(`shared_buffers=128MB`) and a 2 GiB swap file. We measure memory under the eval load before
-deciding on anything bigger. `WORKER_CONCURRENCY=1` suits two cores and also keeps claims in the
-order received, so of two copies of a bill the later claim is the one flagged (ADR-0009).
+Fitting in 2 GiB: one pipeline worker with OCR concurrency 1, the core sync (a small second process,
+34 MB on the development Mac), a small Postgres (`shared_buffers=128MB`) and a 2 GiB swap file. We
+measure memory under the eval load before deciding on anything bigger. `WORKER_CONCURRENCY=1` suits
+two cores and also keeps claims in the order received, so of two copies of a bill the later claim is
+the one flagged (ADR-0009).
 
 ## Access without long-lived keys
 

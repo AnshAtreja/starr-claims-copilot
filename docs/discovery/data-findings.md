@@ -39,7 +39,7 @@ telephone charges, cosmetic charges); 5.2 exclusions (cosmetic treatment, self-i
 treatment outside India); 7.4 duplicate, altered or inconsistent documents are investigated.
 
 The ID card shows member, policy no, plan, DOB and sum insured, but **not** the first policy start
-date. Waiting periods therefore need the core system.
+date. Waiting periods therefore need the core system (section 9).
 
 ## 3. Gold set (first 20 claims)
 
@@ -165,10 +165,9 @@ All 286 files of the 60 claims were rendered and read with Tesseract (about 17 s
   categorisation call is made. OCR alone misreads some (for example "mpfants" for implants),
   which the table does not guess at: the line goes to the model task or an officer. Real
   hospitals word bills freely, which is what the categorisation task is for.
-- **No gold claim raises a clause question.** The first policy start date is known only to the
-  core system, so the waiting periods (3.1, 3.2) cannot be checked from the documents, and no
-  gold claim has an exclusion hint. Those paths are tested with synthetic cases until the core
-  adapter (Phase 4) supplies the date.
+- **No gold claim raises a clause question from its documents alone.** The first policy start date is
+  known only to the core system, so the waiting periods (3.1, 3.2) cannot be checked, and no gold
+  claim has an exclusion hint. With the core's dates two gold claims do raise one (section 9).
 
 ## 8. What the fraud labels showed (Phase 3, 22 Dec)
 
@@ -205,3 +204,34 @@ was checked on the page image. Most were OCR misreads. Seven are really printed 
 - **Names separate cleanly, ages do not.** A misread name still scores 0.67 or more against the
   right one, and the two wrong names score 0.18 and 0.40. A misread digit can turn an age into any
   other, so an age counts only when both readers saw it.
+
+## 9. What the core's records add (22 Dec)
+
+We looked up the policies of all 60 claims in the insurer's sandbox and ran the claims again with its
+records (`make eval ARGS="--core"`).
+
+- **The core knows every policy, and agrees with the documents.** 58 policies stand behind the 60
+  claims. Name, date of birth and sum insured match the ID cards on every claim. The plan does too, once
+  its code (`SMART`, `FAMILY`, `SENIOR`) is known.
+- **Only the core shows how young a policy is.** 19 of the 60 claims were admitted within 24 months of
+  the first policy start, one of them (CLM055) on day 16.
+- **11 of those 19 are for a condition listed in clause 3.2, so nothing is payable:** CLM029, CLM030,
+  CLM037, CLM038, CLM040, CLM041, CLM045, CLM049, CLM051, CLM055 and CLM059. From the documents alone
+  they would pay ₹6,48,300. Nine are rejected. CLM041 and CLM049 stay queries, at ₹0, because their
+  documents are in doubt as well (section 8).
+- **The other eight ask the clause question:** is the treatment one of the listed conditions? The
+  wording table does not know these treatments, so the model is asked: CLM009, CLM010, CLM021, CLM022,
+  CLM025, CLM034, CLM039 and CLM056. They come down to three different questions, and equal questions
+  share one recorded answer.
+- **The model answered all three correctly,** each with the clause quoted word for word, for ₹2.19 in
+  all (Gemini 4 Neon). One answer named the clause "Clause 3.2" instead of "3.2", and our check refused
+  it, so three claims went to an officer. We now read the number out of the name; the quote is checked
+  as strictly as before.
+- **With the core's dates the gold claims stay at 20/20,** decisions and payables, and the fraud flags
+  at 7 of 7. This run used the sandbox's answers of the same evening, replayed by the mock core.
+- **The gold set fits the rule but does not prove it.** The insurer pays CLM009 (₹1,00,080) and
+  CLM010 (₹44,145), both young policies with a condition that is not listed. Its five claims with a
+  listed one were all admitted 24 months or more after the start. CLM016 was admitted exactly 24
+  months to the day, and its label is a query for its discharge date that still works out ₹40,000, so
+  that day counts as covered, as in our rule. None of the 11 is in the gold set: see question 17 in
+  [`discovery.md`](discovery.md).

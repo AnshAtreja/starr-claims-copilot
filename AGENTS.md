@@ -159,7 +159,9 @@ from the OpenAPI schema.
   expiry, slow responses, transient errors, duplicate submissions).
 - A contract test pins the eval hook request and response shapes.
 - Run `make eval` after any change to prompts, extraction, rules or fraud logic, and commit the
-  updated report under `evals/reports/`.
+  updated report under `evals/reports/`. The claims pack needs few answers from the adjudication
+  models, so after a change to their prompts, their routes or the citation check, run
+  `make eval-wording` as well.
 
 ## 8. Git and documentation
 
@@ -189,8 +191,10 @@ from the OpenAPI schema.
 | Auto-format | `make fmt` |
 | Get the claims pack into `data/raw/` | `make data` |
 | Run the stack | `make up` / `make down` |
-| Register the pack's bills for duplicate detection | `make seed` |
-| Evals | `make eval` |
+| Load the pack's bills (duplicate detection) and members (mock core) | `make seed` |
+| Run the mock core, and the process that delivers decisions to the core | `make core-mock`, `make core-sync` |
+| Compare our decisions with the core's | `make reconcile` |
+| Evals on the claims pack; the adjudication models on made-up wording | `make eval`; `make eval-wording` |
 
 Adding a dependency: `uv add --package <member> <dep>` (for example `--package claims-infra`),
 then `make install`. A plain `uv sync` installs only the root project and uninstalls the

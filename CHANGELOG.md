@@ -5,6 +5,13 @@ Notable changes, newest first. Format based on [Keep a Changelog](https://keepac
 ## [Unreleased]
 
 ### Changed
+- The worker asks the insurer's core system for the member's plan, sum insured, date of birth and
+  first policy start, so the waiting periods (3.1, 3.2) are now checked. When the core does not
+  answer, the ID card is used, as before.
+- `make seed` also writes the pack's members to the mock core's policy file (`data/work/`).
+- Eval reports list the claims that a clause rejects, with what would have been paid otherwise, and
+  say whether the core was asked. With `--core` a report has a name of its own.
+- Log lines written while a job runs carry its job, claim and stage.
 - Gemini 3.5 Flash-Lite reads the pages by default, with Gemini Helium as its fallback
   (`LLM_ROUTE_EXTRACT_PAGE`). On the 60-claim pack both read every page alike, at ₹0.43 a claim
   against ₹2.70 (ADR-0008).
@@ -14,6 +21,21 @@ Notable changes, newest first. Format based on [Keep a Changelog](https://keepac
   on the development Mac.
 
 ### Fixed
+- An accepted model answer names the item in the policy's own words. Before, "Cataract" did not
+  count as "cataract", so an officer overriding the waiting period would have seen a payable without
+  the cataract sub-limit: ₹65,000 instead of ₹40,000 on a made-up claim. Found by
+  `make eval-wording`.
+- The room for a model's answer about bill lines grows with the bill. Before, a bill with more than
+  about 33 lines that the wording table does not know would have been cut off, and all of them sent
+  to an officer.
+- A model's answer that names its clause "Clause 3.2" counts as citing 3.2. Before, it was refused
+  although its quote was right, and three claims of the pack went to an officer. Found with the first
+  answers of a real model to a clause question.
+- The core's names for the plans (`SMART`, `FAMILY`, `SENIOR`) match their rulesets. Before, the plan
+  on the ID card was used instead, with a note. Found by calling the insurer's sandbox.
+- A claim that a clause rejects stays rejected when another question about it is open, and no model is
+  asked that question. Before, a hernia operation 16 days after the policy started was a `query`,
+  because nobody had settled whether it was an accident.
 - A claim with one of the brief's five fields on no document (for example no readable bill) is now
   a `query` with the reason. Before, a claim without a bill came out as `partial` with ₹0.
 
@@ -23,6 +45,25 @@ Notable changes, newest first. Format based on [Keep a Changelog](https://keepac
   section 8).
 
 ### Added
+- `make eval-wording` tries the model tasks that no claim of the pack needs (unfamiliar bill lines,
+  was it an accident, is it excluded) on 24 made-up cases in `evals/labels/unfamiliar_wording.yaml`.
+  Each answer scores right, left to an officer, or wrong.
+- Core integration (Phase 4, M6): a SOAP client for the published contract with one session per
+  process, renewed after 20 calls or 4.5 minutes; retries with backoff and jitter on a busy core, a
+  lost answer or a broken reply; a circuit breaker; and no retry of a request the core refuses.
+  `CORE_USE_MOCK` chooses the insurer's core or the mock (ADR-0010).
+- Officers' decisions (migration `0005_decisions.sql`), each saved with the job that delivers it.
+  `make core-sync` runs the process that sends them to the core, once each and in order: the
+  decision's id is the `RequestId`.
+- `make reconcile` compares the last days' decisions with the core's, sends again what the core does
+  not have, and lists what differs for a person.
+- Two reasons for a query: the core has no policy with the claim's number, and the policy is another
+  member's in the core.
+- `services/core-mock`: a mock of the core with expiring sessions, 2 to 6 second answers, faults on
+  demand and one submission per `RequestId` (`make core-mock`). Where the contract is silent it
+  answers as the insurer's sandbox does.
+- `make core-check` calls the core in every way we use it and prints its replies with the values
+  masked; `make eval ARGS="--core"` runs the evals with the core's records.
 - Fraud signals (Phase 3, M4): `duplicate_bill`, `impossible_dates`, `total_mismatch` and
   `name_age_mismatch`, one module each, with evidence that points to the page and field. A signal
   makes the decision a `query` under clause 7.4 and never changes the amount; it is raised only
