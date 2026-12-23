@@ -14,6 +14,10 @@ from claims_infra.adjudication.schemas import UNKNOWN, LinePlacements
 from claims_infra.llm.gateway import LlmGateway
 from claims_infra.llm.types import LlmRequest, LlmTask, TextPart
 
+# An answer takes about 62 tokens a line. A reply that is cut off is useless and sends every line
+# to an officer, so a line gets twice that, and the model's own reasoning some room.
+REPLY_TOKENS, REPLY_TOKENS_PER_LINE = 1024, 128
+
 
 class LlmLineCategoriser:
     def __init__(self, gateway: LlmGateway) -> None:
@@ -30,7 +34,7 @@ class LlmLineCategoriser:
             prompt_version=prompts.CATEGORISE_VERSION,
             instructions=prompts.categorise_instructions(ruleset),
             parts=(TextPart(prompts.bill_lines_data([line.description for line in lines])),),
-            max_output_tokens=2048,
+            max_output_tokens=REPLY_TOKENS + REPLY_TOKENS_PER_LINE * len(lines),
         )
         result = await self._gateway.run(request, LinePlacements)
         proposals: list[LineProposal | None] = [None] * len(lines)

@@ -6,7 +6,9 @@ import typing
 from decimal import Decimal
 from pathlib import Path
 
-from claims_core.adjudication import BillLine, Question, Treatment
+import pytest
+
+from claims_core.adjudication import BillLine, ClauseAnswer, Question, Treatment
 from claims_core.categories import LineCategory
 from claims_core.citations import verify_answer, verify_line
 from claims_infra.adjudication import prompts
@@ -81,6 +83,25 @@ def test_lines_go_to_the_model_as_data_and_answers_map_back_by_number() -> None:
     assert "450" not in data.text  # amounts, names and dates never leave for categorising
 
 
+def test_a_bill_line_may_cite_its_clause_in_words() -> None:
+    answers = {"lines": [
+        {"line": 1, "category": "non_payable", "item": "diet charges for attendant",
+         "clause_id": "Clause 5.1", "quote": "diet charges for attendant", "confidence": 0.9},
+    ]}  # fmt: skip
+    provider = FakeProvider("fake", "in", [reply(answers)])
+    lines = [line(0, "Bystander food")]
+    proposals = asyncio.run(LlmLineCategoriser(gateway(provider)).categorise(lines, SMART))
+    assert verify_line(lines[0], proposals[0], SMART).category is LineCategory.NON_PAYABLE
+
+
+def test_a_long_bill_gets_room_for_an_answer_on_every_line() -> None:
+    provider = FakeProvider("fake", "in", [reply({"lines": []})])
+    lines = [line(n, f"Blood test {n}") for n in range(200)]
+    asyncio.run(LlmLineCategoriser(gateway(provider)).categorise(lines, SMART))
+    _, request = provider.calls[0]
+    assert request.max_output_tokens > 200 * 62  # what Flash-Lite took a line on 22 Dec 2026
+
+
 def test_no_lines_means_no_call() -> None:
     provider = FakeProvider("fake", "in", [])
     assert asyncio.run(LlmLineCategoriser(gateway(provider)).categorise([], SMART)) == []
@@ -108,6 +129,28 @@ def test_a_clause_question_carries_its_clause_and_only_the_treatment() -> None:
     assert isinstance(data, TextPart)
     assert "ureteric calculus" in data.text
     assert "City Care" not in data.text  # the hospital is sent only for the 5.2 question
+
+
+def typhoid_is_not_listed(clause_id: str) -> ClauseAnswer:
+    answer = {"applies": False, "item": None, "clause_id": clause_id, "confidence": 1.0,
+              "quote": "payable only after 24 months of continuous coverage"}  # fmt: skip
+    interpreter = LlmClauseInterpreter(gateway(FakeProvider("fake", "in", [reply(answer)])))
+    treatment = Treatment("Typhoid fever", "A01.0", "Medical management", None)
+    proposal = asyncio.run(interpreter.interpret(Question.LISTED_CONDITION, treatment, SMART))
+    return verify_answer(Question.LISTED_CONDITION, proposal, SMART)
+
+
+@pytest.mark.parametrize("written", ["3.2", "Clause 3.2", "clause 3.2."])
+def test_a_clause_is_its_number_however_the_model_writes_it(written: str) -> None:
+    """Gemini's first real answers named the same clause "3.2" twice and "Clause 3.2" once."""
+    settled = typhoid_is_not_listed(written)
+    assert (settled.applies, settled.source) == (False, "model (verified)")
+
+
+@pytest.mark.parametrize("written", ["Clause 4.1", "Clause 3", "the waiting period clause"])
+def test_a_quote_that_is_not_in_the_clause_it_names_is_refused(written: str) -> None:
+    settled = typhoid_is_not_listed(written)
+    assert (settled.applies, settled.source) == (None, "model (not verified)")
 
 
 def test_the_exclusion_question_also_sends_where_the_treatment_happened() -> None:
