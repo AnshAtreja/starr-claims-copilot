@@ -152,6 +152,18 @@ def test_the_metrics_count_first_decisions_and_why_drafts_were_changed(workbench
     assert sum(day["decided"] for day in found["daily"]) == 2
 
 
+def test_an_answer_that_was_already_known_costs_nothing(workbench: Any) -> None:
+    workbench.sign_in("nisha")
+    claim_id = workbench.claim("CLM-T1")
+    for outcome in ("ok", "cache_hit"):  # both rows carry the price of the first call
+        workbench.run(lambda conn, outcome=outcome: conn.execute(
+            "insert into llm_calls (claim_id, task, model, region, prompt_version, outcome,"
+            " cost_usd, latency_ms) values (%s, 'interpret_clause', 'm', 'r', 'v1', %s, 0.01, 1)",
+            (claim_id, outcome),
+        ))  # fmt: skip
+    assert workbench.client.get("/api/metrics").json()["cost_per_claim_inr"] == "0.88"
+
+
 def test_metrics_of_an_empty_database_are_empty_not_an_error(workbench: Any) -> None:
     workbench.sign_in()
     found = workbench.client.get("/api/metrics", params={"days": 7}).json()

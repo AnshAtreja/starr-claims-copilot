@@ -62,6 +62,7 @@ _COST = """
 select coalesce(sum(l.cost_usd), 0) as cost_usd
   from llm_calls l join claims c on c.id = l.claim_id
  where c.created_at > now() - make_interval(days => %(days)s)
+   and l.outcome <> 'cache_hit'  -- its row carries the first call's price, but nothing was paid
 """
 _REASONS = """
 select reason_code, count(*) as decisions from decisions
@@ -102,7 +103,7 @@ class Metrics:
     slowest_s: float | None  # nine in ten claims are decided faster than this
     handling_s: float | None  # median, from opening a claim to deciding it
     processing_s: float | None  # median, the copilot's own work on a claim
-    cost_usd: Decimal  # all model calls for the claims received
+    cost_usd: Decimal  # what was paid for the model calls of the claims received
     reasons: dict[str, int] = field(default_factory=dict)  # why decisions departed from the draft
     daily: list[Day] = field(default_factory=list)
 
