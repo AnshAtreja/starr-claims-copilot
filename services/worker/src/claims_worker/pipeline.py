@@ -8,6 +8,8 @@ runner runs the same stages in memory.
 import time
 from collections.abc import Awaitable, Callable, Sequence
 
+from structlog.contextvars import bound_contextvars
+
 from claims_worker.context import ClaimRun, Deps, StageContext, StageResult
 from claims_worker.stages import (
     adjudicate,
@@ -47,7 +49,8 @@ async def run_pipeline(
     results: list[StageResult] = []
     for name, stage in stages:
         started = time.perf_counter()
-        result = await stage(ctx)
+        with bound_contextvars(stage=name):  # on every log line the stage writes
+            result = await stage(ctx)
         claim.stage_ms[name] = round((time.perf_counter() - started) * 1000)
         results.append(result)
         if on_stage is not None:

@@ -3,12 +3,21 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from structlog.contextvars import get_contextvars
 
 from claims_infra.download import DownloadError
-from claims_infra.errors import DocumentError, LlmConfigError, ProviderError, ResidencyError
+from claims_infra.errors import (
+    CoreRejectedError,
+    CoreUnavailableError,
+    DocumentError,
+    LlmConfigError,
+    ProviderError,
+    ResidencyError,
+)
 from claims_infra.llm.gateway import LlmCall
+from claims_infra.queue import Job
 from claims_worker.calls import ClaimCallSink, current_claim
-from claims_worker.main import is_retryable
+from claims_worker.jobs import is_retryable, serve
 
 
 @pytest.mark.parametrize(
@@ -20,6 +29,8 @@ from claims_worker.main import is_retryable
         (DownloadError("HTTP 404", retryable=False), False),
         (DownloadError("HTTP 503", retryable=True), True),
         (ProviderError("HTTP 429", retryable=True), True),
+        (CoreRejectedError("INVALID_REQUEST"), False),
+        (CoreUnavailableError("SYSTEM_BUSY"), True),
         (ConnectionResetError(), True),
     ],
 )
@@ -48,3 +59,38 @@ def test_model_calls_are_filed_under_the_claim_that_made_them() -> None:
     assert [c.task for c in sink.take(first)] == ["a", "c"]
     assert [c.task for c in sink.take(second)] == ["b"]
     assert sink.take(first) == []
+
+
+class TwoJobs:
+    """A queue that holds one job for each of two claims."""
+
+    lease_s = 300
+
+    def __init__(self) -> None:
+        self.waiting = [Job(n, "test", {"claim_id": f"claim-{n}"}, 1, 5, "lease") for n in (1, 2)]
+
+    async def lease(self) -> Job | None:
+        return self.waiting.pop() if self.waiting else None
+
+    async def complete(self, job: Job) -> None:
+        return None
+
+
+def test_log_lines_written_during_a_job_name_its_claim_and_no_other() -> None:
+    named: dict[str, object] = {}
+
+    async def work(job: Job) -> None:
+        await asyncio.sleep(0.01)  # both jobs are now running
+        named[job.payload["claim_id"]] = get_contextvars()["claim_id"]
+        if len(named) == 2:
+            stop.set()
+
+    async def give_up(job: Job, error: str) -> None:
+        raise AssertionError(error)
+
+    async def scenario() -> None:
+        await serve(TwoJobs(), work, give_up, at_once=2, poll_s=0.01, stop=stop)  # type: ignore[arg-type]
+
+    stop = asyncio.Event()
+    asyncio.run(scenario())
+    assert named == {"claim-1": "claim-1", "claim-2": "claim-2"}

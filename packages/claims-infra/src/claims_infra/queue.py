@@ -2,7 +2,7 @@
 
 - Enqueue in the same transaction as the change that causes the job, so neither exists alone.
 - Workers lease one job at a time with SELECT ... FOR UPDATE SKIP LOCKED: two workers never get
-  the same job, and nobody waits on a locked row.
+  the same job, and nobody waits on a locked row. Each worker takes only the kinds it names.
 - A lease expires: a job whose worker died comes back to the queue by itself. A live worker
   extends its lease with a heartbeat, so a long claim is never handed to a second worker.
 - Every lease carries a fresh token, and complete, fail and extend match on it: a worker whose
@@ -13,7 +13,7 @@
 
 import random
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -52,13 +52,26 @@ async def enqueue(
     return int(row["id"]) if row else None
 
 
+async def requeue(conn: Conn, idempotency_key: str) -> bool:
+    """Puts a finished or dead job back, to run again from its first attempt. False when there is
+    nothing to put back: it is still queued or running, or never existed."""
+    cursor = await conn.execute(
+        "update jobs set status = 'queued', attempts = 0, run_after = now(), last_error = null,"
+        " updated_at = now() where idempotency_key = %s and status in ('done', 'dead')"
+        " returning id",
+        (idempotency_key,),
+    )
+    return await cursor.fetchone() is not None
+
+
 _LEASE = """
 update jobs set status = 'running', attempts = attempts + 1, lease_owner = %(lease)s,
        lease_expires_at = now() + make_interval(secs => %(seconds)s), updated_at = now()
  where id = (
        select id from jobs
-        where (status = 'queued' and run_after <= now())
-           or (status = 'running' and lease_expires_at < now())
+        where kind = any(%(kinds)s)
+          and ((status = 'queued' and run_after <= now())
+               or (status = 'running' and lease_expires_at < now()))
         order by run_after, id
         for update skip locked
         limit 1)
@@ -70,6 +83,7 @@ class JobQueue:
     def __init__(
         self,
         pool: AsyncConnectionPool[Any],
+        kinds: Sequence[str],
         *,
         owner: str,
         lease_s: int = 300,
@@ -77,13 +91,15 @@ class JobQueue:
         max_delay_s: float = 600.0,
         rng: Callable[[], float] = random.random,
     ) -> None:
-        self._pool, self._owner, self.lease_s = pool, owner, lease_s
+        self._pool, self._kinds, self._owner, self.lease_s = pool, list(kinds), owner, lease_s
         self._base, self._cap, self._rng = base_delay_s, max_delay_s, rng
 
     async def lease(self) -> Job | None:
         token = f"{self._owner}/{secrets.token_hex(6)}"
         async with self._pool.connection() as conn:
-            cursor = await conn.execute(_LEASE, {"lease": token, "seconds": self.lease_s})
+            cursor = await conn.execute(
+                _LEASE, {"kinds": self._kinds, "lease": token, "seconds": self.lease_s}
+            )
             row = await cursor.fetchone()
         if row is None:
             return None

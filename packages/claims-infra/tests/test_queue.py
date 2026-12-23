@@ -8,13 +8,14 @@ from typing import Any
 import pytest
 
 from claims_infra.db.pool import Pool
-from claims_infra.queue import JobQueue, enqueue
+from claims_infra.queue import JobQueue, enqueue, requeue
 
 type PoolFactory = Callable[[], AbstractAsyncContextManager[Pool]]
 
 
 def queue(pool: Pool, **kwargs: Any) -> JobQueue:
-    return JobQueue(pool, owner="test", rng=lambda: 0.0, **kwargs)  # no jitter: retry at once
+    # no jitter: retry at once
+    return JobQueue(pool, ["test"], owner="test", rng=lambda: 0.0, **kwargs)
 
 
 async def add(pool: Pool, n: int = 1, **kwargs: Any) -> list[int | None]:
@@ -115,6 +116,41 @@ def test_an_expired_lease_is_taken_over_and_the_old_holder_is_fenced_off(db: Poo
     asyncio.run(scenario())
 
 
+def test_a_worker_leases_only_the_kinds_of_job_it_takes(db: PoolFactory) -> None:
+    async def scenario() -> None:
+        async with db() as pool:
+            async with pool.connection() as conn:
+                await enqueue(conn, "other", {})
+            assert await queue(pool).lease() is None
+            job = await JobQueue(pool, ["test", "other"], owner="both").lease()
+            assert job is not None
+            assert job.kind == "other"
+
+    asyncio.run(scenario())
+
+
+def test_only_a_job_that_is_over_can_be_put_back(db: PoolFactory) -> None:
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as conn:
+            await enqueue(conn, "test", {}, idempotency_key="k", max_attempts=1)
+            await conn.commit()
+            assert not await requeue(conn, "k")  # still waiting
+            q = queue(pool)
+            job = await q.lease()
+            assert job is not None
+            assert not await requeue(conn, "k")  # running
+            await conn.commit()
+            assert await q.fail(job, "boom", retryable=True)
+            assert await requeue(conn, "k")  # dead
+            await conn.commit()
+            again = await q.lease()
+            assert again is not None
+            assert again.attempts == 1  # a fresh set of attempts
+            assert not await requeue(conn, "unknown")
+
+    asyncio.run(scenario())
+
+
 def test_enqueue_with_the_same_idempotency_key_adds_one_job(db: PoolFactory) -> None:
     async def scenario() -> list[int | None]:
         async with db() as pool:
@@ -125,5 +161,5 @@ def test_enqueue_with_the_same_idempotency_key_adds_one_job(db: PoolFactory) -> 
 
 @pytest.mark.parametrize(("attempts", "ceiling"), [(1, 5), (2, 10), (3, 20), (8, 600), (20, 600)])
 def test_backoff_doubles_up_to_a_cap(attempts: int, ceiling: float) -> None:
-    q = JobQueue(None, owner="test", rng=lambda: 1.0)  # type: ignore[arg-type]
+    q = JobQueue(None, [], owner="test", rng=lambda: 1.0)  # type: ignore[arg-type]
     assert q.backoff_s(attempts) == ceiling

@@ -70,8 +70,9 @@ async def _process(job: Job, ctx: WorkerContext, claim_id: UUID) -> None:
         )
 
 
-async def mark_failed(ctx: WorkerContext, claim_id: UUID, error: str) -> None:
+async def mark_failed(job: Job, error: str, ctx: WorkerContext) -> None:
     """Dead-lettered: the claim shows `failed` and goes to an operator, with an audit event."""
+    claim_id = UUID(str(job.payload["claim_id"]))
     async with ctx.pool.connection() as conn, conn.transaction():
         await set_status(conn, claim_id, "failed", error=error)
         await append_event(

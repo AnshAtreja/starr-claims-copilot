@@ -24,7 +24,13 @@ from claims_api.main import create_app
 from claims_core.ocr import Box, OcrPage, OcrWord
 from claims_core.ports import PageReader
 from claims_infra.db.bills_repo import PostgresBillRegister
-from claims_infra.db.claims_repo import NewClaim, NewFile, create_claim, get_claim
+from claims_infra.db.claims_repo import (
+    PROCESS_CLAIM,
+    NewClaim,
+    NewFile,
+    create_claim,
+    get_claim,
+)
 from claims_infra.db.pages_repo import load_pages
 from claims_infra.db.pool import Pool
 from claims_infra.queue import JobQueue
@@ -129,7 +135,7 @@ def settings_for(database_url: str, storage: Path, **overrides: Any) -> Settings
 
 async def work_one_job(settings: Settings, pool: Pool, ocr: StandInOcr,
                        reader: PageReader | None = None) -> None:  # fmt: skip
-    queue = JobQueue(pool, owner="test")
+    queue = JobQueue(pool, [PROCESS_CLAIM], owner="test")
     job = await queue.lease()
     assert job is not None
     async with httpx2.AsyncClient(trust_env=False) as client:
