@@ -55,9 +55,15 @@ def decide(adjudication: Adjudication, claim: ClaimInput) -> Outcome:
     reasons = (*queries, *(amounts or (AS_PER_POLICY,)))  # a queried claim still shows its basis
     if queries:
         return Outcome(Decision.QUERY, payable, reasons, clauses)
-    threshold = adjudication.billed * claim.ruleset.decision.approve_min_percent / 100
-    decision = Decision.APPROVE if payable >= threshold and payable > 0 else Decision.PARTIAL
+    share = claim.ruleset.decision.approve_min_percent
+    decision = approve_or_partial(payable, adjudication.billed, share)
     return Outcome(decision, payable, reasons, clauses)
+
+
+def approve_or_partial(payable: Decimal, billed: Decimal, min_percent: Decimal) -> Decision:
+    """What paying this much of the bill is called: small deductions still count as approved."""
+    enough = payable > 0 and payable >= billed * min_percent / 100
+    return Decision.APPROVE if enough else Decision.PARTIAL
 
 
 def undecided(reason: str, problems: Sequence[Problem], signals: Sequence[Signal]) -> Outcome:
