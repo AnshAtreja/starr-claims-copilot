@@ -72,10 +72,12 @@ async def save_ocr(conn: Conn, page_id: UUID, page: OcrPage) -> None:
     )
 
 
-async def save_class(conn: Conn, page_id: UUID, doc_type: DocType, classified_by: str) -> None:
+async def save_class(
+    conn: Conn, page_id: UUID, doc_type: DocType, *, classified_by: str, notes: list[str]
+) -> None:
     await conn.execute(
-        "update pages set doc_type = %s, classified_by = %s where id = %s",
-        (doc_type.value, classified_by, page_id),
+        "update pages set doc_type = %s, classified_by = %s, notes = %s where id = %s",
+        (doc_type.value, classified_by, notes, page_id),
     )
 
 

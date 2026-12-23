@@ -95,8 +95,9 @@ class ClaimStore:
         for page in run.pages:
             if page.doc_type is not None:
                 await save_class(
-                    conn, self.page_ids[page.page_id], page.doc_type, page.classified_by
-                )
+                    conn, self.page_ids[page.page_id], page.doc_type,
+                    classified_by=page.classified_by, notes=page.notes,
+                )  # fmt: skip
 
     async def _save_readings(self, conn: Conn, run: ClaimRun) -> None:
         for page in run.pages:

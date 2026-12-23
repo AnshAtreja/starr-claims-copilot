@@ -58,6 +58,13 @@ test("a value that was hard to read says so, and one that was not found too", as
   expect(papers.getByText("Not found")).toBeVisible();
 });
 
+test("what is not sure about a page stands next to the amount, once", async () => {
+  const notes = ["no model could read some pages, so their values are less sure"];
+  open({ ...CLAIM, pages: CLAIM.pages.map((page) => ({ ...page, notes })) });
+  const draft = within(await screen.findByRole("region", { name: "The copilot's draft" }));
+  expect(draft.getByText(/^No model could read some pages/)).toBeVisible();
+});
+
 test("opening a claim is told to the server once", async () => {
   const { server, user } = open(CLAIM);
   await user.click(await screen.findByRole("button", { name: "ID card" }));

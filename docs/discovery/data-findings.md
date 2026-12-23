@@ -125,7 +125,8 @@ All 286 files of the 60 claims were rendered and read with Tesseract (about 17 s
 
 - **Page types:** 72 bills, 60 ID cards, 60 discharge summaries, 60 prescriptions and 34 lab
   reports. Keyword rules classify 285 of 286 pages confidently; the one unsure page is CLM020's
-  handwritten prescription photo, which is what the model fallback is for.
+  handwritten prescription photo, which is what the model fallback is for. The rules' best guess
+  for that page is right too, so a claim goes on with the guess when no model answers.
 - **Repeated bills inside a claim:** 12 claims carry two copies of the same bill (same bill
   number and total, different scans): CLM007, 019, 024, 026, 032, 033, 036, 040, 043, 044, 048
   and 059. Each is counted once in `total_billed`; the copy is set aside and is not a fraud signal

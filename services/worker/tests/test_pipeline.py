@@ -4,6 +4,7 @@ import asyncio
 from io import BytesIO
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from claims_core.contract import Decision, DocType, FraudFlag
@@ -15,6 +16,7 @@ from claims_infra.rulesets import load_rulebook
 from claims_worker.context import ClaimFile, ClaimRun, Deps
 from claims_worker.pipeline import run_pipeline
 from claims_worker.stages.adjudicate import NO_PLAN
+from claims_worker.stages.extract import NO_REREAD, OCR_ALONE
 
 BOOK = load_rulebook(Path(__file__).resolve().parents[3] / "rulesets")
 
@@ -71,12 +73,19 @@ class FakeOcr:
 
 
 class FakeReader:
-    def __init__(self, first: dict[str, PageReading], second: dict[str, PageReading]) -> None:
-        self.first, self.second = first, second
+    def __init__(
+        self,
+        first: dict[str, PageReading],
+        second: dict[str, PageReading],
+        kind: DocType | None = None,
+    ) -> None:
+        self.first, self.second, self.kind = first, second, kind
         self.reads: list[tuple[str, bool]] = []
 
     async def classify(self, page_id: str, image: bytes) -> DocType:
-        return DocType.OTHER
+        if self.kind is None:
+            raise LlmUnavailableError("scripted outage", retryable=True)
+        return self.kind
 
     async def read(
         self, page_id: str, image: bytes, doc_type: DocType, *, reread: bool = False
@@ -96,8 +105,15 @@ def claim(claim_id: str = "CLM-T1") -> ClaimRun:
 OCR = {600: ocr_page(SUMMARY), 640: ocr_page(BILL)}
 
 
-def deps(reader: FakeReader | None = None) -> Deps:
-    return Deps(FakeOcr(OCR), reader, BOOK, InMemoryBillRegister())
+def deps(reader: FakeReader | None = None, photo: tuple[str, ...] = ()) -> Deps:
+    pages = OCR | {680: ocr_page(list(photo))}
+    return Deps(FakeOcr(pages), reader, BOOK, InMemoryBillRegister())
+
+
+def claim_with_a_photo() -> ClaimRun:
+    run = claim()
+    run.files.append(ClaimFile("photo.png", blank(680)))
+    return run
 
 
 def test_ocr_only_reads_every_field_and_times_every_stage() -> None:
@@ -152,13 +168,60 @@ def test_a_bill_that_does_not_add_up_is_reread_by_the_stronger_route() -> None:
     assert run.pages[1].read_by == "model+ocr, reread"
 
 
+def test_a_bill_that_no_model_can_read_again_stays_a_question_and_says_why() -> None:
+    lines = (("Room rent", "1,08,000.00"), ("Diagnostics", "4,800.90"))
+    first = {
+        "summary.png#1": reading_from_text("summary.png#1", DocType.DISCHARGE_SUMMARY, {}),
+        "bill.png#1": reading_from_text(
+            "bill.png#1", DocType.BILL, {"printed_total": "1,12,800.00"}, lines
+        ),
+    }
+    run = claim()
+    asyncio.run(run_pipeline(run, deps(FakeReader(first, {}))))
+    assert run.pages[1].notes == [NO_REREAD]
+    assert run.outcome is not None
+    assert run.outcome.decision is Decision.QUERY
+
+
 def test_when_the_model_is_unavailable_the_page_keeps_its_ocr_reading() -> None:
     reader = FakeReader({}, {})
     run = claim()
     asyncio.run(run_pipeline(run, deps(reader)))
     assert run.facts is not None
     assert run.facts.value("patient_name") == "Kiran Bhosale"
-    assert all(page.read_by == "ocr" and page.notes for page in run.pages)
+    assert all(page.read_by == "ocr" and page.notes == [OCR_ALONE] for page in run.pages)
+
+
+ONE_KNOWN_WORD = ("Dr. Meera Iyer", "Rx", "Paracetamol 650")  # too little for the rules
+NO_KNOWN_WORD = ("Dr. Meera Iyer", "Rest for three days")
+
+
+def test_a_model_sorts_the_page_that_the_rules_are_unsure_about() -> None:
+    run, reader = claim_with_a_photo(), FakeReader({}, {}, kind=DocType.LAB_REPORT)
+    asyncio.run(run_pipeline(run, deps(reader, ONE_KNOWN_WORD)))
+    assert [page.classified_by for page in run.pages] == ["rules", "rules", "model"]
+    assert run.pages[2].doc_type is DocType.LAB_REPORT
+
+
+@pytest.mark.parametrize("reader", [FakeReader({}, {}), None], ids=["outage", "no model"])
+@pytest.mark.parametrize(
+    ("words", "guess", "note"),
+    [
+        (ONE_KNOWN_WORD, DocType.PRESCRIPTION, "is filed under prescription as a guess"),
+        (NO_KNOWN_WORD, DocType.OTHER, "could not be recognised and is not counted"),
+    ],
+)
+def test_a_page_no_model_can_sort_is_a_guess_and_does_not_stop_the_claim(
+    reader: FakeReader | None, words: tuple[str, ...], guess: DocType, note: str
+) -> None:
+    run = claim_with_a_photo()
+    asyncio.run(run_pipeline(run, deps(reader, words)))
+    page = run.pages[2]
+    assert (page.doc_type, page.classified_by) == (guess, "guess")
+    assert page.notes[0].startswith(f"page 1 of photo.png {note}")
+    assert run.outcome is not None
+    assert run.facts is not None
+    assert run.facts.value("patient_name") == "Kiran Bhosale"
 
 
 def test_running_again_resumes_instead_of_repeating_work() -> None:

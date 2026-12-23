@@ -82,7 +82,10 @@ against tying the system to one vendor or one model:
   the day is used, so earlier reports keep their meaning.
 - With only Gemini configured, every route has a second Gemini model but no second provider: a
   Gemini-wide outage or an empty prepaid balance stops LLM work until a second provider is added
-  as the shared fallback (Claude through Amazon Bedrock is the candidate, ADR-0004).
+  as the shared fallback (Claude through Amazon Bedrock is the candidate, ADR-0004). Claims still
+  finish meanwhile: pages keep their OCR reading, a page the keyword rules are unsure about keeps
+  their best guess, open questions go to an officer, and the draft says so next to the amount. With
+  every model down, all 60 claims of the pack finish with the results of OCR alone.
 - `make llm-check` verifies keys, prices, residency and model ids with free calls;
   `make llm-smoke` sends one tiny synthetic request to each routed model.
 

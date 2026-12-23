@@ -39,6 +39,7 @@ from claims_infra.db.claims_repo import (
 from claims_infra.db.decisions_repo import PUSH_DECISION, NewDecision, record_decision
 from claims_infra.db.pages_repo import load_pages
 from claims_infra.db.pool import Pool
+from claims_infra.errors import LlmUnavailableError
 from claims_infra.queue import JobQueue
 from claims_infra.rulesets import load_rulebook
 from claims_infra.settings import Settings
@@ -82,6 +83,7 @@ CARD = (
     "DOB: 01/05/1980",
     "Sum Insured: 5,00,000",
 )
+LETTER = ("CITY CARE HOSPITAL", "Please rest for three days")  # no word that the rules know
 EXPECTED_FIELDS = {
     "patient_name": "Ravi Kumar",
     "admission_date": "2026-11-10",
@@ -99,10 +101,11 @@ def pdf(width_pt: int) -> bytes:
 
 
 BILL_PDF, SUMMARY_PDF, CARD_PDF = pdf(360), pdf(432), pdf(504)  # ~1000, 1200, 1400 px wide
+LETTER_PDF = pdf(576)  # ~1600 px
 
 
 class StandInOcr:
-    """Returns the words of the bill, summary or ID card, laid out in rows, by the page's width."""
+    """Returns the words of one of the documents, laid out in rows, by the page's width."""
 
     engine = "stand-in"
 
@@ -113,7 +116,11 @@ class StandInOcr:
         self.calls += 1
         with Image.open(io.BytesIO(image)) as page:
             width, height = page.size
-        rows = BILL if width < 1100 else SUMMARY if width < 1300 else CARD
+        rows = next(
+            text
+            for text, limit in ((BILL, 1100), (SUMMARY, 1300), (CARD, 1500), (LETTER, 1700))
+            if width < limit
+        )
         words: list[OcrWord] = []
         for line, text in enumerate(rows):
             x, y = 60, 80 + line * 60
@@ -125,7 +132,7 @@ class StandInOcr:
 
 class BrokenReader:
     async def classify(self, page_id: str, image: bytes) -> Any:
-        raise RuntimeError("model down")
+        raise LlmUnavailableError("no model answers", retryable=True)
 
     async def read(self, page_id: str, image: bytes, doc_type: Any, *, reread: bool = False) -> Any:
         raise RuntimeError("worker crashed while reading")
@@ -279,12 +286,12 @@ def test_a_retried_claim_resumes_from_its_last_checkpoint(
 
     async def scenario() -> None:
         async with db() as pool:
-            pdfs = {"bill.pdf": BILL_PDF, "summary.pdf": SUMMARY_PDF}
+            pdfs = {"bill.pdf": BILL_PDF, "summary.pdf": SUMMARY_PDF, "letter.pdf": LETTER_PDF}
             claim_id = await queue_claim(pool, storage, "CLM-T2", pdfs, key="resume-test")
             first_ocr = StandInOcr()
             with pytest.raises(RuntimeError, match="crashed"):  # dies in the extract stage
                 await work_one_job(settings, pool, first_ocr, BrokenReader())
-            assert first_ocr.calls == 2
+            assert first_ocr.calls == 3
             async with pool.connection() as conn:  # the crashed job's lease runs out
                 await conn.execute("update jobs set lease_expires_at = now() - interval '1 s'")
                 claim = await get_claim(conn, claim_id)
@@ -306,6 +313,9 @@ def test_a_retried_claim_resumes_from_its_last_checkpoint(
             assert [str(item.amount) for item in bill.reading.line_items] == ["4000.00", "1500.00"]
             assert bill.reading.fields["patient_name"].box is not None
             assert isinstance(UUID(str(bill.id)), UUID)
+            letter = next(p for p in pages if p.page_key == "letter.pdf#1")
+            assert letter.classified_by == "guess"
+            assert "could not be recognised" in letter.notes[0]  # told before the crash, and kept
 
     asyncio.run(scenario())
 

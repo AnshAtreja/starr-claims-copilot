@@ -43,6 +43,7 @@ function Caveats({ claim }: { claim: DraftedClaim }) {
   const notes = [
     ...findings.filter(({ kind }) => kind !== "reject").map(({ text }) => text),
     ...(claim.adjudication?.member.notes ?? []),
+    ...claim.pages.flatMap((page) => page.notes),
   ];
   if (notes.length === 0) return null;
   return (
@@ -52,7 +53,7 @@ function Caveats({ claim }: { claim: DraftedClaim }) {
           Keep in mind
         </IconText>
       </h3>
-      <ul className="mt-1 grid gap-1">
+      <ul className="mt-1 grid gap-1 wrap-anywhere">
         {[...new Set(notes)].map((note) => (
           <li key={note}>{sentence(note)}</li>
         ))}

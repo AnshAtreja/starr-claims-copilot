@@ -37,10 +37,10 @@ class Page:
     ocr: OcrPage | None = None
     classification: Classification | None = None
     doc_type: DocType | None = None
-    classified_by: str = ""  # "rules" or "model"
+    classified_by: str = ""  # "rules", "model", or "guess" when no model could look
     reading: PageReading | None = None
     read_by: str = ""  # "ocr", "model+ocr" or "model+ocr, reread"
-    notes: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)  # what is unsure, in the officer's words
 
 
 @dataclass
