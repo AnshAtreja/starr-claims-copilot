@@ -1,12 +1,13 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test check data seed up down logs api worker core-mock core-sync \
-	reconcile core-check submit eval eval-wording llm-check llm-smoke
+.PHONY: help install lint fmt typecheck test check data seed up down logs api worker web web-check \
+	web-types core-mock core-sync reconcile core-check submit eval eval-wording llm-check llm-smoke
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-12s %s\n", $$1, $$2}'
 
-install: ## Install all Python workspace packages and dev tools
+install: ## Install the Python workspace, the dev tools and the web app
 	uv sync --all-packages
+	pnpm --dir apps/web install --frozen-lockfile
 
 lint: ## Ruff lint and format check
 	uv run ruff check .
@@ -15,6 +16,7 @@ lint: ## Ruff lint and format check
 fmt: ## Auto-format and apply safe lint fixes
 	uv run ruff format .
 	uv run ruff check --fix .
+	pnpm --dir apps/web run format
 
 typecheck: ## mypy (strict)
 	uv run mypy
@@ -22,7 +24,7 @@ typecheck: ## mypy (strict)
 test: ## pytest
 	uv run pytest
 
-check: lint typecheck test ## Everything CI runs
+check: lint typecheck test web-check ## Everything CI runs
 
 data: ## Put the claims pack in data/raw (FROM=<dir> copies a local copy instead of downloading)
 	uv run python scripts/fetch_claims_pack.py $(if $(FROM),--from $(FROM),)
@@ -44,6 +46,17 @@ api: ## Run the API on :8080 (needs `make up` for Postgres)
 
 worker: ## Run a claim worker (EXTRACT_WITH_MODEL=false for free OCR-only runs)
 	uv run python -m claims_worker
+
+web: ## Run the workbench on :5173 (needs `make api`; the README lists the test logins)
+	pnpm --dir apps/web run dev
+
+web-check: ## Lint, types, tests and production build of the workbench
+	pnpm --dir apps/web run check
+	pnpm --dir apps/web run build
+
+web-types: ## Bring the workbench's API types up to date after a change of the API
+	uv run python -m claims_api.openapi
+	pnpm --dir apps/web run types
 
 core-mock: ## Run the mock of the insurer's SOAP core on :8090 (ARGS="--busy-rate 0.2 --latency 2 20")
 	uv run python -m core_mock --policies data/work/core-policies.json $(ARGS)

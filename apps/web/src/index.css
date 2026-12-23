@@ -1,0 +1,93 @@
+@import "tailwindcss";
+@import "@fontsource-variable/anek-latin/standard.css";
+@import "@fontsource/martel/latin-400.css";
+@import "@fontsource/martel/latin-ext-400.css";
+
+/*
+ * An Indian claims desk. Papers lie on faded green baize; the copilot writes in blue-black ink; what
+ * an officer does is in green ink, as signing officers use; doubts are in red pencil. Highlighter
+ * yellow means one thing only: this was read here, on the paper.
+ */
+@theme {
+  --color-*: initial;
+  --color-desk: #d9e1db;
+  --color-baize: #bccac0;
+  --color-sheet: #ffffff;
+  --color-shade: #f1f5f2;
+  --color-rule: #d5ddd7;
+  --color-edge: #74847a;
+  --color-ink: #17233b;
+  --color-soft: #4c596f;
+  --color-sign: #0b5c3f;
+  --color-sign-deep: #074430;
+  --color-sign-faint: #e4f0ea;
+  --color-pencil: #b3261e;
+  --color-pencil-faint: #fbeae8;
+  --color-query: #1f57a4;
+  --color-mark: #ffe83b;
+  --color-mark-faint: #fff8bf;
+
+  --font-sans: "Anek Latin Variable", system-ui, sans-serif;
+  --font-paper: "Martel", Georgia, serif; /* words quoted from the policy */
+
+  --text-*: initial;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.4;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-lead: 1.1875rem;
+  --text-lead--line-height: 1.4;
+  --text-title: 1.5rem;
+  --text-title--line-height: 1.25;
+  --text-figure: 2.75rem;
+  --text-figure--line-height: 1.05;
+
+  --radius-*: initial;
+  --radius-paper: 2px;
+  --radius-control: 6px;
+
+  --animate-mark: mark 240ms cubic-bezier(0.3, 0, 0.2, 1);
+  @keyframes mark {
+    from {
+      transform: scaleX(0);
+    }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    background: var(--color-desk);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+    --top-bar: 3.5rem;
+    scroll-padding-block: 6rem 10rem; /* what has the focus stays clear of the fixed bars */
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+}
+
+@utility money {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

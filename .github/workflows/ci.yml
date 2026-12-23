@@ -37,3 +37,22 @@ jobs:
         run: uv run mypy
       - name: Tests
         run: uv run pytest
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # the version is in package.json, and pnpm fetches the Node named there
+        with:
+          package_json_file: apps/web/package.json
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: The API types are up to date
+        run: pnpm run types && git diff --exit-code src/lib/api-types.ts
+      - name: Lint, type check and tests
+        run: pnpm run check
+      - name: Production build
+        run: pnpm run build

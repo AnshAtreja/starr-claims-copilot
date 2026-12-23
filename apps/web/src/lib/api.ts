@@ -1,0 +1,51 @@
+/** The one way to the server. Paths and types come from its OpenAPI schema (`make web-types`). */
+import createClient from "openapi-fetch";
+import type { components, paths } from "./api-types";
+import { sentence } from "./format";
+
+export type Schemas = components["schemas"];
+
+export const api = createClient<paths>({
+  baseUrl: window.location.origin,
+  fetch: (request) => globalThis.fetch(request),
+});
+
+const UNREACHABLE = "The server cannot be reached. Check your connection and try again.";
+const BROKEN = "Something went wrong on the server. Try again in a moment.";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number, // 0: no answer at all
+    message: string,
+    readonly fields: Readonly<Record<string, string>> = {}, // what is wrong, by form field
+  ) {
+    super(message);
+  }
+}
+
+interface Answer<T> {
+  data?: T;
+  error?: unknown;
+  response: Response;
+}
+
+/** The answer's data, or an ApiError that can be shown to the officer as it is. */
+export async function send<T>(request: Promise<Answer<T>>): Promise<T> {
+  let answer: Answer<T>;
+  try {
+    answer = await request;
+  } catch {
+    throw new ApiError(0, UNREACHABLE);
+  }
+  if (!answer.response.ok) throw toApiError(answer.response.status, answer.error);
+  return answer.data as T;
+}
+
+function toApiError(status: number, body: unknown): ApiError {
+  const detail = typeof body === "object" && body && "detail" in body ? body.detail : undefined;
+  if (typeof detail === "string") return new ApiError(status, sentence(detail));
+  if (status >= 500 || !Array.isArray(detail)) return new ApiError(status, BROKEN);
+  const problems = detail as { loc: (string | number)[]; msg: string }[];
+  const fields = Object.fromEntries(problems.map((p) => [String(p.loc.at(-1)), sentence(p.msg)]));
+  return new ApiError(status, Object.values(fields).join(". "), fields);
+}

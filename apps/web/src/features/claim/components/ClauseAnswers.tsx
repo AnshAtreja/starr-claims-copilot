@@ -1,0 +1,37 @@
+import { sentence } from "@/lib/format";
+import type { Adjudication } from "../types";
+import { ClauseText } from "./ClauseText";
+import { Section } from "./Section";
+
+const QUESTIONS: Record<Adjudication["answers"][number]["question"], string> = {
+  listed_condition: "Is it a condition with a waiting period?",
+  accident: "Was it an accident?",
+  exclusion: "Does the policy exclude the treatment?",
+};
+
+/** Where the wording had to be interpreted: the answer, who gave it, and the words it rests on. */
+export function ClauseAnswers({ adjudication }: { adjudication: Adjudication }) {
+  const { answers, clauses } = adjudication;
+  if (answers.length === 0) return null;
+  return (
+    <Section title="How the policy was read">
+      {answers.map(({ question, applies, item, source, citation, note }) => (
+        <div key={question} className="grid gap-2">
+          <p>
+            <span className="font-medium">{QUESTIONS[question]}</span>{" "}
+            {applies === null ? "Not settled" : applies ? "Yes" : "No"}
+            {item && `: ${item}`} <span className="text-soft">({source})</span>
+          </p>
+          {note && <p>{sentence(note)}</p>}
+          {citation && (
+            <ClauseText
+              id={citation.clause_id}
+              text={clauses[citation.clause_id]}
+              quote={citation.quote}
+            />
+          )}
+        </div>
+      ))}
+    </Section>
+  );
+}
