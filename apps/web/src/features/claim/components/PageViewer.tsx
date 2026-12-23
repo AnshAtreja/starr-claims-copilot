@@ -1,4 +1,7 @@
+import { CopyIcon, type LucideIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { IconText } from "@/components/IconText";
 import { useSpotlight } from "../hooks/spotlight";
 import type { DraftedClaim } from "../types";
 import { PageImage } from "./PageImage";
@@ -23,21 +26,36 @@ export function PageViewer({ claim }: { claim: DraftedClaim }) {
     <section aria-label="Papers" className="flex h-full flex-col">
       <PageTabs pages={claim.pages} current={page.id} onTurn={turnTo} />
       <div className="relative min-h-0 grow">
-        <div ref={frame} className="absolute inset-0 overflow-auto bg-baize p-3 sm:p-5">
+        <div
+          ref={frame}
+          className="absolute inset-0 overflow-auto border-t bg-secondary p-3 sm:p-5"
+        >
           <PageImage claim={claim} page={page} zoom={zoom} mark={mark} />
         </div>
-        <div role="group" aria-label="Zoom" className="absolute right-6 bottom-4 flex gap-px">
-          <ZoomButton name="Zoom out" to={ZOOMS.findLast((z) => z < zoom)} onZoom={setZoom}>
-            −
-          </ZoomButton>
-          <ZoomButton name="Zoom in" to={ZOOMS.find((z) => z > zoom)} onZoom={setZoom}>
-            +
-          </ZoomButton>
+        <div
+          role="group"
+          aria-label="Zoom"
+          className="absolute right-6 bottom-4 flex gap-1 rounded-lg border bg-popover p-1 shadow-md"
+        >
+          <ZoomButton
+            name="Zoom out"
+            icon={ZoomOutIcon}
+            to={ZOOMS.findLast((z) => z < zoom)}
+            onZoom={setZoom}
+          />
+          <ZoomButton
+            name="Zoom in"
+            icon={ZoomInIcon}
+            to={ZOOMS.find((z) => z > zoom)}
+            onZoom={setZoom}
+          />
         </div>
       </div>
       {page.copy_of && (
-        <p className="bg-baize px-5 pb-3 font-medium">
-          This is a second copy of another page, so its amounts are not counted.
+        <p className="border-t px-4 py-3">
+          <IconText icon={CopyIcon} colour="text-amber">
+            This is a second copy of another page, so its amounts are not counted.
+          </IconText>
         </p>
       )}
     </section>
@@ -46,22 +64,22 @@ export function PageViewer({ claim }: { claim: DraftedClaim }) {
 
 interface ZoomButtonProps {
   name: string;
+  icon: LucideIcon;
   to: number | undefined;
   onZoom: (zoom: number) => void;
-  children: string;
 }
 
-function ZoomButton({ name, to, onZoom, children }: ZoomButtonProps) {
+function ZoomButton({ name, icon: Icon, to, onZoom }: ZoomButtonProps) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="icon-sm"
       aria-label={name}
       disabled={!to}
       onClick={() => to && onZoom(to)}
-      className="size-10 bg-ink text-lead text-sheet first:rounded-l-control last:rounded-r-control disabled:text-sheet/50"
     >
-      {children}
-    </button>
+      <Icon />
+    </Button>
   );
 }
 

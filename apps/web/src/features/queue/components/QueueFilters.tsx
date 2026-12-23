@@ -1,8 +1,11 @@
+import { SearchIcon } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 import { DECISIONS, type Decision } from "@/lib/words";
-import { Button } from "@/components/ui/Button";
-import { CONTROL } from "@/components/ui/Field";
-import { Select } from "@/components/ui/Select";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import type { QueueFilter } from "../api/queue";
 
 interface Props {
@@ -19,27 +22,34 @@ export function QueueFilters({ filter, onChange }: Props) {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
       <form role="search" onSubmit={submit} className="flex gap-2">
-        <input
-          type="search"
-          aria-label="Claim id"
-          placeholder="Claim id"
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            if (!event.target.value) onChange({ search: "" });
-          }}
-          className={`${CONTROL} max-w-40`}
-        />
-        <Button type="submit">Find</Button>
+        <span className="relative">
+          <Input
+            type="search"
+            aria-label="Claim id"
+            placeholder="Claim id"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              if (!event.target.value) onChange({ search: "" });
+            }}
+            className="w-40 pl-8"
+          />
+          <SearchIcon
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+        </span>
+        <Button variant="outline" type="submit">
+          Find
+        </Button>
       </form>
-      <label className="flex items-center gap-2">
+      <Label>
         Draft
-        <Select
+        <NativeSelect
           value={filter.draft ?? ""}
           onChange={(event) => onChange({ draft: (event.target.value || null) as Decision | null })}
-          className={CONTROL}
         >
           <option value="">Any</option>
           {Object.entries(DECISIONS).map(([decision, name]) => (
@@ -47,17 +57,12 @@ export function QueueFilters({ filter, onChange }: Props) {
               {name}
             </option>
           ))}
-        </Select>
-      </label>
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={filter.flagged}
-          onChange={(event) => onChange({ flagged: event.target.checked })}
-          className="size-4 accent-ink"
-        />
+        </NativeSelect>
+      </Label>
+      <Label>
+        <Checkbox checked={filter.flagged} onCheckedChange={(flagged) => onChange({ flagged })} />
         Only with flags
-      </label>
+      </Label>
     </div>
   );
 }

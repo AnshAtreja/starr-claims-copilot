@@ -1,3 +1,5 @@
+import { UserRoundIcon } from "lucide-react";
+import { IconText } from "@/components/IconText";
 import { useSession } from "@/features/session/api/session";
 import { duration, moment, rupees, secondsSince } from "@/lib/format";
 import { DECISIONS } from "@/lib/words";
@@ -15,22 +17,24 @@ export function ClaimHeader({ claim }: { claim: DraftedClaim }) {
   ];
   const elsewhere = claim.status === "in_review" && claim.reviewer !== me?.name;
   return (
-    <header className="grid gap-1 px-6 pt-6 pb-5">
+    <header className="grid gap-1">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6">
-        <h1 className="text-title font-semibold font-stretch-semi-expanded">
+        <h1 className="text-2xl font-semibold">
           {claim.external_id} <span className="font-normal">{value("patient_name")}</span>
         </h1>
-        <p className="text-soft">
+        <p className="text-muted-foreground">
           {claim.decision
             ? `${DECISIONS[claim.decision.decision]}, ${moment(claim.decision.decided_at)}`
             : `Waiting ${duration(secondsSince(claim.received_at))}`}
         </p>
       </div>
-      <p className="text-soft">{facts.filter(Boolean).join(", ")}</p>
+      <p className="text-muted-foreground">{facts.filter(Boolean).join(", ")}</p>
       {elsewhere && claim.review_started_at && (
-        <p className="font-medium text-sign">
-          {claim.reviewer} opened this claim {duration(secondsSince(claim.review_started_at))} ago
-          and has not decided it yet.
+        <p>
+          <IconText icon={UserRoundIcon} colour="text-blue">
+            {claim.reviewer} opened this claim {duration(secondsSince(claim.review_started_at))} ago
+            and has not decided it yet.
+          </IconText>
         </p>
       )}
     </header>

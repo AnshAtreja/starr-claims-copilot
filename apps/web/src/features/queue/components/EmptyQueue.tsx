@@ -1,5 +1,8 @@
+import { InboxIcon, SearchXIcon } from "lucide-react";
 import { Link } from "react-router";
-import { Button } from "@/components/ui/Button";
+import { Blank } from "@/components/Blank";
+import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import type { View } from "../api/queue";
 
 const NOTHING: Record<View, string> = {
@@ -15,16 +18,20 @@ interface Props {
 }
 
 export function EmptyQueue({ view, isNarrowed, onWiden }: Props) {
+  if (isNarrowed) {
+    return (
+      <Blank icon={SearchXIcon} colour="text-blue" title="No claim here fits the search.">
+        <Button variant="outline" onClick={onWiden}>
+          Show them all
+        </Button>
+      </Blank>
+    );
+  }
   return (
-    <div className="grid justify-items-start gap-3 px-6 py-12">
-      <p className="text-lead">{isNarrowed ? "No claim here fits the search." : NOTHING[view]}</p>
-      {isNarrowed ? (
-        <Button onClick={onWiden}>Show them all</Button>
-      ) : (
-        <Link to="/claims/new" className="font-medium underline underline-offset-4">
-          Upload a claim
-        </Link>
-      )}
-    </div>
+    <Blank icon={InboxIcon} colour="text-blue" title={NOTHING[view]}>
+      <Link to="/claims/new" className={buttonVariants({ variant: "outline" })}>
+        Upload a claim
+      </Link>
+    </Blank>
   );
 }

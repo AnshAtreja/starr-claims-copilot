@@ -1,0 +1,37 @@
+import {
+  CalculatorIcon,
+  CircleAlertIcon,
+  CircleCheckIcon,
+  CircleIcon,
+  EyeIcon,
+  FilePenLineIcon,
+  InboxIcon,
+  type LucideIcon,
+  RefreshCwIcon,
+  StampIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
+
+interface Look {
+  Icon: LucideIcon;
+  colour: string;
+}
+
+const LOOKS: Partial<Record<string, Look>> = {
+  claim_received: { Icon: InboxIcon, colour: "text-blue" },
+  fraud_signals: { Icon: TriangleAlertIcon, colour: "text-amber" },
+  adjudicated: { Icon: CalculatorIcon, colour: "text-violet" },
+  draft_decision: { Icon: FilePenLineIcon, colour: "text-violet" },
+  claim_opened: { Icon: EyeIcon, colour: "text-teal" },
+  decided: { Icon: StampIcon, colour: "text-green" },
+  core_confirmed: { Icon: CircleCheckIcon, colour: "text-green" },
+  core_push_failed: { Icon: CircleAlertIcon, colour: "text-red" },
+  core_drift: { Icon: RefreshCwIcon, colour: "text-amber" },
+  processing_failed: { Icon: CircleAlertIcon, colour: "text-red" },
+  retry_requested: { Icon: RefreshCwIcon, colour: "text-blue" },
+};
+
+/** The icon of an audit entry. A kind the server adds later has a plain ring. */
+export function auditIcon(eventType: string): Look {
+  return LOOKS[eventType] ?? { Icon: CircleIcon, colour: "text-muted-foreground" };
+}

@@ -1,7 +1,10 @@
+import { TriangleAlertIcon } from "lucide-react";
+import { Section } from "@/components/Section";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { sentence } from "@/lib/format";
 import { type Flag, FLAGS } from "@/lib/words";
 import type { FraudSignal } from "../types";
-import { Section } from "./Section";
 import { SourceLink } from "./SourceLink";
 
 interface Props {
@@ -16,25 +19,27 @@ export function FlagsPanel({ signals, checked, onCheck, isRefused }: Props) {
   const flags = [...new Set(signals.map(({ code }) => code))];
   if (flags.length === 0) return null;
   return (
-    <Section title={flags.length === 1 ? "One thing looks wrong" : "Some things look wrong"}>
+    <Section
+      title={flags.length === 1 ? "One thing looks wrong" : "Some things look wrong"}
+      icon={TriangleAlertIcon}
+      colour="text-amber"
+    >
       {flags.map((flag) => (
-        <div key={flag} className="grid gap-3 border-l-4 border-pencil pl-4">
-          <h3 className="font-semibold text-pencil">{FLAGS[flag]}</h3>
+        <div key={flag} className="grid gap-3 rounded-lg border p-4">
+          <h3 className="font-semibold">{FLAGS[flag]}</h3>
           {signals.map(
             (signal, index) =>
               signal.code === flag && <Signal key={index} id={`flag-${index}`} signal={signal} />,
           )}
           {onCheck && (
-            <label className="inline-flex items-center gap-2 justify-self-start font-medium">
-              <input
-                type="checkbox"
+            <Label className="justify-self-start">
+              <Checkbox
                 checked={checked.includes(flag)}
                 aria-invalid={isRefused && !checked.includes(flag)}
-                onChange={(event) => onCheck(flag, event.target.checked)}
-                className="size-4 accent-sign aria-invalid:outline-2 aria-invalid:outline-offset-2 aria-invalid:outline-pencil"
+                onCheckedChange={(isChecked) => onCheck(flag, isChecked)}
               />
               I have checked this
-            </label>
+            </Label>
           )}
         </div>
       ))}
@@ -46,10 +51,10 @@ function Signal({ id, signal }: { id: string; signal: FraudSignal }) {
   return (
     <div>
       <p>{sentence(signal.reason)}</p>
-      <dl className="mt-1 grid gap-y-1 sm:grid-cols-[16rem_1fr]">
+      <dl className="mt-1 grid gap-x-4 gap-y-1 sm:grid-cols-[14rem_1fr]">
         {signal.evidence.map(({ label, value, source }, index) => (
           <div key={index} className="contents">
-            <dt className="text-soft">{sentence(label)}</dt>
+            <dt className="text-muted-foreground">{sentence(label)}</dt>
             <dd>
               <SourceLink id={`${id}-${index}`} label={label} source={source}>
                 {sentence(value)}

@@ -1,17 +1,18 @@
+import { ReceiptTextIcon } from "lucide-react";
+import { Section } from "@/components/Section";
 import { rupees, sentence } from "@/lib/format";
 import type { Adjudication } from "../types";
 import { BillLine } from "./BillLine";
-import { Section } from "./Section";
 
 /** Every line of the bill, and below it what was then done to their sum. */
 export function BillLines({ adjudication }: { adjudication: Adjudication }) {
   const { lines, steps, clauses, billed } = adjudication;
   return (
-    <Section title="The bill, line by line">
+    <Section title="The bill, line by line" icon={ReceiptTextIcon} colour="text-green">
       <table className="w-full border-collapse text-left">
-        <thead className="text-small text-soft">
+        <thead className="text-muted-foreground">
           <tr>
-            <th className="py-1 font-medium">Line</th>
+            <th className="w-full py-1 font-medium">Line</th>
             <th className="py-1 pl-4 text-right font-medium">Billed</th>
             <th className="py-1 pl-4 text-right font-medium">Payable</th>
           </tr>
@@ -19,9 +20,9 @@ export function BillLines({ adjudication }: { adjudication: Adjudication }) {
         {lines.map((line) => (
           <BillLine key={line.position} line={line} clauses={clauses} />
         ))}
-        <tfoot className="border-t-2 border-ink">
+        <tfoot className="border-t border-foreground">
           {steps.map(({ rule_id, clause_id, note, after }, index) => (
-            <tr key={rule_id} className="border-b border-rule align-top last:border-0">
+            <tr key={rule_id} className="border-b align-top last:border-0">
               <th scope="row" className="py-2 font-normal">
                 {sentence(note)}
                 {clause_id && ` (clause ${clause_id})`}

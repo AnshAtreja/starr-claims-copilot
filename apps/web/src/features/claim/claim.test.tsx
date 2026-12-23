@@ -76,8 +76,18 @@ test("a claim that could not be read can be read again", async () => {
   expect(server.sent("POST").map((call) => call.path)).toEqual([`${PATH}/retry`]);
 });
 
-test("a claim that does not exist says so", async () => {
-  pretendServer({ "GET /api/session": ASHA, [`GET ${PATH}`]: refuse(404, "No such claim") });
+test.each([
+  ["a claim that does not exist", refuse(404, "There is no such claim")],
+  ["an address that is not even an id", refuse(422, { claim_id: "Input should be a valid UUID" })],
+])("%s says so, and leads back to the queue", async (_, answer) => {
+  pretendServer({ "GET /api/session": ASHA, "GET /api/claims/CLM003": answer });
+  openApp("/claims/CLM003");
+  expect(await screen.findByRole("heading", { name: "There is no such claim" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Go to the queue" })).toHaveAttribute("href", "/");
+});
+
+test("a claim that the server will not show says why", async () => {
+  pretendServer({ "GET /api/session": ASHA, [`GET ${PATH}`]: refuse(403, "Not your claim") });
   openApp(`/claims/${CLAIM.id}`);
-  expect(await screen.findByRole("alert")).toHaveTextContent("No such claim");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Not your claim");
 });

@@ -1,19 +1,23 @@
-import { DecisionMark } from "@/components/ui/DecisionMark";
+import { FilePenLineIcon, InfoIcon } from "lucide-react";
+import { DecisionBadge } from "@/components/DecisionBadge";
+import { IconText } from "@/components/IconText";
+import { Section } from "@/components/Section";
 import { rupees, sentence } from "@/lib/format";
 import type { DraftedClaim } from "../types";
 import { Ledger } from "./Ledger";
-import { Section } from "./Section";
 
 /** What the copilot proposes, why, and what the amount is made of. */
 export function DraftSummary({ claim }: { claim: DraftedClaim }) {
   const { draft, adjudication } = claim;
   return (
-    <Section title="The copilot's draft">
-      <div className="flex flex-wrap items-end gap-x-5 gap-y-1">
-        <p className="money text-figure font-semibold">{rupees(draft.payable)}</p>
-        <div className="pb-0.5 text-lead">
-          <DecisionMark decision={draft.decision} />
-          {adjudication && <p className="text-soft">of {rupees(adjudication.billed)} billed</p>}
+    <Section title="The copilot's draft" icon={FilePenLineIcon} colour="text-violet">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <p className="money text-5xl font-semibold">{rupees(draft.payable)}</p>
+        <div>
+          <DecisionBadge decision={draft.decision} />
+          {adjudication && (
+            <p className="mt-1 text-muted-foreground">of {rupees(adjudication.billed)} billed</p>
+          )}
         </div>
       </div>
       <ul className="grid gap-1">
@@ -42,9 +46,13 @@ function Caveats({ claim }: { claim: DraftedClaim }) {
   ];
   if (notes.length === 0) return null;
   return (
-    <div className="border-l-4 border-query bg-shade px-4 py-3">
-      <h3 className="font-semibold">Keep in mind</h3>
-      <ul className="grid gap-1">
+    <div className="rounded-lg bg-muted p-4">
+      <h3 className="font-semibold">
+        <IconText icon={InfoIcon} colour="text-blue">
+          Keep in mind
+        </IconText>
+      </h3>
+      <ul className="mt-1 grid gap-1">
         {[...new Set(notes)].map((note) => (
           <li key={note}>{sentence(note)}</li>
         ))}

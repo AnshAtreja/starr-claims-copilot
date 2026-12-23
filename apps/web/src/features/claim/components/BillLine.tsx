@@ -1,3 +1,5 @@
+import { cn } from "cn";
+import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 import { rupees, sentence } from "@/lib/format";
 import { useSpotlight } from "../hooks/spotlight";
@@ -24,7 +26,7 @@ export function BillLine({ line, clauses }: Props) {
   }
 
   return (
-    <tbody className="border-t border-rule">
+    <tbody className="border-t">
       <tr
         className="align-top hover:bg-mark-faint"
         onPointerEnter={() => glanceAt(here)}
@@ -36,12 +38,19 @@ export function BillLine({ line, clauses }: Props) {
             id={id}
             aria-expanded={isOpen}
             onClick={toggle}
-            className={`-mx-1 rounded-paper px-1 text-left font-medium underline decoration-edge decoration-dotted underline-offset-4 ${spot?.key === id ? "bg-mark" : ""}`}
+            className={cn(
+              "-mx-1 flex items-center gap-1 rounded-sm px-1 text-left font-medium",
+              spot?.key === id && "bg-mark text-ink",
+            )}
           >
             {line.description}
+            <ChevronDownIcon
+              aria-hidden
+              className={cn("size-4 opacity-60 transition-transform", isOpen && "rotate-180")}
+            />
           </button>
           {!inWorking && (
-            <p className="text-small text-soft">
+            <p className="text-muted-foreground">
               {reasons.join(". ") ||
                 (line.category ? "Paid as billed" : "Not in any policy category yet")}
             </p>

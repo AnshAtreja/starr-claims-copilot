@@ -9,7 +9,8 @@ const text = (value: unknown) => (typeof value === "string" ? value : "");
 const list = (value: unknown) => (Array.isArray(value) ? value : []) as unknown[];
 const outcome = (decision: unknown, amount: unknown) =>
   `${DECISIONS[decision as Decision]}, ${rupees(amount as string)}`;
-const flagNames = (codes: unknown[]) => codes.map((code) => FLAGS[code as Flag]).join(", ");
+const flagNames = (codes: unknown[]) =>
+  [...new Set(codes)].map((code) => FLAGS[code as Flag]).join(", ");
 
 const KINDS: Record<string, string> = {
   accepted: "as drafted",

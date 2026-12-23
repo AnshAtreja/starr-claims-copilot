@@ -23,7 +23,7 @@ export function SourceLink({ id, label, source, children }: Props) {
       onClick={() => show(here)}
       onPointerEnter={() => glanceAt(here)}
       onPointerLeave={() => glanceAt(null)}
-      className="-mx-1 rounded-paper px-1 text-left underline decoration-edge decoration-dotted underline-offset-4 hover:bg-mark-faint aria-pressed:bg-mark aria-pressed:no-underline"
+      className="-mx-1 rounded-sm px-1 text-left underline decoration-input decoration-dotted underline-offset-4 hover:bg-mark-faint aria-pressed:bg-mark aria-pressed:text-ink aria-pressed:no-underline"
     >
       {children}
     </button>

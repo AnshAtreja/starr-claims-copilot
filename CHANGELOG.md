@@ -65,7 +65,9 @@ Notable changes, newest first. Format based on [Keep a Changelog](https://keepac
   - uploads with progress, and reading a failed claim again;
   - metrics: turnaround against `TURNAROUND_TARGET_DAYS`, waiting and late claims, drafts kept and
     overridden with the reasons, time and model cost per claim; and a check of the whole audit chain
-    for supervisors.
+    for supervisors;
+  - a light and a dark look, as the computer is set or as the officer chooses, in black and white with
+    coloured icons, on our own copies of shadcn/ui's components (ADR-0012).
 - `make claims` puts the pack's claims in the queue, `make web` runs the workbench, and
   `make web-types` regenerates its types from the API's schema.
 - `make eval-wording` tries the model tasks that no claim of the pack needs (unfamiliar bill lines,

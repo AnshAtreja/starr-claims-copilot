@@ -1,4 +1,5 @@
-import { Button } from "@/components/ui/Button";
+import { FileTextIcon, UploadIcon, XIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 interface Props {
   files: File[];
@@ -11,9 +12,10 @@ const KINDS = "application/pdf,image/jpeg,image/png";
 export function FilePicker({ files, onChange }: Props) {
   return (
     <div className="grid gap-2">
-      <label className="relative grid place-items-center rounded-control border-2 border-dashed border-edge px-4 py-8 text-center hover:bg-shade has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink">
+      <label className="relative grid justify-items-center gap-1 rounded-lg border-2 border-dashed border-input px-4 py-8 text-center hover:bg-muted has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
+        <UploadIcon aria-hidden className="mb-1 size-6 text-blue" />
         <span className="font-medium">Drop the claim&apos;s papers here, or choose files</span>
-        <span className="text-small text-soft">
+        <span className="text-muted-foreground">
           PDF, JPEG or PNG: bills, summaries, cards, reports
         </span>
         {/* The input fills the label unseen: the browser itself takes files dropped on it. */}
@@ -28,17 +30,19 @@ export function FilePicker({ files, onChange }: Props) {
           }}
         />
       </label>
-      <ol className="divide-y divide-rule">
+      <ol className="divide-y">
         {files.map((file, index) => (
-          <li key={`${file.name}-${index}`} className="flex items-baseline gap-4 py-1.5">
+          <li key={`${file.name}-${index}`} className="flex items-center gap-3 py-1">
+            <FileTextIcon aria-hidden className="size-4 text-teal" />
             <span className="grow break-all">{file.name}</span>
-            <span className="money text-soft">{kilobytes(file)}</span>
+            <span className="money text-muted-foreground">{kilobytes(file)}</span>
             <Button
-              look="quiet"
+              variant="ghost"
+              size="icon-sm"
               aria-label={`Remove ${file.name}`}
               onClick={() => onChange(files.filter((_, i) => i !== index))}
             >
-              Remove
+              <XIcon />
             </Button>
           </li>
         ))}

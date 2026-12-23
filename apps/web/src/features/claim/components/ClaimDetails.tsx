@@ -1,13 +1,15 @@
+import { CircleAlertIcon, ScanTextIcon, TriangleAlertIcon } from "lucide-react";
+import { IconText } from "@/components/IconText";
+import { Section } from "@/components/Section";
 import { sentence } from "@/lib/format";
 import { pageName } from "@/lib/words";
 import { fieldLabel, fieldValue, inReadingOrder } from "../fields";
 import type { ClaimField } from "../types";
-import { Section } from "./Section";
 import { SourceLink } from "./SourceLink";
 
 export function ClaimDetails({ fields }: { fields: ClaimField[] }) {
   return (
-    <Section title="What the papers say">
+    <Section title="What the papers say" icon={ScanTextIcon} colour="text-teal">
       <dl className="grid gap-y-2.5 sm:grid-cols-[9rem_1fr]">
         {inReadingOrder(fields).map((field) => (
           <Detail key={field.name} field={field} />
@@ -23,19 +25,25 @@ function Detail({ field }: { field: ClaimField }) {
   const disagree = new Set(candidates.map((candidate) => candidate.value)).size > 1;
   return (
     <>
-      <dt className="text-soft">{label}</dt>
+      <dt className="text-muted-foreground">{label}</dt>
       <dd>
         {value === null ? (
-          <span className="font-medium text-pencil">Not found</span>
+          <IconText icon={CircleAlertIcon} colour="text-red">
+            Not found
+          </IconText>
         ) : (
           <SourceLink id={`field-${name}`} label={label} source={source}>
             {fieldValue(name, value)}
           </SourceLink>
         )}
         {needs_a_look && (
-          <span className="ml-3 font-medium text-pencil">Hard to read, please check</span>
+          <span className="ml-3">
+            <IconText icon={TriangleAlertIcon} colour="text-amber">
+              Hard to read, please check
+            </IconText>
+          </span>
         )}
-        <p className="text-small text-soft">{sentence(reason)}</p>
+        <p className="text-muted-foreground">{sentence(reason)}</p>
         {disagree && (
           <ul className="mt-1 grid gap-0.5">
             {candidates.map((candidate, index) => (

@@ -121,7 +121,8 @@ Phase 7 hardens a running system instead of deploying for the first time.
   in the claim's history. An end-to-end test does the same through the API with the real worker, and
   the web app has its own tests. Trying it also changed the copilot: a bill whose lines add up to
   its printed total now confirms its own reading, which settles the one amount that the two readers
-  read differently in 12 of the 60 claims.
+  read differently in 12 of the 60 claims. On 23 Dec the app moved onto a component library, with a
+  light and a dark look (ADR-0012).
 
 ### Phase 6: Change request (starts Wed 23 Dec, 10:00)
 

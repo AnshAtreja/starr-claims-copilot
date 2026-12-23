@@ -68,7 +68,7 @@ flowchart LR
 
 | Component | Responsibility | Tech |
 |---|---|---|
-| `apps/web` | Officer workbench: queue, claim view with source highlights, adjudication lines with citations, flags, approve/override, audit timeline, metrics | React, Vite, TypeScript, TanStack Query, Tailwind |
+| `apps/web` | Officer workbench: queue, claim view with source highlights, adjudication lines with citations, flags, approve/override, audit timeline, metrics | React, Vite, TypeScript, TanStack Query, Tailwind, shadcn/ui on Base UI |
 | `services/api` | Thin HTTP layer: auth, claims and decisions API, uploads, eval hook, metrics | FastAPI |
 | `services/worker` | Two processes, each taking its own kind of job: the claim pipeline, and the core sync that delivers decisions; the reconciliation command | asyncio workers on the Postgres queue |
 | `services/core-mock` | Mirror of the published core contract (`Login`, `GetPolicy`, `SubmitClaimDecision`, `GetClaimStatus`) with latency, session limits and fault injection; shares no code with our client | FastAPI |
@@ -367,6 +367,11 @@ cookie never leaves the site.
   can check the whole chain.
 - **Metrics:** section 14.
 
+It is black and white, in a light or a dark look, and its icons have the colour: green pays, red does
+not, blue asks, amber warns. The words beside an icon always say the same. Scanned pages stay white in
+both looks, and highlighter yellow means one thing: a value was read here. The controls are our own
+copies of shadcn/ui's (ADR-0012).
+
 The app decides nothing: amounts, reasons, flags and "hard to read" marks are shown as the API sent
 them. Its types are generated from the API's OpenAPI schema (`make web-types`), a test fails when
 the committed schema is out of date, and CI fails when the types are. Server state lives in TanStack
@@ -483,6 +488,7 @@ applied once each under an advisory lock by whichever process starts first.
 | Fraud signals | Rules over two independent readings; a signal only asks for an officer | A fraud score; asking a model "is this fraud?" | Explainable and reproducible; a misread digit accuses no one (ADR-0009) |
 | Core integration | Outbox + idempotency + reconcile | Synchronous call from the UI | The core is slow and sessions expire; officers must not wait on it (ADR-0010) |
 | Frontend | React SPA | Next.js | Internal tool behind a login; static files; nothing extra to run |
+| Look and controls | shadcn/ui, copied into the repo and cut down | MUI or Mantine as a package; our own controls | Code we can explain and change; keyboard and screen readers come with it (ADR-0012) |
 | Sign-in | Sessions in Postgres, an `HttpOnly` cookie | JWT; a hosted identity provider | Can be ended at once; no script can read it; no extra service for five officers (ADR-0011) |
 | Deployment | One VM + Compose | Kubernetes, PaaS | Mumbai residency, on-prem parity, cost, operable by a small team |
 | Rules | Versioned YAML + code | Hard-coded; a rules product (Drools) | Fast change requests, reproducible history, small rule surface |

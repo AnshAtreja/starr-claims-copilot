@@ -5,7 +5,7 @@ interface Props {
 }
 
 /** A length beside a number that is always written out, so it says nothing to a screen reader. */
-export function Bar({ value, of, colour = "bg-sign" }: Props) {
+export function Bar({ value, of, colour = "bg-primary" }: Props) {
   if (value <= 0) return null;
   const share = Math.min(1, value / of);
   return (

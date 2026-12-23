@@ -7,6 +7,7 @@ import tseslint from "typescript-eslint";
 export default tseslint.config(
   { ignores: ["dist", "src/lib/api-types.ts"] },
   js.configs.recommended,
+  { files: ["public/*.js"], languageOptions: { globals: globals.browser } },
   {
     files: ["src/**/*.{ts,tsx}"],
     extends: [

@@ -5,11 +5,12 @@ import { Bar } from "./Bar";
 /** Whether decisions keep up with what comes in. Days on which nothing happened are left out. */
 export function Daily({ days }: { days: Metrics["daily"] }) {
   const busy = days.filter(({ received, decided }) => received + decided > 0).reverse();
-  if (busy.length === 0) return <p className="text-soft">Nothing was received or decided.</p>;
+  if (busy.length === 0)
+    return <p className="text-muted-foreground">Nothing was received or decided.</p>;
   const most = Math.max(...busy.flatMap(({ received, decided }) => [received, decided]));
   return (
     <table className="w-full border-collapse text-left">
-      <thead className="text-small text-soft">
+      <thead className="text-muted-foreground">
         <tr>
           <th className="w-28 py-1 font-medium">Day</th>
           <th className="py-1 font-medium">Received</th>
@@ -18,12 +19,12 @@ export function Daily({ days }: { days: Metrics["daily"] }) {
       </thead>
       <tbody>
         {busy.map(({ day: date, received, decided }) => (
-          <tr key={date} className="border-t border-rule">
+          <tr key={date} className="border-t">
             <th scope="row" className="py-1.5 font-normal whitespace-nowrap">
               {day(date)}
             </th>
-            <Count value={received} of={most} colour="bg-edge" />
-            <Count value={decided} of={most} colour="bg-sign" />
+            <Count value={received} of={most} colour="bg-input" />
+            <Count value={decided} of={most} colour="bg-primary" />
           </tr>
         ))}
       </tbody>

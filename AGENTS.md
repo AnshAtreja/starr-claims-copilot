@@ -104,8 +104,12 @@ Python:
 
 React (`apps/web`):
 
-- Feature folders: `src/features/<feature>/{components,hooks,api,types.ts}`; shared primitives
-  in `src/components/ui/`; app shell and routing in `src/app/`.
+- Feature folders: `src/features/<feature>/{components,hooks,api,types.ts}`; what features share in
+  `src/components/`; app shell and routing in `src/app/`.
+- `src/components/ui/` is our copy of shadcn/ui's components, cut to what the app uses (ADR-0012). Use
+  these before drawing a control by hand.
+- Colours only by their names in `src/index.css`, each written there for the light and the dark look.
+  Text is black, grey or white; an icon has the colour, and the words beside it say the same.
 - Server state through TanStack Query hooks in `features/*/api`; components never call `fetch`.
 - Split a component when it passes ~150 lines, mixes data fetching with presentation, or renders
   more than one concern: a container hook plus presentational components.

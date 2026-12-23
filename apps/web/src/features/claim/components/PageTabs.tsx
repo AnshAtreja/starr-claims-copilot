@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+import { Segmented } from "@/components/Segmented";
 import { pageName } from "@/lib/words";
 import type { Page } from "../types";
 
@@ -9,23 +11,17 @@ interface Props {
 
 /** The dividers of the claim's file. Pages of one kind are numbered. */
 export function PageTabs({ pages, current, onTurn }: Props) {
+  const file = useRef<HTMLDivElement>(null);
+  const options = pages.map((page) => ({ value: page.id, name: tabName(page, pages) }));
+
+  useEffect(() => {
+    const tab = file.current?.querySelector("[aria-pressed=true]");
+    tab?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [current]);
+
   return (
-    <div
-      role="group"
-      aria-label="Pages"
-      className="flex shrink-0 gap-0.5 overflow-x-auto px-3 pt-1"
-    >
-      {pages.map((page) => (
-        <button
-          key={page.id}
-          type="button"
-          aria-pressed={page.id === current}
-          onClick={() => onTurn(page.id)}
-          className="rounded-t-control px-4 py-2 font-medium whitespace-nowrap text-soft hover:text-ink aria-pressed:bg-baize aria-pressed:text-ink"
-        >
-          {tabName(page, pages)}
-        </button>
-      ))}
+    <div ref={file} className="shrink-0 px-4 py-3">
+      <Segmented label="Pages" value={current} options={options} onChange={onTurn} />
     </div>
   );
 }

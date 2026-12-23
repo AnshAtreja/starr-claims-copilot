@@ -7,10 +7,10 @@ interface Props {
 
 /** Named counts, with bars that compare them. */
 export function Tally({ rows, empty }: Props) {
-  if (rows.length === 0) return <p className="text-soft">{empty}</p>;
+  if (rows.length === 0) return <p className="text-muted-foreground">{empty}</p>;
   const most = Math.max(1, ...rows.map(({ count }) => count));
   return (
-    <dl className="grid gap-y-2.5 sm:grid-cols-[18rem_1fr]">
+    <dl className="grid grid-cols-[1fr_7rem] gap-x-3 gap-y-2.5 sm:grid-cols-[1fr_9rem]">
       {rows.map(({ name, count }) => (
         <div key={name} className="contents">
           <dt>{name}</dt>

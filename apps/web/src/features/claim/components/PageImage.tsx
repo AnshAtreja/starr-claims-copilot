@@ -29,7 +29,7 @@ export function PageImage({ claim, page, zoom, mark }: Props) {
 
   return (
     <div
-      className="relative mx-auto bg-sheet shadow-xl shadow-ink/20"
+      className="relative mx-auto bg-paper shadow-md"
       style={{ width: `${zoom * 100}%`, aspectRatio: `${page.width} / ${page.height}` }}
     >
       <img

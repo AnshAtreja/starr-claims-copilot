@@ -12,7 +12,7 @@ export function SampleBill() {
   return (
     <div
       aria-hidden
-      className="hidden self-end overflow-hidden rounded-t-paper bg-sheet px-14 pt-12 pb-16 text-lead shadow-2xl shadow-ink/20 lg:block"
+      className="hidden self-end overflow-hidden rounded-t-xl bg-paper px-14 pt-12 pb-16 text-lg text-ink shadow-xl ring-1 ring-foreground/10 lg:block"
     >
       <p className="flex justify-between border-b border-ink pb-2 font-semibold">
         Particulars <span>Amount (Rs)</span>
@@ -28,15 +28,15 @@ export function SampleBill() {
         ))}
       </ul>
       <div className="mt-10 border-l-4 border-ink pl-5">
-        <p className="text-title font-semibold">₹60,000 of ₹1,08,000 is payable</p>
-        <p className="text-soft">
+        <p className="text-2xl font-semibold">₹60,000 of ₹1,08,000 is payable</p>
+        <p className="text-ink/70">
           ₹18,000 a day is above the limit of ₹10,000 a day, so the policy pays ₹10,000 for each of
           the 6 days.
         </p>
         <p className="mt-3 font-paper text-base">
           “Room rent is payable up to 1% of the sum insured per day for a normal room”
         </p>
-        <p className="text-soft">Clause 4.1</p>
+        <p className="text-ink/70">Clause 4.1</p>
       </div>
     </div>
   );

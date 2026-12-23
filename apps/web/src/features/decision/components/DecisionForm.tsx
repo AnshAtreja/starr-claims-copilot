@@ -1,18 +1,23 @@
 import { type SubmitEvent, useEffect, useRef } from "react";
-import { Button } from "@/components/ui/Button";
-import { Field } from "@/components/ui/Field";
-import { Select } from "@/components/ui/Select";
+import { Button } from "@/components/ui/button";
+import { DecisionIcon } from "@/components/DecisionIcon";
+import { Field } from "@/components/Field";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Textarea } from "@/components/ui/textarea";
 import { useSession } from "@/features/session/api/session";
 import { rupees } from "@/lib/format";
 import { REASON_CODES } from "@/lib/words";
-import type { ReasonCode } from "../api/decisions";
+import type { Action, ReasonCode } from "../api/decisions";
 import type { DecisionForm as Form } from "../hooks/useDecisionForm";
 import { ACTIONS, doIt } from "../words";
 
 export function DecisionForm({ form }: { form: Form }) {
   const { choice, change, error } = form;
   const limit = useSession().data?.limit;
-  const first = useRef<HTMLInputElement>(null);
+  const first = useRef<HTMLElement>(null);
   useEffect(() => first.current?.focus(), []); // it has just opened, on the officer's request
 
   function submit(event: SubmitEvent) {
@@ -22,21 +27,24 @@ export function DecisionForm({ form }: { form: Form }) {
 
   return (
     <form onSubmit={submit} className="grid gap-4">
-      <fieldset className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <legend className="mb-1 font-semibold">Your decision</legend>
-        {ACTIONS.map(({ action, name }) => (
-          <label key={action} className="flex items-center gap-2">
-            <input
-              ref={choice.action === action ? first : undefined}
-              type="radio"
-              name="action"
-              checked={choice.action === action}
-              onChange={() => change({ action })}
-              className="size-4 accent-sign"
-            />
-            {name}
-          </label>
-        ))}
+      <fieldset>
+        <legend className="mb-2 font-semibold">Your decision</legend>
+        <RadioGroup
+          value={choice.action}
+          onValueChange={(action: Action) => change({ action })}
+          className="flex flex-wrap gap-2"
+        >
+          {ACTIONS.map(({ action, name, look }) => (
+            <Label
+              key={action}
+              className="flex-1 justify-center gap-1.5 rounded-lg border px-2 py-2.5 hover:bg-muted has-data-checked:border-foreground"
+            >
+              <RadioGroupItem ref={choice.action === action ? first : undefined} value={action} />
+              <DecisionIcon decision={look} />
+              {name}
+            </Label>
+          ))}
+        </RadioGroup>
       </fieldset>
       {choice.action === "pay" && (
         <Field
@@ -49,7 +57,7 @@ export function DecisionForm({ form }: { form: Form }) {
           }
         >
           {(control) => (
-            <input
+            <Input
               {...control}
               inputMode="numeric"
               value={choice.amount}
@@ -60,8 +68,9 @@ export function DecisionForm({ form }: { form: Form }) {
       )}
       <Field label="Why not as drafted" error={error?.fields.reason_code}>
         {(control) => (
-          <Select
+          <NativeSelect
             {...control}
+            className="w-full"
             value={choice.reasonCode}
             onChange={(event) => change({ reasonCode: event.target.value as ReasonCode | "" })}
           >
@@ -71,7 +80,7 @@ export function DecisionForm({ form }: { form: Form }) {
                 {words}
               </option>
             ))}
-          </Select>
+          </NativeSelect>
         )}
       </Field>
       <Field
@@ -80,7 +89,7 @@ export function DecisionForm({ form }: { form: Form }) {
         hint="Goes to the core system with the decision, and stays in the claim's history."
       >
         {(control) => (
-          <textarea
+          <Textarea
             {...control}
             rows={2}
             maxLength={500}
@@ -90,10 +99,12 @@ export function DecisionForm({ form }: { form: Form }) {
         )}
       </Field>
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" look="primary" busy={form.isSending}>
+        <Button type="submit" busy={form.isSending}>
           {doIt(choice.action, choice.amount)}
         </Button>
-        <Button onClick={form.close}>Cancel</Button>
+        <Button variant="outline" onClick={form.close}>
+          Cancel
+        </Button>
       </div>
     </form>
   );

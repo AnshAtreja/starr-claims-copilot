@@ -13,7 +13,7 @@ export function Working({ line, clauses }: Props) {
   const { citation, steps, category, category_source } = line;
   const cited = new Set([citation?.clause_id, ...steps.map((step) => step.clause_id)]);
   return (
-    <div className="grid gap-3 bg-shade px-4 py-3">
+    <div className="grid gap-3 rounded-lg bg-muted p-4">
       <p>
         {category
           ? `Counted as ${fromCode(category).toLowerCase()} (${category_source}).`
@@ -25,7 +25,7 @@ export function Working({ line, clauses }: Props) {
             <li key={step.rule_id} className="flex justify-between gap-6">
               <span>
                 {ruleName(step.rule_id)}
-                <span className="block text-small text-soft">{sentence(step.note)}</span>
+                <span className="block text-muted-foreground">{sentence(step.note)}</span>
               </span>
               <span className="money text-right">
                 {rupees(step.before)}
