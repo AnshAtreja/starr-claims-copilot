@@ -29,9 +29,9 @@ causes them. Pushes to the core use a transactional outbox on the same principle
 
 ## Implementation notes (22 Dec)
 
-- Built in `claims_infra/queue.py`. Leases last 5 minutes; the worker extends its lease with a
+- Built in `claims_infra/queue.py`. Leases last 2 minutes; the worker extends its lease with a
   heartbeat every third of that while a claim runs, so a slow claim is never handed to a second
-  worker, and a crashed worker's job returns to the queue within 5 minutes.
+  worker, and a crashed worker's job returns to the queue within 2 minutes.
 - Every lease carries a random token (a fencing token). Complete, fail and extend match on it,
   so a worker whose lease expired and was taken over cannot overwrite the new holder's result.
 - The outbox is the `jobs` table itself (Phase 4): a decision and its `push_decision` job are written

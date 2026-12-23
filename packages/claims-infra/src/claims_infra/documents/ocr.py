@@ -1,18 +1,23 @@
 """Tesseract OCR with word boxes (ARCHITECTURE section 5, stage 3). Runs locally: no data leaves."""
 
 from io import BytesIO
+from typing import Any
 
 import pytesseract
+import structlog
 from PIL import Image
 
 from claims_core.ocr import Box, OcrPage, OcrWord
 from claims_infra.errors import DocumentError
 
+log = structlog.get_logger()
+
 
 class TesseractOcr:
-    def __init__(self, lang: str = "eng", psm: int = 3) -> None:
+    def __init__(self, lang: str = "eng", psm: int = 3, limit_s: float = 60.0) -> None:
         self._lang = lang
         self._psm = psm  # 3: fully automatic page segmentation
+        self._limit_s = limit_s  # a page takes about a second
         try:
             version = pytesseract.get_tesseract_version()
         except pytesseract.TesseractNotFoundError as exc:
@@ -24,15 +29,13 @@ class TesseractOcr:
         return self._engine
 
     def read(self, image: bytes) -> OcrPage:
-        """Words with confidence above zero; Tesseract's -1 marks layout rows, not words."""
+        """Words with confidence above zero; Tesseract's -1 marks layout rows, not words. A page
+        that takes too long has none, so what a model reads on it goes to an officer as unsure."""
         with Image.open(BytesIO(image)) as page:
-            data = pytesseract.image_to_data(
-                page,
-                lang=self._lang,
-                config=f"--psm {self._psm}",
-                output_type=pytesseract.Output.DICT,
-            )
             width, height = page.size
+            data = self._data(page)
+        if data is None:
+            return OcrPage(width, height, (), self._engine)
         words: list[OcrWord] = []
         lines: dict[tuple[int, int, int], int] = {}
         for i, text in enumerate(data["text"]):
@@ -45,3 +48,19 @@ class TesseractOcr:
             line = lines.setdefault(key, len(lines))
             words.append(OcrWord(text.strip(), confidence / 100, box, line))
         return OcrPage(width, height, tuple(words), self._engine)
+
+    def _data(self, page: Image.Image) -> dict[str, Any] | None:
+        try:
+            data: dict[str, Any] = pytesseract.image_to_data(
+                page,
+                lang=self._lang,
+                config=f"--psm {self._psm}",
+                output_type=pytesseract.Output.DICT,
+                timeout=self._limit_s,
+            )
+        except RuntimeError as exc:  # pytesseract kills Tesseract, then says so with this
+            if "timeout" not in str(exc):
+                raise
+            log.warning("ocr_gave_up", limit_s=self._limit_s)
+            return None
+        return data

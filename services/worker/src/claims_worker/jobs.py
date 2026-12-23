@@ -8,8 +8,10 @@ import asyncio
 import os
 import signal
 import socket
+import tempfile
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
+from pathlib import Path
 
 import structlog
 from structlog.contextvars import bind_contextvars
@@ -25,6 +27,14 @@ type Work = Callable[[Job], Awaitable[None]]
 type GiveUp = Callable[[Job, str], Awaitable[None]]  # the job, and its last error
 
 _NEVER_RETRY = (DocumentError, LlmConfigError, ResidencyError)  # the same input fails the same way
+
+# Every step has its own, shorter limit. This one is for a hang nobody thought of, which would hold
+# up the claims behind it. Forty pages take half an hour when every model hangs on each of them.
+JOB_LIMIT_S = 2700.0
+
+# Touched every ten seconds. A server's health check looks at its age (infra/compose.yaml), so a
+# process that hangs, or that never got as far as taking jobs, is noticed and started again.
+ALIVE = Path(tempfile.gettempdir()) / "claims-worker-alive"
 
 
 def is_retryable(exc: Exception) -> bool:
@@ -45,11 +55,13 @@ async def serve(
     at_once: int,
     poll_s: float,
     stop: asyncio.Event,
+    limit_s: float = JOB_LIMIT_S,
 ) -> None:
     """Until `stop` is set; then the jobs in hand are finished. `give_up` runs when a job has
     failed for good."""
     slots = asyncio.Semaphore(at_once)
     async with asyncio.TaskGroup() as group:
+        life = group.create_task(_show_life())
         while not stop.is_set():
             await slots.acquire()
             job = await queue.lease()
@@ -58,21 +70,31 @@ async def serve(
                 with suppress(TimeoutError):
                     await asyncio.wait_for(stop.wait(), poll_s)
                 continue
-            running = group.create_task(_run(job, queue, work, give_up))
+            running = group.create_task(_run(job, queue, work, give_up, limit_s))
             running.add_done_callback(lambda _: slots.release())
+        life.cancel()
 
 
-async def _run(job: Job, queue: JobQueue, work: Work, give_up: GiveUp) -> None:
+async def _show_life() -> None:
+    while True:
+        ALIVE.touch()
+        await asyncio.sleep(10)
+
+
+async def _run(job: Job, queue: JobQueue, work: Work, give_up: GiveUp, limit_s: float) -> None:
     bind_contextvars(  # on every log line of this job, and of no other: each runs in its own task
         kind=job.kind, job_id=job.id, claim_id=job.payload.get("claim_id"), attempt=job.attempts
     )
     beat = asyncio.create_task(_heartbeat(queue, job))
+    limit = asyncio.timeout(limit_s)
     try:
-        await work(job)
+        async with limit:
+            await work(job)
         await queue.complete(job)
         log.info("job_done")
     except Exception as exc:  # any failure is recorded on the job; the worker itself carries on
-        error = f"{type(exc).__name__}: {exc}"[:500]
+        reason = f"cut off after {limit_s:g} s" if limit.expired() else exc
+        error = f"{type(exc).__name__}: {reason}"[:500]
         retryable = is_retryable(exc)
         dead = await queue.fail(job, error, retryable=retryable)
         log.warning("job_failed", error_type=type(exc).__name__, retryable=retryable, dead=dead)

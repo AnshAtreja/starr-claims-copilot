@@ -1,5 +1,6 @@
 import asyncio
 from decimal import Decimal
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -16,6 +17,7 @@ from claims_infra.errors import (
 )
 from claims_infra.llm.gateway import LlmCall
 from claims_infra.queue import Job
+from claims_worker import jobs
 from claims_worker.calls import ClaimCallSink, current_claim
 from claims_worker.jobs import is_retryable, serve
 
@@ -64,7 +66,7 @@ def test_model_calls_are_filed_under_the_claim_that_made_them() -> None:
 class TwoJobs:
     """A queue that holds one job for each of two claims."""
 
-    lease_s = 300
+    lease_s = 120
 
     def __init__(self) -> None:
         self.waiting = [Job(n, "test", {"claim_id": f"claim-{n}"}, 1, 5, "lease") for n in (1, 2)]
@@ -94,3 +96,52 @@ def test_log_lines_written_during_a_job_name_its_claim_and_no_other() -> None:
     stop = asyncio.Event()
     asyncio.run(scenario())
     assert named == {"claim-1": "claim-1", "claim-2": "claim-2"}
+
+
+def test_a_job_that_hangs_is_cut_off_and_tried_again() -> None:
+    failures: list[tuple[str, bool]] = []
+
+    class OneJob(TwoJobs):
+        async def fail(self, job: Job, error: str, *, retryable: bool) -> bool:
+            failures.append((error, retryable))
+            if len(failures) == 2:
+                stop.set()
+            return False
+
+    async def hang(job: Job) -> None:
+        await asyncio.Event().wait()
+
+    async def give_up(job: Job, error: str) -> None:
+        raise AssertionError(error)
+
+    async def scenario() -> None:
+        await serve(OneJob(), hang, give_up, at_once=1, poll_s=0.01, stop=stop, limit_s=0.02)  # type: ignore[arg-type]
+
+    stop = asyncio.Event()
+    asyncio.run(scenario())
+    # both jobs were reached although the first one never came back
+    assert failures == [("TimeoutError: cut off after 0.02 s", True)] * 2
+
+
+def test_a_process_that_answers_shows_it_and_one_that_cannot_reach_its_queue_does_not_stay(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    alive = tmp_path / "alive"
+    monkeypatch.setattr(jobs, "ALIVE", alive)
+
+    class NoDatabase(TwoJobs):
+        async def lease(self) -> Job | None:
+            raise ConnectionResetError
+
+    async def work(job: Job) -> None:
+        if alive.exists():  # also while it is busy with a claim
+            stop.set()
+
+    async def scenario(queue: TwoJobs) -> None:
+        await serve(queue, work, None, at_once=1, poll_s=0.01, stop=stop)  # type: ignore[arg-type]
+
+    stop = asyncio.Event()
+    asyncio.run(asyncio.wait_for(scenario(TwoJobs()), timeout=5))  # and it ends when told to
+    stop.clear()
+    with pytest.raises(ExceptionGroup):
+        asyncio.run(asyncio.wait_for(scenario(NoDatabase()), timeout=5))

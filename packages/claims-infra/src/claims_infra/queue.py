@@ -86,7 +86,7 @@ class JobQueue:
         kinds: Sequence[str],
         *,
         owner: str,
-        lease_s: int = 300,
+        lease_s: int = 120,
         base_delay_s: float = 5.0,
         max_delay_s: float = 600.0,
         rng: Callable[[], float] = random.random,

@@ -7,6 +7,7 @@
   NAT, multicast or reserved ranges, IPv4 or IPv6 (cloud metadata at 169.254.169.254 included);
 - redirects are followed by hand, at most three, and every hop is checked the same way;
 - the body is streamed and cut off at the size limit; it must sniff as PDF, JPEG or PNG;
+- a file has two minutes in all, so a server that sends it byte by byte cannot hold a worker;
 - the client must be built with trust_env=False, so no .netrc credentials or proxy settings from
   the environment are ever sent to a host a request named.
 
@@ -26,6 +27,7 @@ from claims_infra.documents.render import sniff_media_type
 from claims_infra.errors import InfraError
 
 MAX_REDIRECTS = 3
+LIMIT_S = 120.0  # for one file, its redirects included
 _SHARED = ipaddress.ip_network("100.64.0.0/10")  # carrier-grade NAT, not "private" to ipaddress
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")  # IPv6 addresses that carry an IPv4 address
 
@@ -96,7 +98,22 @@ async def check_host(host: str, port: int, resolver: Resolver) -> None:
 
 
 async def download(
-    url: str, client: httpx2.AsyncClient, *, max_bytes: int, resolver: Resolver = resolve
+    url: str,
+    client: httpx2.AsyncClient,
+    *,
+    max_bytes: int,
+    resolver: Resolver = resolve,
+    limit_s: float = LIMIT_S,
+) -> bytes:
+    try:
+        async with asyncio.timeout(limit_s):
+            return await _download(url, client, max_bytes, resolver)
+    except TimeoutError as exc:
+        raise DownloadError(f"not complete after {limit_s:g} s", retryable=True) from exc
+
+
+async def _download(
+    url: str, client: httpx2.AsyncClient, max_bytes: int, resolver: Resolver
 ) -> bytes:
     for _ in range(MAX_REDIRECTS + 1):
         await check_host(*check_url(url), resolver)

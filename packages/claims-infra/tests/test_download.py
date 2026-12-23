@@ -143,3 +143,23 @@ def test_network_and_dns_failures_are_retryable() -> None:
     with pytest.raises(DownloadError, match="cannot resolve") as error:
         fetch(broken, "https://unknown.test/a.pdf")
     assert error.value.retryable
+
+
+def test_a_server_that_never_finishes_is_given_up_and_tried_later() -> None:
+    class Drip(httpx2.AsyncByteStream):
+        async def __aiter__(self):  # type: ignore[no-untyped-def]
+            while True:
+                yield b"%"
+                await asyncio.sleep(0.005)
+
+    async def go() -> bytes:
+        transport = httpx2.MockTransport(lambda request: httpx2.Response(200, stream=Drip()))
+        async with httpx2.AsyncClient(transport=transport) as client:
+            return await download(
+                "https://files.test/a.pdf", client, max_bytes=1000,
+                resolver=resolver({"files.test": PUBLIC}), limit_s=0.05,  # type: ignore[arg-type]
+            )  # fmt: skip
+
+    with pytest.raises(DownloadError, match="not complete") as error:
+        asyncio.run(go())
+    assert error.value.retryable

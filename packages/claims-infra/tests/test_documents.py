@@ -67,3 +67,12 @@ def test_tesseract_returns_words_with_boxes_and_line_numbers() -> None:
     assert "Patient: Kiran Bhosale" in page.text
     assert all(word.box.x1 > word.box.x0 for word in page.words)
     assert len({word.line for word in page.words}) == 1
+
+
+@pytest.mark.skipif(shutil.which("tesseract") is None, reason="tesseract is not installed")
+def test_a_page_that_takes_too_long_has_no_words_instead_of_stopping_the_claim() -> None:
+    from claims_infra.documents.ocr import TesseractOcr
+
+    page = TesseractOcr(limit_s=0.001).read(encode(text_lines_image(), "PNG"))
+    assert (page.width, page.height) == (1200, 900)
+    assert page.words == ()
