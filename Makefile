@@ -61,8 +61,8 @@ web-types: ## Bring the workbench's API types up to date after a change of the A
 	uv run python -m claims_api.openapi
 	pnpm --dir apps/web run types
 
-user: ## Add somebody to the workbench; asks for the password (ARGS='meera "Meera Rao" --role supervisor')
-	uv run python scripts/add_user.py $(ARGS)
+user: ## Workbench accounts (ARGS='add meera "Meera Rao" --role supervisor', 'password meera', 'block meera', 'list')
+	uv run python -m claims_api.people $(ARGS)
 
 core-mock: ## Run the mock of the insurer's SOAP core on :8090 (ARGS="--busy-rate 0.2 --latency 2 20")
 	uv run python -m core_mock --policies data/work/core-policies.json $(ARGS)

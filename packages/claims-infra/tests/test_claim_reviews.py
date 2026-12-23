@@ -33,7 +33,7 @@ BOOK = load_rulebook(Path(__file__).resolve().parents[3] / "rulesets")
 
 
 async def person(conn: Any, name: str) -> User:
-    await add_user(conn, name, name.title(), Role.OFFICER, "a long password")
+    await add_user(conn, name, name.title(), Role.OFFICER, "a long password", actor="test")
     found = await find_user(conn, name)
     assert found is not None
     return found[0]

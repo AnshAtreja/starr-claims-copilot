@@ -19,4 +19,4 @@ async def seed_demo_users(pool: Pool) -> None:
     async with pool.connection() as conn:
         for username, name, role, password in DEMO_USERS:
             if await find_user(conn, username) is None:  # hashing a password takes a moment
-                await add_user(conn, username, name, role, password)
+                await add_user(conn, username, name, role, password, actor="system:api")
