@@ -41,8 +41,10 @@ officers and one API process.
   uploading, opening, deciding, asking for a failed claim to be read again.
 - Wrong passwords are counted in the API's memory. A second API process would need the count in the
   database. Somebody who knows a username can make it wait five minutes at a time.
-- There is no screen for managing people and no "forgot password": `make user` adds somebody. In
-  production the insurer's own sign-in should take this place; only `current_user` would change.
+- There is no screen for managing people and no "forgot password". A command on the server adds
+  somebody, sets a new password, blocks or unblocks (`./starr people`, in development `make user`), and
+  each change is an audit event (ADR-0013). In production the insurer's own sign-in should take this
+  place; only `current_user` would change.
 - The demo accounts are public (README), so `SEED_DEMO_USERS` belongs only where the claims are
   made up.
 

@@ -1,11 +1,19 @@
-"""Runtime configuration: the only module that reads environment variables (AGENTS.md, s.6)."""
+"""Runtime configuration: the only module that reads environment variables (AGENTS.md, s.6).
+
+On a server the secrets are files instead, one per secret and named like its setting
+(`gemini_api_key`), in the folder where Docker puts what a container is given. An environment
+variable shows up in `docker inspect` and in every child process; a file does not.
+"""
 
 from decimal import Decimal
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+SECRETS_DIR = Path("/run/secrets")
 
 
 class LlmCacheMode(StrEnum):
@@ -17,20 +25,21 @@ class LlmCacheMode(StrEnum):
 
 
 class Settings(BaseSettings):
-    """All settings, loaded from the environment and an optional `.env` file."""
+    """All settings, from the environment, an optional `.env` file and the secrets folder."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        secrets_dir=SECRETS_DIR if SECRETS_DIR.is_dir() else None,  # else it warns at every start
+        extra="ignore",
+    )
 
-    app_env: str = "development"
     log_level: str = "INFO"
     public_base_url: str = "http://localhost:8080"
 
     database_url: str = "postgresql+psycopg://starr:starr@localhost:15432/starr"
 
-    storage_backend: str = "local"
-    storage_local_root: str = "./storage"
-    s3_bucket: str = ""
-    s3_region: str = "ap-south-1"
+    storage_local_root: str = "./storage"  # claim files and page images
 
     # LLM routes (ADR-0008): which provider:model answers each task. The first entry is the
     # primary; further comma-separated entries are fallbacks, tried in order. Defaults: Gemini

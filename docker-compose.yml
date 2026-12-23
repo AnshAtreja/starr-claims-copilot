@@ -1,5 +1,5 @@
-# Local development stack. Services join as they are built (see docs/build-plan.md).
-# The same file (plus a production override) runs on the Mumbai VM and on-prem.
+# The database for development; the other parts run from the source (make api, make worker, make web).
+# The whole system in containers, for a server, is infra/compose.yaml.
 name: starr
 
 services:

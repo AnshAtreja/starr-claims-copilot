@@ -1,0 +1,111 @@
+#!/bin/sh
+# Runs the claims copilot on this machine.
+#
+#   ./starr install          make the settings, the folders and the secrets, then start
+#   ./starr up               start, or apply a change of settings.env or a new version
+#   ./starr restart          start every part anew, for example after a change of a secret
+#   ./starr status           what is running
+#   ./starr logs [part]      follow the logs, of one part (worker, api, ...) or of all
+#   ./starr people ...       accounts: add, password, block, unblock, list
+#   ./starr backup           save the database now, as also happens every night
+#   ./starr restore <file>   put a saved database back
+#   ./starr down             stop; nothing is deleted
+set -eu
+cd -P "$(dirname "$0")" # the folder itself, also when called through a link to it
+
+compose() { docker compose --env-file settings.env "$@"; }
+
+setting() { sed -n "s/^$1=//p" settings.env | tail -1; }
+
+up() {
+  folders
+  compose up --detach --wait --wait-timeout 300 --remove-orphans
+  # The mock core would stay behind when the settings no longer ask for it.
+  [ -n "$(setting COMPOSE_PROFILES)" ] || compose --profile mock rm --stop --force core-mock
+}
+
+# The containers run as user 10001, which owns what they write.
+folders() {
+  data=$(setting DATA_DIR)
+  for name in documents backups caddy core-mock; do
+    mkdir -p "$data/$name"
+    owned_by_the_app "$data/$name"
+  done
+}
+
+owned_by_the_app() { [ "$(uname)" != Linux ] || chown 10001:10001 "$1"; }
+
+install() {
+  [ -f settings.env ] || cp settings.example.env settings.env
+  secrets=$(setting SECRETS_DIR)
+  mkdir -p "$secrets"
+  chmod 700 "$secrets"
+  if [ ! -f "$secrets/database_password" ]; then
+    password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+    secret database_password "$password"
+    secret database_url "postgresql://starr:$password@db:5432/starr"
+  fi
+  ask gemini_api_key "Gemini API key (empty: no model reads the pages)"
+  ask core_soap_username "User name for the core system"
+  ask core_soap_password "Password for the core system"
+  up
+  echo "Running at $(setting PUBLIC_BASE_URL). Add the first person with:"
+  echo '  ./starr people add asha "Asha Bhide" --role supervisor'
+}
+
+secret() {
+  (umask 077 && printf %s "$2" >"$secrets/$1")
+  owned_by_the_app "$secrets/$1"
+}
+
+ask() {
+  [ ! -f "$secrets/$1" ] || return 0
+  printf '%s: ' "$2"
+  stty -echo 2>/dev/null || true # what is typed is not shown
+  read -r answer || answer= # nobody there to ask: empty
+  stty echo 2>/dev/null || true
+  echo
+  secret "$1" "$answer"
+}
+
+# The saved database is loaded beside the present one, and the two change names at the end: if the
+# load fails, nothing has changed. The replaced one stays as starr_replaced until the next restore.
+restore() {
+  [ -f "$(setting DATA_DIR)/backups/$(basename "$1")" ] || {
+    echo "No such file in $(setting DATA_DIR)/backups: $(basename "$1")" >&2
+    exit 1
+  }
+  sql "drop database if exists starr_restored" "create database starr_restored"
+  compose exec --no-TTY backup sh -c '
+    PGPASSWORD=$(cat /run/secrets/database_password) pg_restore --host db --username starr \
+      --dbname starr_restored --exit-on-error "/backups/$1"' sh "$(basename "$1")"
+  compose stop api worker core-sync reconcile
+  sql "drop database if exists starr_replaced" \
+    "alter database starr rename to starr_replaced" \
+    "alter database starr_restored rename to starr"
+  up
+}
+
+sql() {
+  for statement; do
+    compose exec --no-TTY db psql --quiet --username starr --dbname postgres \
+      --set ON_ERROR_STOP=1 --command "$statement"
+  done
+}
+
+command=${1:-help}
+[ $# -eq 0 ] || shift
+case $command in
+  install | up) "$command" ;;
+  status) compose ps ;;
+  restart) compose restart && up ;;
+  logs)
+    [ ! -t 1 ] || set -- --follow "$@" # only where somebody is looking
+    compose logs --tail 100 "$@"
+    ;;
+  people) compose exec api python -m claims_api.people "$@" ;;
+  backup) compose exec --no-TTY backup sh /backup.sh ;;
+  restore) restore "${1:?which file? See the backups folder}" ;;
+  down) compose down ;;
+  *) sed -n '2,/^set/p' starr | sed '$d; s/^# \{0,1\}//' ;;
+esac

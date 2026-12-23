@@ -35,3 +35,8 @@ storage/
 !.vscode/extensions.json
 *.log
 .claude/settings.local.json
+
+# An installation made in place (infra/starr install)
+infra/settings.env
+infra/secrets/
+infra/data/

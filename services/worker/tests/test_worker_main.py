@@ -1,4 +1,5 @@
 import asyncio
+import shutil
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
@@ -17,9 +18,11 @@ from claims_infra.errors import (
 )
 from claims_infra.llm.gateway import LlmCall
 from claims_infra.queue import Job
+from claims_infra.settings import Settings
 from claims_worker import jobs
 from claims_worker.calls import ClaimCallSink, current_claim
 from claims_worker.jobs import is_retryable, serve
+from claims_worker.main import _deps
 
 
 @pytest.mark.parametrize(
@@ -145,3 +148,14 @@ def test_a_process_that_answers_shows_it_and_one_that_cannot_reach_its_queue_doe
     stop.clear()
     with pytest.raises(ExceptionGroup):
         asyncio.run(asyncio.wait_for(scenario(NoDatabase()), timeout=5))
+
+
+@pytest.mark.skipif(shutil.which("tesseract") is None, reason="tesseract is not installed")
+def test_with_the_models_switched_off_the_worker_needs_no_key() -> None:
+    def deps(**settings: bool) -> object:
+        chosen = Settings(_env_file=None, gemini_api_key=None, **settings)  # type: ignore[arg-type]
+        return _deps(chosen, None, None, ClaimCallSink(), None)  # type: ignore[arg-type]
+
+    assert deps(extract_with_model=False).reader is None  # type: ignore[attr-defined]
+    with pytest.raises(LlmConfigError):
+        deps(extract_with_model=True)

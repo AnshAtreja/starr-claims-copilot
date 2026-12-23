@@ -17,6 +17,8 @@ MOCK = Credentials("mock", SecretStr("mock"))  # the insurer's password is never
 def endpoint(settings: Settings) -> tuple[str, Credentials]:
     if settings.core_use_mock:
         return urljoin(settings.core_mock_url, "core"), MOCK
+    if not settings.core_soap_url.strip():
+        raise CoreConfigError("CORE_SOAP_URL is needed when CORE_USE_MOCK is false")
     password = settings.core_soap_password
     if password is None or not password.get_secret_value().strip():
         raise CoreConfigError("CORE_SOAP_PASSWORD is needed when CORE_USE_MOCK is false")

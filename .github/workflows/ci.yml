@@ -56,3 +56,19 @@ jobs:
         run: pnpm run check
       - name: Production build
         run: pnpm run build
+
+  containers: # what a server runs: the scripts, the two images, and the whole system started once
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell scripts
+        run: shellcheck infra/starr infra/*.sh infra/aws/*.sh
+      - name: Images
+        run: make images
+      - name: Install and start, as on a new server (no models, no key)
+        working-directory: infra
+        run: |
+          sed -e 's/^CORE_USE_MOCK=.*/CORE_USE_MOCK=true/' -e 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=mock/' \
+            settings.example.env > settings.env
+          sudo ./starr install < /dev/null
+          curl --fail --silent --show-error http://localhost/healthz

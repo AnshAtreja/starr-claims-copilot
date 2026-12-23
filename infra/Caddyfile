@@ -1,0 +1,46 @@
+# The only part that faces the network: it serves the workbench and passes /api on to the API.
+{
+	admin off
+	persist_config off
+	servers {
+		protocols h1 h2 # HTTP/3 would need UDP through the firewall
+	}
+}
+
+# ":80" when something in front does TLS (the insurer's load balancer). With a host
+# name instead, for example claims.example.in, Caddy gets and renews a certificate by itself.
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	header {
+		# Only our own files run, and no other site can show the workbench inside a frame.
+		# Styles may also be set in the page: the component library positions its menus that way.
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		Permissions-Policy "camera=(), geolocation=(), microphone=()"
+		-Server
+	}
+
+	@api path /api/* /healthz
+	handle @api {
+		request_body {
+			max_size 100MB # all files of one claim: forty phone photos
+		}
+		header ?Cache-Control "no-store" # answers hold claim data: no cache keeps them unless told to
+		reverse_proxy api:8080
+	}
+
+	root * /srv
+	# Every build gives these files new names, so a browser may keep them for good.
+	handle /assets/* {
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+	handle {
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

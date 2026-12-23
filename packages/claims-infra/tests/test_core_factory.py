@@ -10,7 +10,7 @@ REAL = "https://core.example/core"
 
 
 def settings(**values: object) -> Settings:
-    return Settings(_env_file=None, core_soap_url=REAL, **values)
+    return Settings(_env_file=None, **{"core_soap_url": REAL, **values})
 
 
 @pytest.mark.parametrize("mock_url", ["http://localhost:8090/", "http://localhost:8090/core"])
@@ -28,3 +28,9 @@ def test_the_insurers_core_needs_its_password() -> None:
     for missing in (None, " "):
         with pytest.raises(CoreConfigError):
             endpoint(settings(core_use_mock=False, core_soap_password=missing))
+
+
+def test_the_insurers_core_needs_its_address() -> None:
+    chosen = settings(core_use_mock=False, core_soap_password="s3cret", core_soap_url="")
+    with pytest.raises(CoreConfigError, match="CORE_SOAP_URL"):
+        endpoint(chosen)

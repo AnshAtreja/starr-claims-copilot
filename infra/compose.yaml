@@ -1,0 +1,142 @@
+# The whole system on one Linux machine. The live link on AWS and an insurer's own server run this
+# same file; only settings.env and the secrets differ. Start it with ./starr (docs/deployment/).
+name: starr-copilot
+
+x-common: &common
+  restart: unless-stopped
+  init: true # passes on the signal to stop
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: &logging
+    driver: local
+    options: { max-size: 10m, max-file: "5" } # older lines go by themselves
+
+x-app: &app
+  <<: *common
+  image: ${APP_IMAGE}
+  env_file: settings.env
+  environment:
+    STORAGE_LOCAL_ROOT: /data
+    CORE_MOCK_URL: http://core-mock:8090/
+    TZ: IST-5:30 # the nightly times are Indian ones
+  tmpfs: /tmp
+  depends_on:
+    db: { condition: service_healthy }
+
+x-often: &often # three failures in a row, so about a minute, make a part "unhealthy"
+  interval: 15s
+  timeout: 5s
+  start_interval: 1s
+  start_period: 60s
+
+x-alive: &alive # the process shows every ten seconds that it takes jobs (claims_worker/jobs.py)
+  <<: *often
+  test: ["CMD-SHELL", "find /tmp/claims-worker-alive -mmin -1 | grep -q ."]
+
+services:
+  web: # the only part that faces the network
+    <<: *common
+    image: ${WEB_IMAGE}
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    volumes: ["${DATA_DIR}/caddy:/data"] # its certificates, when it does TLS itself
+    tmpfs: /config
+    cap_add: [NET_BIND_SERVICE]
+    networks: [outside, inside]
+    mem_limit: 128m
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck: { <<: *often, test: ["CMD", "nc", "-z", "127.0.0.1", "80"] }
+
+  api: # one process: it counts wrong passwords in its memory
+    <<: *app
+    secrets: [database_url]
+    volumes: ["${DATA_DIR}/documents:/data"]
+    networks: [inside]
+    mem_limit: 700m
+    healthcheck:
+      <<: *often
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8080/healthz', timeout=4)"]
+
+  worker: # reads and adjudicates claims
+    <<: *app
+    command: ["python", "-m", "claims_worker"]
+    secrets: [database_url, gemini_api_key, core_soap_username, core_soap_password]
+    volumes: ["${DATA_DIR}/documents:/data"]
+    networks: [inside, outside]
+    mem_limit: ${WORKER_MEMORY:-1000m}
+    stop_grace_period: 1m # to finish the claim in hand
+    healthcheck: *alive
+
+  core-sync: # delivers decisions to the insurer's core, one at a time and in order: run only one
+    <<: *app
+    command: ["python", "-m", "claims_worker.core_sync"]
+    secrets: [database_url, core_soap_username, core_soap_password]
+    networks: [inside, outside]
+    mem_limit: 250m
+    stop_grace_period: 1m
+    healthcheck: *alive
+
+  reconcile: # every night, compares the last week's decisions with the core's
+    <<: *app
+    command: ["sh", "/nightly.sh", "01:30", "python", "-m", "claims_worker.reconcile", "--days", "7"]
+    secrets: [database_url, core_soap_username, core_soap_password]
+    volumes: ["./nightly.sh:/nightly.sh:ro"]
+    networks: [inside, outside]
+    mem_limit: 250m
+
+  db:
+    image: postgres:17.12-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: starr
+      POSTGRES_DB: starr
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_password
+      POSTGRES_INITDB_ARGS: --data-checksums # a damaged disk block is noticed, not served
+    secrets: [database_password]
+    volumes: ["${DATA_DIR}/postgres:/var/lib/postgresql/data"]
+    networks: [inside]
+    mem_limit: 500m
+    stop_grace_period: 1m
+    logging: *logging
+    healthcheck:
+      <<: *often
+      test: ["CMD", "pg_isready", "--quiet", "--username", "starr", "--dbname", "starr"]
+
+  backup: # every night, one dump; the last seven are kept
+    <<: *common
+    image: postgres:17.12-alpine
+    command: ["sh", "/nightly.sh", "02:30", "sh", "/backup.sh"]
+    user: "10001"
+    environment:
+      TZ: IST-5:30
+    secrets: [database_password]
+    volumes:
+      - ./nightly.sh:/nightly.sh:ro
+      - ./backup.sh:/backup.sh:ro
+      - ${DATA_DIR}/backups:/backups
+    networks: [inside]
+    mem_limit: 100m
+
+  core-mock: # stands in for the insurer's core (CORE_USE_MOCK=true, COMPOSE_PROFILES=mock)
+    <<: *app
+    profiles: [mock]
+    command: ["python", "-m", "core_mock", "--host", "0.0.0.0", "--policies", "/data/policies.json"]
+    volumes: ["${DATA_DIR}/core-mock:/data:ro"]
+    networks: [inside]
+    mem_limit: 150m
+
+networks:
+  inside:
+    internal: true # no way out: the API and the database cannot reach the internet
+  outside: {}
+
+# Each process is given only the secrets it needs, as files in /run/secrets.
+secrets:
+  database_password: { file: "${SECRETS_DIR}/database_password" }
+  database_url: { file: "${SECRETS_DIR}/database_url" }
+  gemini_api_key: { file: "${SECRETS_DIR}/gemini_api_key" }
+  core_soap_username: { file: "${SECRETS_DIR}/core_soap_username" }
+  core_soap_password: { file: "${SECRETS_DIR}/core_soap_password" }

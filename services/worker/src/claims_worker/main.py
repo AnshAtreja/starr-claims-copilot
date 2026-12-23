@@ -69,16 +69,17 @@ async def run_worker(settings: Settings, stop: asyncio.Event) -> None:
 def _deps(
     settings: Settings, pool: Pool, rulebook: RuleBook, sink: ClaimCallSink, core: PolicyDirectory
 ) -> Deps:
-    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()  # prices in force at start-up
-    gateway = build_gateway(settings, cache=PostgresReplyCache(pool), today=today, sink=sink)
-    models = settings.extract_with_model  # the kill switch covers every model task
+    gateway = None  # no model is asked, and none needs a key: the switch covers every model task
+    if settings.extract_with_model:
+        today = datetime.now(ZoneInfo("Asia/Kolkata")).date()  # prices in force at start-up
+        gateway = build_gateway(settings, cache=PostgresReplyCache(pool), today=today, sink=sink)
     return Deps(
         TesseractOcr(settings.ocr_languages),
-        LlmPageReader(gateway) if models else None,
+        LlmPageReader(gateway) if gateway else None,
         rulebook,
         PostgresBillRegister(pool),
-        categoriser=LlmLineCategoriser(gateway) if models else None,
-        interpreter=LlmClauseInterpreter(gateway) if models else None,
+        categoriser=LlmLineCategoriser(gateway) if gateway else None,
+        interpreter=LlmClauseInterpreter(gateway) if gateway else None,
         policies=core,
         concurrency=settings.worker_page_concurrency,
     )

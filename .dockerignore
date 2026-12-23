@@ -1,0 +1,18 @@
+# Nothing goes into an image unless it is named here, so keys, claim documents and notes cannot
+# slip in.
+*
+!pyproject.toml
+!uv.lock
+!packages
+!services
+!evals/pyproject.toml
+!rulesets
+!apps/web
+!infra/Caddyfile
+
+**/tests
+**/__pycache__
+**/node_modules
+**/dist
+**/.env*
+**/*.tsbuildinfo
