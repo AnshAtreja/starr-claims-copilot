@@ -139,6 +139,14 @@ def pick_claims(claims: list[PackClaim], chosen: str) -> list[PackClaim]:
     return [claim for claim in claims if claim.claim_id in wanted]
 
 
+def command(configs: list[str] | None, claims: str, *, core: bool) -> str:
+    """What to type for the same report: a shorter command would drop a configuration from it."""
+    options = [f"--config {config}" for config in configs or []]
+    options += [f"--claims {claims}"] if claims != "pack" else []
+    options += ["--core"] if core else []
+    return f'make eval ARGS="{" ".join(options)}"' if options else "make eval"
+
+
 def _arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -193,7 +201,10 @@ def main(argv: list[str] | None = None) -> int:
     out = args.out or (CORE_REPORTS if args.core else REPORTS)
     asked = "the mock core" if settings.core_use_mock else "the insurer's core system"
     core = asked if args.core else None
-    path = write_report(results, out, today(), settings.usd_inr_rate, core=core, partial=partial)
+    path = write_report(
+        results, out, today(), settings.usd_inr_rate, core=core, partial=partial,
+        command=command(args.config, args.claims, core=args.core),
+    )  # fmt: skip
     inr = guard.spent_usd * settings.usd_inr_rate
     print(f"spent: ${guard.spent_usd:.4f} (₹{inr:.2f}){' - stopped at the cap' if stopped else ''}")
     print(f"report: {path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}")

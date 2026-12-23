@@ -9,7 +9,7 @@ from claims_core.contract import Decision
 from claims_core.decision import Outcome
 from claims_evals.report import write_report
 from claims_evals.results import ClaimOutcome, ConfigResult, Rejection
-from claims_evals.run import rejection
+from claims_evals.run import command, rejection
 from claims_evals.score import FlagOutcome
 from claims_worker.context import ClaimRun
 
@@ -26,7 +26,8 @@ def result(*rejections: Rejection | None) -> ConfigResult:
 
 
 def written(tmp_path: Path, made: ConfigResult, *, core: str | None = None) -> tuple[str, str]:
-    path = write_report([made], tmp_path, TODAY, Decimal(88), core=core, partial=False)
+    path = write_report([made], tmp_path, TODAY, Decimal(88), core=core, partial=False,
+                        command="make eval")  # fmt: skip
     return path.name, path.read_text()
 
 
@@ -47,6 +48,17 @@ def test_a_report_says_whether_waiting_periods_were_checked(tmp_path: Path) -> N
     name, text = written(tmp_path, result(None), core="the mock core")
     assert name == "2026-12-22-claims-with-core.md"  # beside the other one, not over it
     assert "looked up in the mock core" in text
+
+
+def test_a_report_names_the_command_that_gives_every_configuration_again(tmp_path: Path) -> None:
+    _, text = written(tmp_path, result(None))
+    assert "Reproduce with `make eval`." in text
+    assert command(None, "pack", core=False) == "make eval"
+    two = command(["default", "extract=gemini:gemini-helium"], "gold", core=True)
+    assert two == (
+        'make eval ARGS="--config default --config extract=gemini:gemini-helium --claims gold '
+        '--core"'
+    )
 
 
 def test_a_rejection_keeps_the_clause_and_the_amount_but_not_the_condition() -> None:

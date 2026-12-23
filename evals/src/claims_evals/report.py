@@ -66,15 +66,16 @@ def _accuracy(statuses: list[str]) -> float:
 
 def write_report(
     results: Sequence[ConfigResult], out: Path, today: date, usd_inr: Decimal, *,
-    core: str | None, partial: bool,
+    core: str | None, partial: bool, command: str,
 ) -> Path:  # fmt: skip
-    """`core` names the core system that was asked about each policy, if one was."""
+    """`core` names the core system that was asked about each policy, if one was; `command` is
+    what to type to get the same report."""
     out.mkdir(parents=True, exist_ok=True)
     stem = f"{today.isoformat()}-claims" + ("-with-core" if core else "")
     stem += "-partial" if partial else ""
     summaries = [summary(r, usd_inr) for r in results]
     (out / f"{stem}.json").write_text(json.dumps(summaries, indent=2) + "\n")
-    lines = _header(today, usd_inr, core) + _decisions(summaries) + _rejections(results)
+    lines = _header(today, usd_inr, core, command) + _decisions(summaries) + _rejections(results)
     lines += _table(summaries)
     lines += fraud_section(results) + _latency(summaries) + _calls(results)
     lines += _decision_misses(results) + _misses(results)
@@ -82,13 +83,13 @@ def write_report(
     return out / f"{stem}.md"
 
 
-def _header(today: date, usd_inr: Decimal, core: str | None) -> list[str]:
+def _header(today: date, usd_inr: Decimal, core: str | None, command: str) -> list[str]:
     asked = (
         f"Every policy was looked up in {core}, which knows when it first started, so the waiting "
-        'periods (clauses 3.1 and 3.2) apply. Reproduce with `make eval ARGS="--core"`.'
+        "periods (clauses 3.1 and 3.2) apply."
         if core
         else "The core system was not asked. Only it knows when a policy first started, so no "
-        "waiting period (clauses 3.1 and 3.2) was checked. Reproduce with `make eval`."
+        "waiting period (clauses 3.1 and 3.2) was checked."
     )
     return [
         f"# Claims eval, {today.isoformat()}",
@@ -101,7 +102,7 @@ def _header(today: date, usd_inr: Decimal, core: str | None) -> list[str]:
         f"converts at ₹{usd_inr} per US dollar and is the live price of every call, including "
         "replays from the cache.",
         "",
-        asked,
+        f"{asked} Reproduce with `{command}`.",
         "",
         "Configurations: `ocr-only` uses no model, `default` uses the routes in settings "
         "(ADR-0008), and the others change the route of the task they name. The model calls table "
