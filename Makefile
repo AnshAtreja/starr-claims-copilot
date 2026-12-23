@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test check data seed up down logs api worker web web-check \
-	web-types core-mock core-sync reconcile core-check submit eval eval-wording llm-check llm-smoke
+.PHONY: help install lint fmt typecheck test check data seed claims up down logs api worker web web-check \
+	web-types user core-mock core-sync reconcile core-check submit eval eval-wording llm-check llm-smoke
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -32,6 +32,9 @@ data: ## Put the claims pack in data/raw (FROM=<dir> copies a local copy instead
 seed: ## Load the pack's bills (duplicate detection) and members (mock core); needs `make data`, `make up`; free
 	uv run python scripts/seed_pack.py
 
+claims: ## Put the pack's claims in the queue as if they had just arrived (CLAIMS="CLM001 CLM016", else all 60)
+	uv run python scripts/load_claims.py $(CLAIMS)
+
 up: ## Start the local stack
 	docker compose up -d --build
 
@@ -57,6 +60,9 @@ web-check: ## Lint, types, tests and production build of the workbench
 web-types: ## Bring the workbench's API types up to date after a change of the API
 	uv run python -m claims_api.openapi
 	pnpm --dir apps/web run types
+
+user: ## Add somebody to the workbench; asks for the password (ARGS='meera "Meera Rao" --role supervisor')
+	uv run python scripts/add_user.py $(ARGS)
 
 core-mock: ## Run the mock of the insurer's SOAP core on :8090 (ARGS="--busy-rate 0.2 --latency 2 20")
 	uv run python -m core_mock --policies data/work/core-policies.json $(ARGS)
