@@ -44,6 +44,10 @@ class DocumentError(InfraError):
     """
 
 
+class NotDecidableError(InfraError):
+    """The claim is unknown, still being processed, or failed: there is no draft to decide on."""
+
+
 class RulesetError(InfraError):
     """A ruleset or wording file that does not load or validate. Raised at startup, never later:
     a process must not run with rules it cannot read."""
