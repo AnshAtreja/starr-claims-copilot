@@ -14,6 +14,7 @@ from claims_core.checks import QUERY_TEXT, ProblemCode
 from claims_core.contract import FraudFlag
 from claims_core.fraud.case import Case
 from claims_core.readings import FieldReading, PageReading
+from claims_core.resolve import DOC_NAMES
 from claims_core.signals import Evidence, Signal
 
 CODE, VERSION = FraudFlag.IMPOSSIBLE_DATES, "1"
@@ -31,13 +32,14 @@ def detect(case: Case) -> Iterator[Signal]:
     for first, then, reason in ORDER:
         broken = [page for page in case.pages if _broken(page, first, then)]
         if any(_certain(page, first, then, broken) for page in broken):
-            evidence = tuple(
-                Evidence(name.replace("_", " "), page.value(name) or "", page.page_id, name)
-                for page in broken
-                for name in (first, then)
-            )
+            evidence = tuple(_shown(page, name) for page in broken for name in (first, then))
             yield Signal(CODE, VERSION, reason, evidence)
             return  # one wrong date breaks several orders: report the first
+
+
+def _shown(page: PageReading, name: str) -> Evidence:
+    label = f"{name.replace('_', ' ')} on the {DOC_NAMES[page.doc_type]}"
+    return Evidence(label, page.value(name) or "", page.page_id, name)
 
 
 def _broken(page: PageReading, first: str, then: str) -> bool:

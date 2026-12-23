@@ -208,6 +208,10 @@ class RuleBook:
         return versions[-1] if versions else None
 
 
+def days_text(days: int) -> str:
+    return "1 day" if days == 1 else f"{days} days"
+
+
 def inr(amount: Decimal | None) -> str:
     """Indian digit grouping, as the policy wordings print amounts: 'INR 1,00,000'."""
     if amount is None:

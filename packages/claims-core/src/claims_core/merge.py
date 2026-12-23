@@ -10,6 +10,7 @@ do not report reliably:
 - model only, and its text is found on the page (grounded): 0.80
 - model only, not found on the page, or the readers disagree: 0.60
 - OCR only: the OCR word confidence x 0.8
+Below 0.70 an officer is asked to compare the value with the page.
 """
 
 from dataclasses import replace
@@ -22,6 +23,7 @@ from claims_core.readings import FieldReading, LineItem, Method, PageReading
 AGREED = 0.95
 GROUNDED = 0.80
 DOUBTFUL = 0.60
+NEEDS_A_LOOK_BELOW = 0.70
 OCR_ONLY_FACTOR = 0.8
 GROUNDING_MIN_SCORE = 0.8  # text similarity needed to call a model value "found on the page"
 BOX_MIN_SCORE = 0.5  # below this the best match is too weak to highlight

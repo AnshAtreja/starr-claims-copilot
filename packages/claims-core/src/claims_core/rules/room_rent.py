@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from claims_core.adjudication import FindingKind, Stay
 from claims_core.categories import LineCategory
-from claims_core.policy import inr
+from claims_core.policy import days_text, inr
 from claims_core.rules.state import RoomPrice, Working
 
 RULE_ID = "ROOM_RENT_LIMIT"
@@ -37,7 +37,7 @@ def apply(state: Working) -> Working:
     if rate <= limit:
         note = f"{inr(rate)} a day is within {limit_text}"
         return state.line_step(index, RULE_ID, rule.clause, note, result.payable)
-    note = f"{inr(rate)} a day is above {limit_text}: pays {inr(limit)} x {days} days"
+    note = f"{inr(rate)} a day is above {limit_text}: pays {inr(limit)} x {days_text(days)}"
     capped = state.line_step(index, RULE_ID, rule.clause, note, min(result.payable, limit * days))
     return replace(capped, room=RoomPrice(limit, rate))
 

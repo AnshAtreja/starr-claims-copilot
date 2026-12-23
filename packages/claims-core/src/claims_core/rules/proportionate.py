@@ -25,6 +25,6 @@ def apply(state: Working) -> Working:
             after = result.payable * limit / rate  # multiply first: exact when it terminates
             state = state.line_step(index, RULE_ID, rule.clause, note, after)
         elif category in rule.not_scaled:
-            note = f"{rule.not_scaled[category]} are not reduced"
+            note = f"{rule.not_scaled[category]}: not reduced with the room rent"
             state = state.line_step(index, RULE_ID, rule.clause, note, result.payable)
     return state

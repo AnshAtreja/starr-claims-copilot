@@ -44,7 +44,7 @@ def test_a_changed_or_unread_number_does_not_hide_a_copy(read, make_case, number
 def test_a_changed_amount_does_not_hide_a_copy_and_is_shown(read, make_case) -> None:
     (signal,) = detect(read, make_case, EarlierBill("CLM-A", replace(SAME, total=Decimal(7000))))
     amounts = [e.value for e in signal.evidence if e.label.startswith(("line items", "in the"))]
-    assert amounts == ["9000.00", "7000"]
+    assert amounts == ["INR 9,000", "INR 7,000"]
 
 
 def test_a_shared_number_alone_may_be_a_misread_digit(read, make_case) -> None:

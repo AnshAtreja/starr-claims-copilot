@@ -16,7 +16,7 @@ def test_a_total_that_no_reading_explains_is_flagged_with_both_amounts(read, mak
     assert signal.code is FraudFlag.TOTAL_MISMATCH
     assert signal.reason == "Bill total does not match its line items"  # as in gold CLM008
     assert [(e.value, e.field) for e in signal.evidence] == [
-        ("57250.00", None), ("97250.00", "printed_total"),
+        ("INR 57,250", None), ("INR 97,250", "printed_total"),
     ]  # fmt: skip
 
 

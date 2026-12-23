@@ -14,6 +14,7 @@ from decimal import Decimal
 from claims_core.checks import Problem, ProblemCode, check_page
 from claims_core.contract import EVAL_RESULT_FIELDS, DocType
 from claims_core.fields import Kind, same_value
+from claims_core.merge import AGREED
 from claims_core.normalise import split_diagnosis
 from claims_core.readings import PageReading
 
@@ -74,6 +75,7 @@ class Candidate:
     doc_type: DocType
     rank: int  # position of its source in FIELD_SOURCES; 0 is the most trusted
     confidence: float
+    source: str  # the field on that page
 
 
 @dataclass(frozen=True)
@@ -84,6 +86,7 @@ class ResolvedField:
     confidence: float
     reason: str
     candidates: tuple[Candidate, ...] = ()
+    source: str | None = None  # the field on that page, so the workbench can highlight it
 
 
 @dataclass(frozen=True)
@@ -133,8 +136,9 @@ def vote(name: str, readings: Sequence[PageReading]) -> ResolvedField:
     chosen = best[0]
     confidence = chosen.confidence if len(clusters) == 1 else min(chosen.confidence, 0.6)
     return ResolvedField(
-        name, chosen.value, chosen.page_id, confidence, _reason(best, clusters), tuple(candidates)
-    )
+        name, chosen.value, chosen.page_id, confidence, _reason(best, clusters), tuple(candidates),
+        chosen.source,
+    )  # fmt: skip
 
 
 def _candidates(name: str, reading: PageReading) -> list[Candidate]:
@@ -142,7 +146,9 @@ def _candidates(name: str, reading: PageReading) -> list[Candidate]:
     for rank, (doc_type, source) in enumerate(FIELD_SOURCES[name]):
         value = reading.fields.get(source) if reading.doc_type is doc_type else None
         if value is not None and value.value is not None:
-            found.append(Candidate(value.value, reading.page_id, doc_type, rank, value.confidence))
+            found.append(
+                Candidate(value.value, reading.page_id, doc_type, rank, value.confidence, source)
+            )
     return found
 
 
@@ -150,7 +156,7 @@ def _reason(best: list[Candidate], clusters: list[list[Candidate]]) -> str:
     source = DOC_NAMES[best[0].doc_type]
     if len(clusters) == 1:
         others = sorted({DOC_NAMES[c.doc_type] for c in best[1:]} - {source})
-        return f"from the {source}" + (f"; {', '.join(others)} agree" if others else "")
+        return f"from the {source}" + (f"; also on the {', '.join(others)}" if others else "")
     total = sum(len(c) for c in clusters)
     differ = sorted({DOC_NAMES[c.doc_type] for cl in clusters if cl is not best for c in cl})
     return (
@@ -184,10 +190,20 @@ def dedupe_bills(
 
 
 def _bill_quality(bill: PageReading) -> tuple[bool, float]:
-    printed = bill.value("printed_total")
-    consistent = printed is not None and bill.line_sum() == Decimal(printed)
     items = bill.line_items
-    return consistent, sum(i.confidence for i in items) / len(items) if items else 0.0
+    return _adds_up(bill), sum(i.confidence for i in items) / len(items) if items else 0.0
+
+
+def _adds_up(bill: PageReading) -> bool:
+    printed = bill.value("printed_total")
+    return printed is not None and bill.line_sum() == Decimal(printed)
+
+
+def _bill_confidence(bill: PageReading) -> float:
+    """Lines that add up to the printed total were read right, even one that OCR read otherwise."""
+    if _adds_up(bill):
+        return AGREED
+    return min((item.confidence for item in bill.line_items), default=0.5)
 
 
 def total_billed(bills: Sequence[PageReading]) -> ResolvedField:
@@ -199,16 +215,19 @@ def total_billed(bills: Sequence[PageReading]) -> ResolvedField:
         line_sum, printed = bill.line_sum(), bill.value("printed_total")
         if line_sum is not None:
             total += line_sum
-            if printed is not None and Decimal(printed) != line_sum:
-                notes.append("the printed total differs from the line items")
+            if printed is not None:
+                notes.append(f"the printed total {'agrees' if _adds_up(bill) else 'differs'}")
         elif printed is not None:
             total += Decimal(printed)
-            notes.append("line items unreadable, so the printed total is used")
+            notes.append("lines unreadable, so the printed total is used")
         else:
             return ResolvedField("total_billed", None, bill.page_id, 0.0, "bill amounts unreadable")
-    reason = f"sum of the line items on {len(bills)} bill(s)" + "".join(f"; {n}" for n in notes)
-    confidence = min(min((i.confidence for i in b.line_items), default=0.5) for b in bills)
-    return ResolvedField("total_billed", str(total), bills[0].page_id, confidence, reason)
+    where = "the bill" if len(bills) == 1 else f"{len(bills)} bills"
+    reason = f"sum of the lines on {where}" + "".join(f"; {note}" for note in notes)
+    return ResolvedField(
+        "total_billed", str(total), bills[0].page_id, min(map(_bill_confidence, bills)), reason,
+        source="printed_total",
+    )  # fmt: skip
 
 
 def _consistent_discharge(
@@ -223,17 +242,18 @@ def _consistent_discharge(
         return ResolvedField(
             "discharge_date", discharged.value, discharged.page_id, 0.3,
             "discharge is before admission and no room days are printed to recover it",
-            discharged.candidates,
+            discharged.candidates, discharged.source,
         )  # fmt: skip
     recovered = date.fromisoformat(admitted.value) + timedelta(days=int(days))
     reason = (
-        f"the documents put discharge before admission; admission plus the bill's {days} room "
-        "day(s) gives the consistent date"
+        "the documents put discharge before admission; the date is the admission date plus the "
+        f"room days on the bill ({days})"
     )
     page = next(b.page_id for b in bills if b.value("room_days"))
     return ResolvedField(
-        "discharge_date", recovered.isoformat(), page, 0.6, reason, discharged.candidates
-    )
+        "discharge_date", recovered.isoformat(), page, 0.6, reason, discharged.candidates,
+        "room_days",
+    )  # fmt: skip
 
 
 def _split_diagnosis(resolved: ResolvedField) -> tuple[ResolvedField, ResolvedField]:
@@ -243,10 +263,11 @@ def _split_diagnosis(resolved: ResolvedField) -> tuple[ResolvedField, ResolvedFi
     name, code = split_diagnosis(resolved.value)
     diagnosis = ResolvedField(
         "diagnosis", name, resolved.page_id, resolved.confidence, resolved.reason,
-        resolved.candidates,
+        resolved.candidates, resolved.source,
     )  # fmt: skip
     icd = ResolvedField(
         "icd10", code, resolved.page_id, resolved.confidence if code else 0.0,
         "code printed after the diagnosis" if code else "no code printed",
+        source=resolved.source,
     )  # fmt: skip
     return diagnosis, icd

@@ -40,12 +40,14 @@ def facts_to_json(facts: ClaimFacts, page_ids: dict[str, str]) -> dict[str, Any]
         name: {
             "value": field.value,
             "page_id": page(field.page_id),
+            "source": field.source,
             "confidence": round(field.confidence, 3),
             "reason": field.reason,
             "candidates": [
                 {
                     "value": c.value,
                     "page_id": page(c.page_id),
+                    "source": c.source,
                     "doc_type": c.doc_type.value,
                     "confidence": round(c.confidence, 3),
                 }

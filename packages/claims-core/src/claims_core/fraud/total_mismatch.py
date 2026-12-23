@@ -13,6 +13,7 @@ from claims_core.checks import QUERY_TEXT, ProblemCode
 from claims_core.contract import FraudFlag
 from claims_core.fraud.case import Case
 from claims_core.normalise import parse_amount
+from claims_core.policy import inr
 from claims_core.readings import LineItem, Method, PageReading
 from claims_core.signals import Evidence, Signal
 
@@ -28,11 +29,11 @@ def detect(case: Case) -> Iterator[Signal]:
     }
     for bill in case.pages:
         if bill.page_id in suspects and not _a_misread_explains(bill):
+            printed = Decimal(bill.value("printed_total") or 0)
             evidence = (
-                Evidence("line items add up to", str(bill.line_sum()), bill.page_id),
-                Evidence("printed total", bill.value("printed_total") or "", bill.page_id,
-                         "printed_total"),
-            )  # fmt: skip
+                Evidence("line items add up to", inr(bill.line_sum()), bill.page_id),
+                Evidence("printed total", inr(printed), bill.page_id, "printed_total"),
+            )
             reason = QUERY_TEXT[ProblemCode.LINES_DIFFER_FROM_TOTAL][0]
             yield Signal(CODE, VERSION, reason, evidence)
 

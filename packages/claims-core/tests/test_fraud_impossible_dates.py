@@ -18,6 +18,7 @@ def test_two_documents_with_the_same_impossible_dates_need_only_one_reader(read,
         ("bill#1", "admission_date"), ("bill#1", "discharge_date"),
         ("discharge_summary#1", "admission_date"), ("discharge_summary#1", "discharge_date"),
     ]  # fmt: skip
+    assert signal.evidence[3].label == "discharge date on the discharge summary"
 
 
 def test_one_document_needs_both_readers(read, make_case) -> None:

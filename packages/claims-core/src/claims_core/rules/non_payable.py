@@ -20,6 +20,6 @@ def apply(state: Working) -> Working:
             text = f"{line.item!r} is not a clause {rule.clause} item under this ruleset"
             state = state.found(FindingKind.OFFICER, RULE_ID, rule.clause, text)
             continue
-        note = f"{line.item} is not payable"
+        note = f"not payable: {line.item}"
         state = state.line_step(index, RULE_ID, rule.clause, note, Decimal(0))
     return state

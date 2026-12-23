@@ -1,5 +1,8 @@
+from dataclasses import replace
+
 from claims_core.checks import ProblemCode
 from claims_core.contract import DocType
+from claims_core.merge import AGREED, DOUBTFUL
 from claims_core.readings import PageReading, reading_from_text
 from claims_core.resolve import resolve_claim
 
@@ -25,7 +28,7 @@ def test_fields_come_from_the_most_trusted_document_and_say_who_agrees() -> None
     facts = resolve_claim([summary(), bill(), card])
     name = facts.fields["patient_name"]
     assert (name.value, name.page_id) == ("Kiran Bhosale", "summary")
-    assert name.reason == "from the discharge summary; ID card, bill agree"
+    assert name.reason == "from the discharge summary; also on the ID card, bill"
     assert facts.value("diagnosis") == "Dengue fever"
     assert facts.value("icd10") == "A90"
 
@@ -44,6 +47,18 @@ def test_total_billed_is_the_line_sum_even_when_the_printed_total_differs() -> N
     assert ProblemCode.LINES_DIFFER_FROM_TOTAL in {p.code for p in facts.problems}
 
 
+def test_lines_that_add_up_to_the_printed_total_confirm_a_doubtful_line() -> None:
+    # CLM002's pattern: the model read 7,000 on a line where OCR saw 7,900.
+    doubtful = [replace(item, confidence=DOUBTFUL) for item in bill().line_items]
+    adds_up = replace(bill(), line_items=tuple(doubtful))
+    total = resolve_claim([adds_up]).fields["total_billed"]
+    assert (total.confidence, total.reason) == (
+        AGREED, "sum of the lines on the bill; the printed total agrees",
+    )  # fmt: skip
+    differs = replace(bill(total="1,53,000.00"), line_items=tuple(doubtful))
+    assert resolve_claim([differs]).fields["total_billed"].confidence == DOUBTFUL
+
+
 def test_copies_of_one_bill_count_once() -> None:
     facts = resolve_claim([summary(), bill("scan_01.pdf#1"), bill("scan_02.pdf#1")])
     assert facts.value("total_billed") == "113000.00"
@@ -56,7 +71,7 @@ def test_discharge_before_admission_is_recovered_from_the_room_days() -> None:
     facts = resolve_claim([summary(**dates), bill(**dates, room_days="1")])
     discharged = facts.fields["discharge_date"]
     assert discharged.value == "2026-10-17"
-    assert "room day(s)" in discharged.reason
+    assert "room days on the bill (1)" in discharged.reason
     assert ProblemCode.DISCHARGE_BEFORE_ADMISSION in {p.code for p in facts.problems}
 
 
@@ -71,3 +86,19 @@ def test_a_missing_document_is_a_problem_for_an_officer() -> None:
     missing = [(p.code, p.page_id, p.detail) for p in facts.problems]
     assert missing == [(ProblemCode.MISSING_FIELD, None, "total_billed is on no document")]
     assert resolve_claim([summary(), bill()]).problems == ()
+
+
+def test_every_value_names_the_printed_field_it_came_from() -> None:
+    """The workbench highlights that field, so it must be one the page really has."""
+    card = reading_from_text("card", DocType.ID_CARD, {"member_name": "Kiran Bhosale"})
+    broken = {"admission_date": "2026-10-16", "discharge_date": "2026-10-14"}
+    pages = {p.page_id: p for p in (summary(**broken), bill(**broken, room_days="1"), card)}
+    fields = resolve_claim(list(pages.values())).fields
+    for name, found in fields.items():
+        if found.value is not None:
+            assert found.page_id is not None
+            assert found.source in pages[found.page_id].fields, name
+        for candidate in found.candidates:
+            assert candidate.source in pages[candidate.page_id].fields, name
+    assert fields["discharge_date"].source == "room_days"  # what the recovered date rests on
+    assert {c.source for c in fields["patient_name"].candidates} == {"patient_name", "member_name"}

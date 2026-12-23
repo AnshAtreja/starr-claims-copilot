@@ -14,6 +14,7 @@ from claims_core.bills import BillIdentity, EarlierBill
 from claims_core.contract import FraudFlag
 from claims_core.fraud.case import Case
 from claims_core.normalise import similarity
+from claims_core.policy import inr
 from claims_core.signals import Evidence, Signal
 
 CODE, VERSION = FraudFlag.DUPLICATE_BILL, "1"
@@ -55,7 +56,7 @@ def _signal(bill: BillIdentity, earlier: EarlierBill, shared: tuple[str, ...]) -
         Evidence("same on both bills", ", ".join(shared)),
     ]
     if bill.total != earlier.bill.total:  # a copy with a changed amount
-        evidence.append(Evidence("line items add up to", str(bill.total), bill.page_id))
-        evidence.append(Evidence("in the earlier claim", str(earlier.bill.total)))
+        evidence.append(Evidence("line items add up to", inr(bill.total), bill.page_id))
+        evidence.append(Evidence("in the earlier claim", inr(earlier.bill.total)))
     reason = f"Bill already presented with claim {earlier.claim_id}"
     return Signal(CODE, VERSION, reason, tuple(evidence))
