@@ -32,7 +32,7 @@ Phase 7 hardens a running system instead of deploying for the first time.
 | 4. Core integration | Push decisions safely to the legacy SOAP core | M6 | Done 22 Dec |
 | 5. Workbench and audit | Officers can trust a number, decide and be accountable | M5, G2 | Done 22 Dec |
 | 6. Change request | Ship the client's mid-week change safely | M7 | Unlocks Wed 23 Dec, 10:00 |
-| 7. Deploy and harden | The live link survives evaluation unattended | G1, live link | AWS access works (22 Dec); next: walking skeleton |
+| 7. Deploy and harden | The live link survives evaluation unattended | G1, live link | Done 23 Dec |
 | 8. Bonus | Extra points once the core is solid | Bonus | If time allows |
 | 9. Submission | Hand in a complete, public, explainable repo | Checklist | Planned |
 
@@ -142,11 +142,17 @@ Phase 7 hardens a running system instead of deploying for the first time.
   drills (kill a worker, core down, slow core); a credit forecast to 31 Jan.
 - **Exit criteria:** the live link works from an incognito window; drills recover; the
   remaining credits cover the instance until 31 Jan.
+- **Status (done 23 Dec):** the link is up and passed eight drills (`deployment/aws.md`); a server that is
+  busy day and night until 31 Jan costs $79 of the $160. All 60 claims of the pack went through the link
+  twice, and none failed. With Gemini and the insurer's sandbox: 20 of 20 gold decisions and amounts, field
+  F1 1.000, 7 of 7 fraud flags, no false alarm, at 17.2 s and ₹0.45 a claim. With OCR alone and the mock
+  core: 16 of 20, 18 of 20, 0.970, 5 of 7, no false alarm, 12.4 s. Changed on the way: AWS refused
+  CloudFront to a new account, so TLS ends on our server (ADR-0013).
 
 ### Phase 8: Bonus
 
-- **Scope:** officer chat grounded on one claim's documents; Hindi handwriting; on-prem install
-  guide.
+- **Scope:** officer chat grounded on one claim's documents; Hindi handwriting. The on-prem install came
+  with Phase 7 (`deployment/on-prem.md`).
 - **Exit criteria:** each bonus feature has a test or a recorded demo.
 
 ### Phase 9: Submission

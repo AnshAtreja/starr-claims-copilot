@@ -59,7 +59,7 @@ services/worker/         Job runner: claim pipeline stages, core-sync outbox, re
 services/core-mock/      Mock of the insurer's SOAP core (sessions, 2-6 s latency, faults) for dev and tests
 evals/                   Eval runner, our fraud labels, committed reports
 docs/                    Discovery, rollout, ADRs, change requests, runbooks
-infra/                   Docker, Caddy and deployment scripts
+infra/                   The images, the Compose file and script for a server, and the AWS set-up (infra/aws/)
 scripts/                 Developer scripts (data fetch, seeding)
 tests/architecture/      Import-boundary tests that enforce the rules below
 ```
@@ -200,6 +200,7 @@ from the OpenAPI schema.
 | Run the mock core, and the process that delivers decisions to the core | `make core-mock`, `make core-sync` |
 | Compare our decisions with the core's | `make reconcile` |
 | Evals on the claims pack; the adjudication models on made-up wording | `make eval`; `make eval-wording` |
+| Build the containers for a server; put this folder on the live link; score the live link | `make images`; `make deploy`; `make eval-live URL=https://...` |
 
 Adding a dependency: `uv add --package <member> <dep>` (for example `--package claims-infra`),
 then `make install`. A plain `uv sync` installs only the root project and uninstalls the

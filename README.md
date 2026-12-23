@@ -8,6 +8,8 @@ through an idempotent, retrying adapter, and everything is audited and measured 
 evals. Designed to run in India: an AWS Mumbai VM, or on-prem with the same Docker Compose stack.
 
 > Status: in active development (21-27 Dec 2026). The table below shows what is live.
+>
+> **Live link: https://starr-claims.13-206-153-33.sslip.io** ([test logins](#test-logins))
 
 ## Feature status
 
@@ -22,7 +24,9 @@ evals. Designed to run in India: an AWS Mumbai VM, or on-prem with the same Dock
 | M7 | Change request: new claim type and co-pay rule | Phase 6; unlocks Wed 23 Dec, 10:00 IST |
 | G1 | Reproducible evals: field F1, payable error, decision accuracy, rupee cost, latency per step | `make eval` reports field F1, ₹ per claim and latency per step (Phase 1), decision accuracy, exact payables, payable error, clauses and reasons (Phase 2), and precision and recall of the fraud flags (Phase 3); `--core` runs them with the core's records (Phase 4). `make eval-wording` tries the model tasks that the pack never needs on made-up wording |
 | G2 | Audit trail of every automated and human decision | Append-only, hash-chained `audit_events` (Phase 1). The workbench shows each claim's history in words and says when an entry was changed after it was written; a supervisor can check the whole chain (Phase 5) |
-| Bonus | Hindi handwriting, grounded officer chat, Docker Compose on-prem install | Phase 8 |
+| Live link | Works without us until 31 Jan, test hook on | Phase 7, up since 23 Dec on one small server in AWS Mumbai: `make deploy` puts this folder there, a version that does not start is undone, and the server repairs itself ([how, costs, and what we broke on purpose](docs/deployment/aws.md)). Gemini reads the pages and the insurer's sandbox answers. All 60 claims of the pack went through it on 23 Dec: 20 of 20 gold decisions and amounts, 7 of 7 fraud flags, no false alarm, at 17 s and ₹0.45 a claim |
+| Bonus | Docker Compose on-prem install | Built 23 Dec: the live link and an insurer's own server run the same Compose file and script ([guide](docs/deployment/on-prem.md)) |
+| Bonus | Hindi handwriting, grounded officer chat | Phase 8 |
 
 ## How it works
 
@@ -95,8 +99,8 @@ Enabled with `EVAL_HOOK_ENABLED=true`. The contract is kept exactly as specified
 
 Each item of `files` may be a URL (http or https; downloaded only from public addresses), a
 `data:` URI or bare base64 string, or an object with `url` or base64 `content` and an optional
-`name`. Sending the same request twice returns the same status URL. `result` is `null` until the
-claim is `ready`. The decision and payable come from the rules engine; a claim whose plan neither
+`name`. The same request sent again within five minutes returns the same status URL; later it is a new
+claim. `result` is `null` until the claim is `ready`. The decision and payable come from the rules engine; a claim whose plan neither
 the core system nor the ID card gives is `query` with nothing payable, for an officer.
 
 ## Test logins
@@ -108,8 +112,8 @@ the core system nor the ID card gives is `query` with nothing payable, for an of
 | `nisha` | `starr-supervisor` | Supervisor: may also pay more than ₹1,00,000 against a draft, and check the whole audit trail |
 
 They are created at start-up while `SEED_DEMO_USERS=true`, which is only for made-up claims. For real
-people, turn it off and use `make user ARGS='meera "Meera Rao" --role officer'`; it asks for the
-password.
+people, turn it off and use `make user ARGS='add meera "Meera Rao" --role officer'`; it asks for the
+password. On a server the same is `./starr people add meera "Meera Rao" --role officer`.
 
 ## Repository layout
 
@@ -121,6 +125,7 @@ services/api/           FastAPI: workbench API and eval hook
 services/worker/        claim pipeline, core sync (delivers decisions) and reconciliation
 services/core-mock/     mock of the legacy SOAP core (sessions, latency, faults)
 evals/                  eval runners, our labels and committed reports
+infra/                  the two images, the Compose file for a server, and the AWS set-up
 docs/                   discovery, rollout plan, build plan, ADRs, integration, deployment
 ```
 
@@ -132,7 +137,8 @@ docs/                   discovery, rollout plan, build plan, ADRs, integration, 
 - [`docs/discovery/rollout-plan.md`](docs/discovery/rollout-plan.md): 5-officer pilot, success metrics, risks, data residency
 - [`docs/build-plan.md`](docs/build-plan.md): phased build plan and cut list
 - [`docs/integration/core-soap-contract.md`](docs/integration/core-soap-contract.md): the core system's SOAP contract and how we use it
-- [`docs/deployment/aws.md`](docs/deployment/aws.md): AWS free-plan deployment, sizing and credit forecast
+- [`docs/deployment/on-prem.md`](docs/deployment/on-prem.md): installing the copilot on an insurer's own server
+- [`docs/deployment/aws.md`](docs/deployment/aws.md): the live link on AWS: how to deploy, costs and credits
 - [`docs/adr/`](docs/adr/): architecture decision records
 - [`AGENTS.md`](AGENTS.md): engineering rules for contributors and coding agents
 
@@ -153,3 +159,6 @@ documents under my direction; I review the changes and keep the decisions in `do
 | 22 Dec | Phase 5: designed the workbench around the paper bill and a highlighter, then built the sign-in, the decision rules in the core, the claims API, the React app and its tests; used it in a browser with the pack's claims and fixed what that showed (signing out left the claim on the screen, evidence without the name of its document, technical wording in the rules' notes, a bill that adds up being called doubtful) | Asked for Phase 5 |
 | 22 Dec | Compared OpenAI, Gemini and Claude prices and India-residency options from the providers' own documentation; designed per-task model routes; built the provider-neutral LLM gateway core with tests; then compared Gemini models per task, built the Gemini adapter, timeouts and fallbacks, and checked Bedrock's India profiles with read-only AWS calls | Raised the cost question and asked for switchable providers; chose Gemini as the first provider; created and funded the key, kept it out of chat, and approved the live smoke test (3 calls, $0.0032) |
 | 23 Dec | Moved the workbench onto a component library whose code is copied into the repo (shadcn/ui), cut to what the app uses; gave it a light and a dark look in black and white with coloured icons, and a test that measures the contrast of every colour; went through every screen in both looks, on a phone's width and by keyboard, and fixed what that showed (on a phone, two icons were squeezed to nothing and the tab of the page on the screen was cut off; a mistyped claim address gave a technical message; the history named one flag twice) | Asked for a component library, for light and dark, and for a simple look in black and white with the colour in the icons |
+| 23 Dec | Went through what happens when no model answers: a page that the keyword rules could not sort made the whole claim fail, so it now gets their best guess and the officer reads that next to the amount; ran all 60 claims with every model down; measured the recorded answers and lowered a model's time limit from 120 to 45 seconds | Chose to close the gap and to shorten the wait |
+| 23 Dec | Phase 7: put the whole system into containers and one Compose file for the live link and an insurer's own server; described the AWS side in one template with a role for each job and the secrets outside the server; deployed it, then broke it on purpose in eight ways and shortened the three recoveries that took too long; found that the test hook would have repeated old answers after a change of the rules | Said yes to the server and its cost ($19 of the credits); asked who needs admin rights, how the keys are stored and which database fits; copies the keys to AWS personally |
+| 23 Dec | Compared the AWS free plan with seven other hosting providers on their own pages (Indian region, cost to 31 Jan, what could take the link down), confirmed our prices with AWS's price list and measured the memory that reading needs | Asked for a cheaper place than AWS |

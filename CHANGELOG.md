@@ -5,12 +5,28 @@ Notable changes, newest first. Format based on [Keep a Changelog](https://keepac
 ## [Unreleased]
 
 ### Changed
+- The test hook treats the same request as the same claim for five minutes, and as a new claim after
+  that. Before, a claim sent again after a change of the rules would have got its old answer. A claim
+  that had failed is tried again when it is sent again. The contract itself is unchanged.
+- `make user` takes a command: `make user ARGS='add meera "Meera Rao" --role officer'`. It can also set a
+  new password, block, unblock and list people, and each change is an audit event.
+- A claim whose worker was killed is taken up again after two minutes at most, not five.
+- A page that OCR cannot finish in 60 seconds goes on without OCR's words, a download is given up after
+  two minutes in all, and a claim after 45 minutes, so that nothing can hold up the queue.
+- An installation without a model key starts when no model is switched on. One that should ask the
+  insurer's core does not start without the core's address, as before without its password.
+- Files that are too large together get a message that says so.
 - A bill whose lines add up to its printed total confirms its own reading: the total's confidence is
   then 0.95 even when OCR read one of the lines differently, as it did in 12 of the pack's 60 claims.
   The field's reason says whether the printed total agrees.
 - The rules' notes read as sentences for an officer ("INR 18,000 a day is above the normal room limit
   of INR 10,000 a day"), evidence of impossible dates names the document of each date, and amounts in
   evidence are written like all others.
+- A model that does not answer is given up after 45 seconds, not 120. With both models of a route
+  silent, a claim of five pages takes 3 minutes instead of 8. An existing `.env` may still pin the
+  old value: change or remove its `LLM_TIMEOUT_SECONDS` line.
+- What is unsure about a page stands next to the amount in the workbench: a page type that is only a
+  guess, pages that only OCR could read, and a bill that could not be read a second time.
 - `make install` and `make check` cover the web app too, and CI has a job for it.
 - The worker asks the insurer's core system for the member's plan, sum insured, date of birth and
   first policy start, so the waiting periods (3.1, 3.2) are now checked. When the core does not
@@ -29,6 +45,12 @@ Notable changes, newest first. Format based on [Keep a Changelog](https://keepac
   on the development Mac.
 
 ### Fixed
+- The workbench's cost per claim counts only the model calls that were paid for. Before, an answer that
+  was already known counted again at its first price.
+- The audit log cannot be emptied with `TRUNCATE` either (migration
+  `0008_audit_log_cannot_be_emptied.sql`). Before, the database refused only to change or delete a row.
+- A claim goes on when no model can sort one of its pages: the page gets the keyword rules' best
+  guess. Before, the claim was tried five times and then failed, as CLM020 would have in an outage.
 - An accepted model answer names the item in the policy's own words. Before, "Cataract" did not
   count as "cataract", so an officer overriding the waiting period would have seen a payable without
   the cataract sub-limit: ₹65,000 instead of ₹40,000 on a made-up claim. Found by
@@ -48,11 +70,19 @@ Notable changes, newest first. Format based on [Keep a Changelog](https://keepac
   a `query` with the reason. Before, a claim without a bill came out as `partial` with ₹0.
 
 ### Removed
+- The settings `APP_ENV`, `STORAGE_BACKEND`, `S3_BUCKET` and `S3_REGION`, which nothing read.
 - The perceptual hash of each page (migration `0003_drop_page_dhash.sql`). It was meant to spot
   copied bills, but unrelated hospital bills look more alike than some real copies (data findings,
   section 8).
 
 ### Added
+- The whole system in containers for one server (Phase 7, ADR-0013): `infra/compose.yaml`, two images,
+  and one script to install, start, look after, back up and restore it (`infra/starr`). The live link
+  and an insurer's own server run the same file ([on-prem guide](docs/deployment/on-prem.md)).
+- The live link on AWS: one CloudFormation template, the secrets in Parameter Store, and `make deploy`,
+  which undoes a version that does not come up ([guide](docs/deployment/aws.md)).
+- `make eval-live URL=https://...` sends the pack's claims through the test hook of a running copy and
+  scores its answers.
 - The officer workbench (Phase 5, M5, G2), a React app over a new API (ADR-0011):
   - sign-in with sessions kept in the database (migration `0006_workbench.sql`), officers and
     supervisors, three test logins (`SEED_DEMO_USERS`) and `make user` for real people;

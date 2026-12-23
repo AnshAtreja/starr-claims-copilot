@@ -43,19 +43,19 @@ flowchart LR
     OFF["Claims officers (browser)"]
     CORE[("Legacy core system<br/>SOAP/XML, 2-6 s, expiring sessions")]
   end
-  subgraph Deploy["Copilot: AWS ap-south-1 Mumbai VM or on-prem (Docker Compose)"]
-    CADDY["Caddy<br/>TLS + static SPA"]
+  subgraph Deploy["Copilot: one server in AWS Mumbai or on-prem (the same Compose file)"]
+    CADDY["Caddy: TLS, workbench<br/>the only part the network reaches"]
     API["API (FastAPI)<br/>workbench + eval hook"]
     WP["Worker: claim pipeline<br/>OCR, extraction, rules, fraud"]
     WS["Worker: core sync<br/>delivers decisions, one at a time"]
     PG[("Postgres<br/>state, job queue, audit log")]
     FS[("Document store<br/>originals + page images")]
   end
-  LLM["LLM providers: OpenAI, Gemini, Claude<br/>(only via the LLM gateway: per-task<br/>routes, residency guard, cache, cost)"]
+  LLM["LLM provider: Gemini today<br/>(only via the LLM gateway: per-task<br/>routes, residency guard, cache, cost)"]
   TESTS["Automated tests"]
 
   OFF --> CADDY --> API
-  TESTS -->|"POST /api/eval/claims"| API
+  TESTS -->|"POST /api/eval/claims"| CADDY
   API --> PG
   API --> FS
   WP --> PG
@@ -75,7 +75,7 @@ flowchart LR
 | `packages/claims-core` | Pure domain: models, rules engine, fraud detectors, field resolution, policy clause index | Python, pydantic |
 | `packages/claims-infra` | Adapters: Postgres repositories, job queue, storage, Tesseract OCR, LLM gateway, SOAP client, audit writer, settings | psycopg, httpx2, provider SDKs (adapters only) |
 | Postgres | System of record, job queue, audit log, bill register | Postgres 17 |
-| Document store | Original files (content-addressed by SHA-256) and rendered page images | Local volume (VM/on-prem) or S3 ap-south-1 |
+| Document store | Original files (content-addressed by SHA-256) and rendered page images | A folder on the server's data disk |
 
 ## 4. Claim lifecycle
 
@@ -118,7 +118,7 @@ lease can no longer complete or fail the job.
 | 1 | intake | Accept uploads or download URLs (SSRF-safe), store originals content-addressed | - | `claim_files` | file SHA-256 |
 | 2 | normalise | Split PDFs into pages, render PNG at fixed DPI, fix EXIF rotation and tilt | - | `pages` | file hash + page index |
 | 3 | ocr | Tesseract words with boxes, confidences and line numbers | - | `pages.ocr` | page hash + engine version |
-| 4 | classify | Keyword and layout rules → bill / discharge / prescription / ID / lab / other; LLM only when unsure | fallback | `pages.doc_type` | page hash + classifier version |
+| 4 | classify | Keyword and layout rules → bill / discharge / prescription / ID / lab / other; LLM only when unsure; when none answers, the rules' best guess with a note for the officer | fallback | `pages.doc_type` | page hash + classifier version |
 | 5 | extract | Vision LLM with a per-type JSON schema; each value grounded to OCR boxes | yes | `extracted_fields`, `line_items` | model + prompt version + image hash |
 | 6 | dedupe | Duplicate pages inside the claim excluded from totals | - | `pages.duplicate_of` | deterministic |
 | 7 | resolve | One value per field across documents, with candidates, chosen source and reason | - | resolved facts | deterministic |
@@ -343,8 +343,10 @@ Enabled only when `EVAL_HOOK_ENABLED=true`.
   optional `name`). Inline files are checked and stored at once; URLs are downloaded by the
   worker. Plain http is accepted as well as https: the SSRF risk is the destination, and every
   hop must resolve only to public addresses on ports 80 or 443.
-- The POST answers 200 (the brief names no code). The same request sent again returns the same
-  status URL and is processed once. `result` is `null` until the status is `ready`.
+- The POST answers 200 (the brief names no code). The same request sent again within five minutes is
+  a client that got no answer: it returns the same status URL and is processed once, and a claim that
+  had failed is tried again. Later it is a new claim, because the rules may have changed since.
+  `result` is `null` until the status is `ready`.
 
 ## 11. Workbench
 
@@ -431,8 +433,9 @@ applied once each under an advisory lock by whichever process starts first.
 
 ## 13. Security, privacy and residency
 
-- **Hosting:** AWS ap-south-1 (Mumbai) VM; database, documents and backups stay in India. The
-  same Compose stack installs on-prem.
+- **Hosting:** one server in AWS Mumbai (ap-south-1); database, documents, backups and disk copies stay
+  in India, and TLS ends on the server itself. The same Compose file installs on an insurer's own
+  server (ADR-0013).
 - **LLM residency guard:** each provider account declares where it processes data
   (`LLM_REGION_<PROVIDER>`). The gateway refuses to start if any route, fallbacks included, could
   reach a region outside `LLM_ALLOWED_REGIONS`, and every call record carries its region. The
@@ -444,14 +447,24 @@ applied once each under an advisory lock by whichever process starts first.
   most a document could talk one into is a wrong reading, category or clause answer about its own
   claim. Against that: OCR reads every page too, a quote must match its clause, and in the pilot an
   officer approves every draft.
+- **Little to reach:** only the web server faces the network. The API and the database are on a network
+  without a way out; only the worker and the core sync may call other systems. The containers run
+  without root rights and cannot change their own files.
 - **Access:** every workbench route needs a session, kept in the database and ended by signing out;
   passwords are hashed with scrypt, and guessing them is slowed down. Two roles, officer and
   supervisor: paying more than `OFFICER_LIMIT_INR` against the draft takes a supervisor (ADR-0011).
   Page images are marked `private`, so no shared cache keeps them, and signing out clears them from
   the browser.
-- **Audit:** append-only and hash-chained; the application role cannot update or delete audit
-  rows.
-- **Secrets:** environment or secret store only; never in git. No PII in logs.
+- **Audit:** append-only and hash-chained. The database refuses to change, delete or empty audit rows
+  (triggers). Somebody with full rights to the database could switch that off; a changed row, or one missing
+  from the middle, then breaks the chain, and a supervisor's check finds it. Rows cut off at the end do not
+  break it, but the nightly dumps still hold them. In production the application should also get a database
+  role that may only add audit rows.
+- **Secrets:** in AWS Parameter Store, read into memory when the server starts and handed to each
+  container as files, only the ones it needs (on-prem: a folder that only root can open). Never in
+  git, an image, a setting or a log. No PII in logs.
+- **Administration:** accounts are managed by a command on the server (`./starr people`), and each
+  change is an audit event. There is no admin screen to attack (ADR-0013).
 
 ## 14. Observability and metrics
 
@@ -466,13 +479,19 @@ applied once each under an advisory lock by whichever process starts first.
 
 ## 15. Deployment
 
-- Docker Compose services: `caddy`, `api`, `worker-pipeline`, `worker-core-sync`, `postgres`, and
-  `core-mock` (dev and demo only). The same file runs the cloud deployment and the on-prem
-  install.
-- Cloud: one free-tier-eligible t4g.small (Graviton, 2 GiB) in ap-south-1 on the AWS free plan,
-  sized so the credits last past 31 Jan; nightly `pg_dump` and EBS snapshots kept in-region; TLS
-  by Caddy with Let's Encrypt or by a CloudFront edge (decided in Phase 7). Sizing, credit
-  forecast and access: [`docs/deployment/aws.md`](docs/deployment/aws.md).
+- `infra/compose.yaml` runs the live link and an on-prem install alike. Its parts: `web` (Caddy with the
+  built workbench, the only one that faces the network), `api`, `worker`, `core-sync`, `reconcile`
+  (every night), `db` (PostgreSQL 17), `backup` (every night) and, for trials, `core-mock`. There are two
+  images, one for the web server and one for everything else.
+- `infra/starr` is the one script to run it with: install, start, status, logs, people, backup, restore.
+  On-prem guide: [`docs/deployment/on-prem.md`](docs/deployment/on-prem.md).
+- The live link: one t4g.small (2 cores, 2 GiB) in Mumbai, described by one CloudFormation template
+  (`infra/aws/stack.yaml`) with the data on a disk of its own. `make deploy` builds the images, uploads
+  them and switches the server over; a version that does not come up is undone. How to deploy, costs
+  and credits: [`docs/deployment/aws.md`](docs/deployment/aws.md).
+- It has to run alone until 31 Jan: Docker restarts what stops, a timer restarts what no longer
+  answers, and AWS restarts a server that hangs. One step of a claim cannot block the queue: a page
+  gets 60 seconds of OCR, a download two minutes, a model 45 seconds, a whole claim 45 minutes.
 - Scale: 40,000 claims a month is about 2,000 per working day, single-digit claims per minute at
   peak. One VM covers the pilot; API and workers are stateless and scale out, and the
   `SKIP LOCKED` queue lets workers be added without coordination.
@@ -490,7 +509,9 @@ applied once each under an advisory lock by whichever process starts first.
 | Frontend | React SPA | Next.js | Internal tool behind a login; static files; nothing extra to run |
 | Look and controls | shadcn/ui, copied into the repo and cut down | MUI or Mantine as a package; our own controls | Code we can explain and change; keyboard and screen readers come with it (ADR-0012) |
 | Sign-in | Sessions in Postgres, an `HttpOnly` cookie | JWT; a hosted identity provider | Can be ended at once; no script can read it; no extra service for five officers (ADR-0011) |
-| Deployment | One VM + Compose | Kubernetes, PaaS | Mumbai residency, on-prem parity, cost, operable by a small team |
+| Deployment | One server + Compose | Kubernetes, ECS | Mumbai residency, the same on-prem, cost, operable by a small team (ADR-0013) |
+| Database | PostgreSQL on the same server | Amazon RDS | Costs nothing more and is the same on-prem; RDS is the step for production in the cloud (ADR-0013) |
+| Secrets | Parameter Store, read into memory | Secrets Manager; an `.env` file on the server | Free, encrypted, in no disk copy; each part sees only its own (ADR-0013) |
 | Rules | Versioned YAML + code | Hard-coded; a rules product (Drools) | Fast change requests, reproducible history, small rule surface |
 
 ## 17. Open questions
