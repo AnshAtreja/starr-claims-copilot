@@ -22,7 +22,7 @@ from claims_infra.settings import Settings
 from claims_worker import jobs
 from claims_worker.calls import ClaimCallSink, current_claim
 from claims_worker.jobs import is_retryable, serve
-from claims_worker.main import _deps
+from claims_worker.main import _deps, _gateway
 
 
 @pytest.mark.parametrize(
@@ -154,7 +154,8 @@ def test_a_process_that_answers_shows_it_and_one_that_cannot_reach_its_queue_doe
 def test_with_the_models_switched_off_the_worker_needs_no_key() -> None:
     def deps(**settings: bool) -> object:
         chosen = Settings(_env_file=None, gemini_api_key=None, **settings)  # type: ignore[arg-type]
-        return _deps(chosen, None, None, ClaimCallSink(), None)  # type: ignore[arg-type]
+        gateway = _gateway(chosen, None, ClaimCallSink())  # type: ignore[arg-type]
+        return _deps(chosen, None, None, gateway, None)  # type: ignore[arg-type]
 
     assert deps(extract_with_model=False).reader is None  # type: ignore[attr-defined]
     with pytest.raises(LlmConfigError):

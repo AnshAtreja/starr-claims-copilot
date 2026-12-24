@@ -8,7 +8,7 @@ from fastapi import APIRouter, FastAPI
 
 from claims_api import __version__, eval_hook
 from claims_api.runtime import Runtime
-from claims_api.workbench import auth, claim, decisions, metrics, queue, uploads
+from claims_api.workbench import auth, chat, claim, decisions, metrics, queue, uploads
 from claims_api.workbench.demo_users import seed_demo_users
 from claims_infra.db.migrate import migrate
 from claims_infra.db.pool import open_pool
@@ -46,7 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Starr Health Claims Copilot API", version=__version__, lifespan=lifespan)
     app.include_router(ops)
-    for part in (eval_hook, auth, queue, uploads, claim, decisions, metrics):
+    for part in (eval_hook, auth, queue, uploads, claim, decisions, chat, metrics):
         app.include_router(part.router)
     return app
 

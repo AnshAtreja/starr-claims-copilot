@@ -234,6 +234,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/claims/{claim_id}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Questions */
+        get: operations["questions_api_claims__claim_id__questions_get"];
+        put?: never;
+        /** Ask Question */
+        post: operations["ask_question_api_claims__claim_id__questions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/metrics": {
         parameters: {
             query?: never;
@@ -314,6 +332,26 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** AnswerShown */
+        AnswerShown: {
+            verdict: components["schemas"]["Verdict"];
+            /** Statements */
+            statements: components["schemas"]["StatementShown"][];
+            /** Clauses */
+            clauses: string[];
+            /** Left Out */
+            left_out: number;
+            /** Look At */
+            look_at: string[];
+        };
+        /** Asked */
+        Asked: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /** AuditCheck */
         AuditCheck: {
             /** Events */
@@ -374,6 +412,15 @@ export interface components {
             clause_id: string;
             /** Quote */
             quote: string;
+        };
+        /** ClaimChat */
+        ClaimChat: {
+            /** Open */
+            open: boolean;
+            /** Left */
+            left: number;
+            /** Questions */
+            questions: components["schemas"]["QuestionAsked"][];
         };
         /** ClaimDetail */
         ClaimDetail: {
@@ -716,6 +763,11 @@ export interface components {
         };
         /** @enum {string} */
         NetworkFrom: "officer" | "hospital";
+        /** NewQuestion */
+        NewQuestion: {
+            /** Question */
+            question: string;
+        };
         /** Page */
         Page: {
             /**
@@ -788,6 +840,28 @@ export interface components {
          * @enum {string}
          */
         Question: "listed_condition" | "accident" | "exclusion";
+        /** QuestionAsked */
+        QuestionAsked: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Asked By */
+            asked_by: string;
+            /**
+             * Asked At
+             * Format: date-time
+             */
+            asked_at: string;
+            /** Question */
+            question: string;
+            /** Waiting */
+            waiting: boolean;
+            answer: components["schemas"]["AnswerShown"] | null;
+            /** Outdated */
+            outdated: boolean;
+        };
         /** Queue */
         Queue: {
             /** Items */
@@ -851,6 +925,19 @@ export interface components {
             late: boolean;
         };
         /**
+         * QuoteShown
+         * @description Words that code found in their source: a page, a clause, or else the working.
+         */
+        QuoteShown: {
+            /** Words */
+            words: string;
+            /** Compare */
+            compare: boolean;
+            page: components["schemas"]["Source"] | null;
+            /** Clause Id */
+            clause_id: string | null;
+        };
+        /**
          * ReasonCode
          * @description Why a decision departs from the draft, so the causes can be counted. The officer's own
          *     words go with it.
@@ -905,6 +992,13 @@ export interface components {
             page_id: string;
             box: components["schemas"]["Box"] | null;
         };
+        /** StatementShown */
+        StatementShown: {
+            /** Text */
+            text: string;
+            /** Quotes */
+            quotes: components["schemas"]["QuoteShown"][];
+        };
         /**
          * Step
          * @description One rule at work on an amount.
@@ -944,6 +1038,11 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /**
+         * Verdict
+         * @enum {string}
+         */
+        Verdict: "answered" | "partly" | "not_found" | "declined" | "not_proven";
         /**
          * View
          * @enum {string}
@@ -1390,6 +1489,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Decided"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    questions_api_claims__claim_id__questions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimChat"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_question_api_claims__claim_id__questions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewQuestion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Asked"];
                 };
             };
             /** @description Validation Error */

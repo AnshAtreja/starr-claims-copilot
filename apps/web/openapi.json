@@ -631,6 +631,100 @@
     }
    }
   },
+  "/api/claims/{claim_id}/questions": {
+   "get": {
+    "tags": [
+     "chat"
+    ],
+    "summary": "Questions",
+    "operationId": "questions_api_claims__claim_id__questions_get",
+    "parameters": [
+     {
+      "name": "claim_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Claim Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClaimChat"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "chat"
+    ],
+    "summary": "Ask Question",
+    "operationId": "ask_question_api_claims__claim_id__questions_post",
+    "parameters": [
+     {
+      "name": "claim_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Claim Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewQuestion"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Asked"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/metrics": {
    "get": {
     "tags": [
@@ -797,6 +891,62 @@
     "title": "Adjudication",
     "description": "How the rules worked out the amount."
    },
+   "AnswerShown": {
+    "properties": {
+     "verdict": {
+      "$ref": "#/components/schemas/Verdict"
+     },
+     "statements": {
+      "items": {
+       "$ref": "#/components/schemas/StatementShown"
+      },
+      "type": "array",
+      "title": "Statements"
+     },
+     "clauses": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Clauses"
+     },
+     "left_out": {
+      "type": "integer",
+      "title": "Left Out"
+     },
+     "look_at": {
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "type": "array",
+      "title": "Look At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "verdict",
+     "statements",
+     "clauses",
+     "left_out",
+     "look_at"
+    ],
+    "title": "AnswerShown"
+   },
+   "Asked": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id"
+    ],
+    "title": "Asked"
+   },
    "AuditCheck": {
     "properties": {
      "events": {
@@ -957,6 +1107,32 @@
      "quote"
     ],
     "title": "Citation"
+   },
+   "ClaimChat": {
+    "properties": {
+     "open": {
+      "type": "boolean",
+      "title": "Open"
+     },
+     "left": {
+      "type": "integer",
+      "title": "Left"
+     },
+     "questions": {
+      "items": {
+       "$ref": "#/components/schemas/QuestionAsked"
+      },
+      "type": "array",
+      "title": "Questions"
+     }
+    },
+    "type": "object",
+    "required": [
+     "open",
+     "left",
+     "questions"
+    ],
+    "title": "ClaimChat"
    },
    "ClaimDetail": {
     "properties": {
@@ -2124,6 +2300,21 @@
      "hospital"
     ]
    },
+   "NewQuestion": {
+    "properties": {
+     "question": {
+      "type": "string",
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Question"
+     }
+    },
+    "type": "object",
+    "required": [
+     "question"
+    ],
+    "title": "NewQuestion"
+   },
    "Page": {
     "properties": {
      "id": {
@@ -2368,6 +2559,57 @@
     "title": "Question",
     "description": "Clause questions that need reading the treatment's wording against the policy."
    },
+   "QuestionAsked": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "asked_by": {
+      "type": "string",
+      "title": "Asked By"
+     },
+     "asked_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Asked At"
+     },
+     "question": {
+      "type": "string",
+      "title": "Question"
+     },
+     "waiting": {
+      "type": "boolean",
+      "title": "Waiting"
+     },
+     "answer": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AnswerShown"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "outdated": {
+      "type": "boolean",
+      "title": "Outdated"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "asked_by",
+     "asked_at",
+     "question",
+     "waiting",
+     "answer",
+     "outdated"
+    ],
+    "title": "QuestionAsked"
+   },
    "Queue": {
     "properties": {
      "items": {
@@ -2600,6 +2842,48 @@
     ],
     "title": "QueueItem"
    },
+   "QuoteShown": {
+    "properties": {
+     "words": {
+      "type": "string",
+      "title": "Words"
+     },
+     "compare": {
+      "type": "boolean",
+      "title": "Compare"
+     },
+     "page": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Source"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "clause_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Clause Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "words",
+     "compare",
+     "page",
+     "clause_id"
+    ],
+    "title": "QuoteShown",
+    "description": "Words that code found in their source: a page, a clause, or else the working."
+   },
    "ReasonCode": {
     "type": "string",
     "enum": [
@@ -2740,6 +3024,27 @@
     "title": "Source",
     "description": "Where a value is printed. Without a box the page is known, but not the place on it."
    },
+   "StatementShown": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "title": "Text"
+     },
+     "quotes": {
+      "items": {
+       "$ref": "#/components/schemas/QuoteShown"
+      },
+      "type": "array",
+      "title": "Quotes"
+     }
+    },
+    "type": "object",
+    "required": [
+     "text",
+     "quotes"
+    ],
+    "title": "StatementShown"
+   },
    "Step": {
     "properties": {
      "rule_id": {
@@ -2839,6 +3144,17 @@
      "type"
     ],
     "title": "ValidationError"
+   },
+   "Verdict": {
+    "type": "string",
+    "enum": [
+     "answered",
+     "partly",
+     "not_found",
+     "declined",
+     "not_proven"
+    ],
+    "title": "Verdict"
    },
    "View": {
     "type": "string",

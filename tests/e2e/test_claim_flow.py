@@ -8,8 +8,8 @@ and deterministic. Skipped when no Postgres is reachable.
 import asyncio
 import base64
 import io
-from collections.abc import Callable
-from contextlib import AbstractAsyncContextManager
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 from typing import Any, LiteralString
 from urllib.parse import urlsplit
@@ -22,6 +22,9 @@ from PIL import Image
 
 from claims_api.main import create_app
 from claims_api.workbench.demo_users import DEMO_USERS
+from claims_core.chat.answer import Exchange, Proposal, ProposedStatement
+from claims_core.chat.answer import Verdict as ChatVerdict
+from claims_core.chat.sources import ClaimSources
 from claims_core.contract import Decision
 from claims_core.ocr import Box, OcrPage, OcrWord
 from claims_core.ports import PageReader, PolicyDirectory
@@ -40,12 +43,14 @@ from claims_infra.db.decisions_repo import PUSH_DECISION, NewDecision, record_de
 from claims_infra.db.hospitals_repo import PostgresHospitalDirectory
 from claims_infra.db.pages_repo import load_pages
 from claims_infra.db.pool import Pool
+from claims_infra.db.questions_repo import ANSWER_QUESTION
 from claims_infra.errors import LlmUnavailableError
 from claims_infra.queue import JobQueue
 from claims_infra.rulesets import load_rulebook
 from claims_infra.settings import Settings
 from claims_infra.storage import LocalStorage
 from claims_worker.calls import ClaimCallSink
+from claims_worker.chat import answer_question, serve_questions
 from claims_worker.context import Deps
 from claims_worker.process import WorkerContext, process_claim
 from claims_worker.push import SyncContext, push_decision
@@ -630,3 +635,109 @@ def test_an_officer_is_asked_about_a_hospital_once(
         assert (claim["network"], claim["network_from"]) == (False, "hospital")
         assert (claim["draft"]["decision"], claim["draft"]["payable"]) == ("partial", "4675.00")
         assert decide(claim, action="pay", amount="4675") == 201
+
+
+class ScriptedChat:
+    """Answers like a model that is right about the room, invents an implant and adds up."""
+
+    def __init__(self) -> None:
+        self.earlier: Sequence[Exchange] = ()
+        self.seen: list[bytes] = []
+
+    async def answer(
+        self, question: str, sources: ClaimSources, picture: Callable[[str], Awaitable[bytes]],
+        earlier: Sequence[Exchange] = (),
+    ) -> Proposal:  # fmt: skip
+        self.earlier = earlier
+        self.seen = [await picture(page.page_id) for page in sources.pages]
+        bill = next(page.label for page in sources.pages if page.doc_type.value == "bill")
+        payable = next(w for w in sources.working if w.text.startswith("Room Rent"))
+        room = "Room Rent General Ward @ 2,000/day x 2 4,000.00"
+        return Proposal(
+            ChatVerdict.ANSWERED,
+            (
+                ProposedStatement(
+                    "The room cost 2,000 a day and is payable in full: INR 4,000.",
+                    ((bill, room), (payable.label, payable.text)),
+                ),
+                ProposedStatement("An implant cost 9,000.", ((bill, "Implant 9,000.00"),)),
+                ProposedStatement("That makes 5,000 in all.", ((bill, room),)),
+            ),
+            "scripted", "chat-test",
+        )  # fmt: skip
+
+
+def test_an_officer_asks_about_a_claim_and_sees_only_what_it_says(
+    database_url: str, db: PoolFactory, tmp_path: Path
+) -> None:
+    settings = settings_for(database_url, tmp_path, seed_demo_users=True)
+    username, _, _, password = DEMO_USERS[0]
+    chat = ScriptedChat()
+
+    @asynccontextmanager
+    async def worker() -> AsyncIterator[WorkerContext]:
+        async with db() as pool, httpx2.AsyncClient(trust_env=False) as client:
+            deps = Deps(StandInOcr(), None, BOOK, PostgresBillRegister(pool))
+            storage = LocalStorage(tmp_path)
+            yield WorkerContext(pool, storage, client, deps, ClaimCallSink(), settings)
+
+    async def work() -> None:
+        async with worker() as ctx:
+            queue = JobQueue(ctx.pool, [ANSWER_QUESTION], owner="test")
+            job = await queue.lease()
+            assert job is not None
+            await answer_question(job, ctx, chat)
+            await answer_question(job, ctx, chat)  # delivered twice: answered once
+            await queue.complete(job)
+
+    async def work_without_a_model() -> None:
+        async with worker() as ctx, ctx.pool.connection() as conn:
+            await conn.set_autocommit(True)
+            stop = asyncio.Event()
+            lane = asyncio.create_task(serve_questions(ctx, None, stop))
+            waiting = "select 1 from questions where answered_at is null"
+            async with asyncio.timeout(10):
+                while await (await conn.execute(waiting)).fetchone():
+                    await asyncio.sleep(0.02)
+            stop.set()
+            await lane
+
+    async def read() -> None:
+        async with db() as pool:
+            await work_one_job(settings, pool, StandInOcr())
+
+    with TestClient(create_app(settings), base_url="https://claims.example") as client:
+        sent = client.post("/api/eval/claims", json=to_the_hook(network=True)).json()
+        asyncio.run(read())
+        client.post("/api/session", json={"username": username, "password": password})
+        claim = f"/api/claims/{sent['status_url'].rsplit('/', 1)[-1]}"
+        path = f"{claim}/questions"
+        assert client.post(path, json={"question": "What about the room?"}).status_code == 201
+        asyncio.run(work())
+        (question,) = client.get(path).json()["questions"]
+        answer = question["answer"]
+        assert (question["waiting"], question["outdated"]) == (False, False)
+        assert (answer["verdict"], answer["left_out"], len(answer["look_at"])) == ("partly", 2, 1)
+        (statement,) = answer["statements"]
+        on_page, worked_out = statement["quotes"]
+        assert answer["clauses"] == ["4.1"]  # the working names it, so it can be read as well
+        assert on_page["page"]["page_id"] == answer["look_at"][0]
+        assert on_page["page"]["box"]["y0"] == 500  # the eighth row of the bill
+        assert (on_page["compare"], worked_out["page"], worked_out["clause_id"]) == (
+            False, None, None,
+        )  # fmt: skip
+        assert len(chat.seen) == 3
+        assert all(image.startswith(b"\x89PNG") for image in chat.seen)
+
+        client.post(path, json={"question": "And why?"})
+        asyncio.run(work())
+        assert [exchange.question for exchange in chat.earlier] == ["What about the room?"]
+        client.post(path, json={"question": "And now?"})
+        asyncio.run(work_without_a_model())
+        last = client.get(path).json()["questions"][-1]
+        assert (last["waiting"], last["answer"]) == (False, None)  # nobody waits for nothing
+        events = [event["event_type"] for event in client.get(f"{claim}/audit").json()]
+    assert events[-6:] == [
+        "question_asked", "question_answered", "question_asked", "question_answered",
+        "question_asked", "question_unanswered",
+    ]  # fmt: skip

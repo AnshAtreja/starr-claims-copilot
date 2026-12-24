@@ -15,7 +15,7 @@ from claims_infra.db.codec import facts_to_json
 from claims_infra.queue import Job
 from claims_infra.settings import Settings
 from claims_infra.storage import LocalStorage
-from claims_worker.calls import ClaimCallSink, current_claim
+from claims_worker.calls import ClaimCallSink, calls_filed
 from claims_worker.checkpoint import ClaimStore
 from claims_worker.context import Deps
 from claims_worker.intake import fetch_files
@@ -36,12 +36,8 @@ class WorkerContext:
 
 async def process_claim(job: Job, ctx: WorkerContext) -> None:
     claim_id = UUID(str(job.payload["claim_id"]))
-    token = current_claim.set(claim_id)
-    try:
+    async with calls_filed(ctx.pool, ctx.sink, claim_id):
         await _process(job, ctx, claim_id)
-    finally:
-        await _write_calls(ctx, claim_id)
-        current_claim.reset(token)
 
 
 async def _process(job: Job, ctx: WorkerContext, claim_id: UUID) -> None:
@@ -80,17 +76,3 @@ async def mark_failed(job: Job, error: str, ctx: WorkerContext) -> None:
             conn, actor="system:worker", event_type="processing_failed",
             payload={"error": error}, claim_id=claim_id,
         )  # fmt: skip
-
-
-async def _write_calls(ctx: WorkerContext, claim_id: UUID) -> None:
-    calls = ctx.sink.take(claim_id)
-    if not calls:
-        return
-    async with ctx.pool.connection() as conn:
-        for c in calls:
-            await conn.execute(
-                "insert into llm_calls (claim_id, task, model, region, prompt_version, outcome,"
-                " cost_usd, latency_ms, detail) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                (claim_id, c.task, c.model, c.region, c.prompt_version, c.outcome, c.cost_usd,
-                 c.latency_ms, c.detail),
-            )  # fmt: skip
