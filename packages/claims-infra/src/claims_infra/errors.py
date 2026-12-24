@@ -64,6 +64,10 @@ class NotWaitingError(InfraError):
     """Only a claim that waits for a decision can be worked out again: a decided one stands."""
 
 
+class NotAskableError(InfraError):
+    """The chat cannot take a question on this claim now. The message says why, for the officer."""
+
+
 class RulesetError(InfraError):
     """A ruleset or wording file that does not load or validate. Raised at startup, never later:
     a process must not run with rules it cannot read."""

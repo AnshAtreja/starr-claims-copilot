@@ -52,7 +52,7 @@ def test_a_result_of_the_version_before_is_that_of_an_inpatient_claim(db: PoolFa
 
             # The database as it was before CR-001, with a claim that has been read
             await conn.execute("alter table claims drop claim_type, drop network_from")
-            await conn.execute("drop table hospitals")
+            await conn.execute("drop table hospitals, questions")
             await conn.execute("delete from schema_migrations where version >= '0009'")
             await write(before, {"decision": "approve"})
             assert "0009_claim_type_and_network" in await migrate(conn)

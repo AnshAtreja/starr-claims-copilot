@@ -97,6 +97,8 @@ class Settings(BaseSettings):
     # An officer who departs from the draft may not pay more than this; a supervisor may.
     officer_limit_inr: Decimal = Field(default=Decimal(100000), ge=0)
     turnaround_target_days: int = Field(default=4, ge=1)  # from receipt to decision
+    # What one person may ask the chat in 24 hours: every question is a paid model call. 0: no chat.
+    chat_questions_per_day: int = Field(default=40, ge=0)
 
     @property
     def allowed_regions(self) -> frozenset[str]:
