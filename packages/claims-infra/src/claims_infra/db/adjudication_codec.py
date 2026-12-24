@@ -8,6 +8,7 @@ rule existed keeps its hash.
 
 import hashlib
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -15,16 +16,22 @@ from typing import Any
 
 from claims_core.adjudication import (
     Adjudication,
+    BillLine,
     ClaimInput,
     ClauseAnswer,
     Finding,
+    FindingKind,
     LineResult,
     PricedLine,
     Step,
 )
+from claims_core.categories import LineCategory
+from claims_core.contract import ClaimType, FraudFlag
 from claims_core.member import Member
 from claims_core.policy import Citation
-from claims_core.signals import Signal
+from claims_core.signals import Evidence, Signal
+
+type Row = dict[str, Any]
 
 
 @dataclass(frozen=True)
@@ -102,6 +109,45 @@ def finding_json(finding: Finding) -> dict[str, Any]:
 
 def citation_json(citation: Citation | None) -> dict[str, str] | None:
     return {"clause_id": citation.clause_id, "quote": citation.quote} if citation else None
+
+
+def adjudication_from(row: Row, lines: Iterable[Row], claim_type: ClaimType) -> Adjudication:
+    """The way back: a row of `adjudications` with its lines. The claim's own row has its type."""
+    return Adjudication(
+        row["ruleset_version"], row["terms_version"], tuple(_line_from(line) for line in lines),
+        steps_from(row["steps"]), row["billed"], row["payable"],
+        tuple(Finding(**{**f, "kind": FindingKind(f["kind"])}) for f in row["findings"]),
+        claim_type,
+    )  # fmt: skip
+
+
+def _line_from(row: Row) -> LineResult:
+    citation = Citation(**row["citation"]) if row["citation"] else None
+    category = LineCategory(row["category"]) if row["category"] else None
+    line = BillLine(str(row["page_id"]), row["line_position"], row["description"], row["billed"])
+    priced = PricedLine(line, category, row["item"], row["category_source"], citation, row["note"])
+    return LineResult(priced, row["payable"], steps_from(row["steps"]))
+
+
+def steps_from(stored: Iterable[Row]) -> tuple[Step, ...]:
+    return tuple(
+        Step(**{**s, "before": Decimal(s["before"]), "after": Decimal(s["after"])}) for s in stored
+    )
+
+
+def member_from(stored: Row) -> Member:
+    insured, start = stored["sum_insured"], stored["first_policy_start"]
+    return Member(**{
+        **stored,
+        "sum_insured": Decimal(insured) if insured is not None else None,
+        "first_policy_start": date.fromisoformat(start) if start else None,
+        "notes": tuple(stored["notes"]),
+    })  # fmt: skip
+
+
+def signal_from(row: Row) -> Signal:
+    evidence = tuple(Evidence(**item) for item in row["evidence"])
+    return Signal(FraudFlag(row["code"]), row["version"], row["reason"], evidence)
 
 
 def _fields(obj: object) -> dict[str, Any]:

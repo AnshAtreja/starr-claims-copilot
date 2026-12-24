@@ -53,8 +53,8 @@ async def load_claim_record(conn: Conn, claim_id: UUID) -> ClaimRecord | None:
         ),
         await _all(
             conn,
-            "select code, reason, evidence from fraud_signals where claim_id = %s"
-            " order by position",
+            "select code, detector_version as version, reason, evidence from fraud_signals"
+            " where claim_id = %s order by position",
             claim_id,
         ),
         await _one(

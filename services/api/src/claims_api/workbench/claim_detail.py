@@ -1,6 +1,5 @@
 """One claim as the workbench shows it: every value with the place it was read from."""
 
-from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -23,10 +22,10 @@ from claims_api.workbench.claim_dto import (
     Source,
     Step,
 )
-from claims_core import adjudication as core
 from claims_core.deductions import deductions
 from claims_core.merge import NEEDS_A_LOOK_BELOW
 from claims_core.policy import RuleBook
+from claims_infra.db.adjudication_codec import steps_from
 from claims_infra.db.claim_view import ClaimRecord, Row
 
 
@@ -113,7 +112,8 @@ def _adjudication(record: ClaimRecord, places: Places, rulebook: RuleBook) -> Ad
     if row is None:
         return None
     ruleset = rulebook.version(row["ruleset_version"])
-    taken_off = deductions([_steps(line["steps"]) for line in record.lines], _steps(row["steps"]))
+    by_line = [steps_from(line["steps"]) for line in record.lines]
+    taken_off = deductions(by_line, steps_from(row["steps"]))
     return Adjudication(
         id=row["id"],
         ruleset_version=row["ruleset_version"],
@@ -131,15 +131,6 @@ def _adjudication(record: ClaimRecord, places: Places, rulebook: RuleBook) -> Ad
         answers=[ClauseAnswer(**answer) for answer in row["answers"]],
         clauses=dict(ruleset.clauses) if ruleset else {},
     )
-
-
-def _steps(stored: list[dict[str, Any]]) -> list[core.Step]:
-    return [
-        core.Step(
-            s["rule_id"], s["clause_id"], s["note"], Decimal(s["before"]), Decimal(s["after"])
-        )
-        for s in stored
-    ]
 
 
 def _decision(row: Row | None, claim_id: UUID) -> RecordedDecision | None:

@@ -12,14 +12,22 @@ from pathlib import Path
 from claims_core.adjudication import BillLine, ClaimInput, Stay, Treatment
 from claims_core.checks import Problem, ProblemCode
 from claims_core.citations import price_by_table
-from claims_core.contract import FraudFlag
+from claims_core.contract import ClaimType, FraudFlag
 from claims_core.decision import decide
 from claims_core.engine import adjudicate
 from claims_core.member import Member
-from claims_core.signals import Signal
-from claims_infra.db.adjudication_codec import record_of
+from claims_core.signals import Evidence, Signal
+from claims_infra.db.adjudication_codec import (
+    adjudication_from,
+    member_from,
+    record_of,
+    signal_from,
+    signal_json,
+)
 from claims_infra.db.adjudications_repo import save_adjudication
-from claims_infra.db.claims_repo import NewClaim, NewFile, create_claim
+from claims_infra.db.claim_view import load_claim_record
+from claims_infra.db.claims_repo import NewClaim, NewFile, create_claim, get_files, save_outcome
+from claims_infra.db.pages_repo import NewPage, insert_pages
 from claims_infra.db.pool import Pool
 from claims_infra.rulesets import load_rulebook
 
@@ -112,3 +120,47 @@ def test_a_retry_saves_one_adjudication_and_audits_it_once(db: PoolFactory) -> N
             assert await cursor.fetchone() == {"n": 2}  # one per distinct adjudication
 
     asyncio.run(scenario())
+
+
+def test_a_stored_adjudication_comes_back_as_it_was(db: PoolFactory) -> None:
+    """The chat explains amounts from the rows, so nothing may be lost or rounded on the way."""
+    inputs = replace(claim_input(), member=replace(
+        claim_input().member, first_policy_start=date(2024, 2, 1), notes=("a note",),
+    ))  # fmt: skip
+    result = adjudicate(inputs)
+    outcome = decide(result, inputs)
+
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as conn:
+            claim = NewClaim("CLM-T1", "POL-T1", "seed", None, "adj-2", [NewFile("bill.pdf")])
+            claim_id, _ = await create_claim(conn, claim)
+            (file,) = await get_files(conn, claim_id)
+            page = NewPage(file.id, 0, "bill.pdf#1", "images/x", 10, 10, "x")
+            pages = await insert_pages(conn, claim_id, [page])
+            adjudication_id = await save_adjudication(
+                conn, claim_id, inputs, result, outcome, pages
+            )
+            await save_outcome(
+                conn, claim_id, facts={"fields": {}}, draft=outcome, network=(None, None),
+                result={"decision": "partial", "payable_amount": 1, "fraud_flags": []},
+                adjudication_id=adjudication_id,
+            )  # fmt: skip
+            record = await load_claim_record(conn, claim_id)
+            assert record is not None
+            assert record.adjudication is not None
+            back = adjudication_from(record.adjudication, record.lines, ClaimType.INPATIENT)
+            on_page = str(pages["bill.pdf#1"])
+            lines = tuple(
+                replace(r, line=replace(r.line, line=replace(r.line.line, page_id=on_page)))
+                for r in result.lines
+            )
+            assert back == replace(result, lines=lines)
+            assert member_from(record.adjudication["member"]) == inputs.member
+
+    asyncio.run(scenario())
+
+
+def test_a_stored_signal_comes_back_as_it_was() -> None:
+    evidence = (Evidence("printed total", "INR 97,250", "page-1", "total"), Evidence("sum", "1"))
+    signal = Signal(FraudFlag.TOTAL_MISMATCH, "1", "The total does not match", evidence)
+    assert signal_from(signal_json(signal)) == signal
