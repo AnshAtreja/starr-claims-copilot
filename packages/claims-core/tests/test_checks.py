@@ -10,8 +10,8 @@ def test_a_printed_total_that_is_not_the_line_sum_is_a_problem() -> None:
     bill = reading_from_text("p1", DocType.BILL, {"printed_total": "97,250.00"}, LINES)
     (problem,) = check_page(bill)
     assert problem.code is ProblemCode.LINES_DIFFER_FROM_TOTAL
-    assert "57250.00" in problem.detail
-    assert "97250.00" in problem.detail
+    assert "INR 57,250" in problem.detail
+    assert "INR 97,250" in problem.detail
 
 
 def test_room_line_must_be_rate_times_days() -> None:

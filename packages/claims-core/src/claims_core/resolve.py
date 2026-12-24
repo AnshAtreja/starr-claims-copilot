@@ -16,6 +16,7 @@ from claims_core.contract import EVAL_RESULT_FIELDS, DocType
 from claims_core.fields import Kind, same_value
 from claims_core.merge import AGREED
 from claims_core.normalise import split_diagnosis
+from claims_core.policy import inr
 from claims_core.readings import PageReading
 
 # Sources per claim field, most trusted first: (document type, field on that document).
@@ -188,7 +189,8 @@ def dedupe_bills(
                 continue
             duplicates[copy.page_id] = primary.page_id
             if copy.line_sum() != primary.line_sum():
-                detail = f"copy adds up to {copy.line_sum()}, kept copy to {primary.line_sum()}"
+                kept, other = inr(primary.line_sum()), inr(copy.line_sum())
+                detail = f"one copy adds up to {kept}, the other to {other}"
                 problems.append(Problem(ProblemCode.DUPLICATE_BILL_DIFFERS, copy.page_id, detail))
     return bills, duplicates, problems
 
@@ -220,7 +222,8 @@ def total_billed(bills: Sequence[PageReading]) -> ResolvedField:
         if line_sum is not None:
             total += line_sum
             if printed is not None:
-                notes.append(f"the printed total {'agrees' if _adds_up(bill) else 'differs'}")
+                differs = f"differs: {inr(Decimal(printed))}"
+                notes.append(f"the printed total {'agrees' if _adds_up(bill) else differs}")
         elif printed is not None:
             total += Decimal(printed)
             notes.append("lines unreadable, so the printed total is used")

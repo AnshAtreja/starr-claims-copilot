@@ -43,7 +43,7 @@ def test_a_handwritten_misreading_is_outvoted() -> None:
 def test_total_billed_is_the_line_sum_even_when_the_printed_total_differs() -> None:
     facts = resolve_claim([summary(), bill(total="1,53,000.00")])  # CLM008's pattern
     assert facts.value("total_billed") == "113000.00"
-    assert "printed total differs" in facts.fields["total_billed"].reason
+    assert "printed total differs: INR 1,53,000" in facts.fields["total_billed"].reason
     assert ProblemCode.LINES_DIFFER_FROM_TOTAL in {p.code for p in facts.problems}
 
 

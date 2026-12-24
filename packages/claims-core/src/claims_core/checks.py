@@ -10,6 +10,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from claims_core.contract import DocType
+from claims_core.policy import inr
 from claims_core.readings import PageReading
 
 
@@ -78,7 +79,7 @@ def _check_bill(reading: PageReading) -> list[Problem]:
     problems: list[Problem] = []
     line_sum, printed = reading.line_sum(), _decimal(reading.value("printed_total"))
     if line_sum is not None and printed is not None and line_sum != printed:
-        detail = f"lines add up to {line_sum}, printed total is {printed}"
+        detail = f"the lines add up to {inr(line_sum)}, the printed total is {inr(printed)}"
         problems.append(Problem(ProblemCode.LINES_DIFFER_FROM_TOTAL, page, detail))
     room = _room_problem(reading)
     if room is not None:
@@ -94,7 +95,7 @@ def _room_problem(reading: PageReading) -> Problem | None:
         return None
     if rate * days == room.amount:
         return None
-    detail = f"room line {room.amount} is not {rate} x {days}"
+    detail = f"the line says {inr(room.amount)}, not {inr(rate)} x {days} days"
     return Problem(ProblemCode.ROOM_LINE_DIFFERS, reading.page_id, detail)
 
 
