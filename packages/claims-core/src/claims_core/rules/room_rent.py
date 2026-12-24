@@ -17,6 +17,11 @@ def apply(state: Working) -> Working:
     rooms = [i for i, r in enumerate(state.lines) if r.line.category is LineCategory.ROOM_RENT]
     if not rooms:
         return state
+    if state.day_care is not None:  # CR-001: no room stay to limit, so 4.2 scales nothing either
+        note = "no room rent limit on a day-care claim"
+        for i in rooms:
+            state = state.line_step(i, RULE_ID, state.day_care.clause, note, state.lines[i].payable)
+        return state
     if len(rooms) > 1:
         text = "more than one room rent line, so the daily rates cannot be told apart"
         return state.found(FindingKind.OFFICER, RULE_ID, rule.clause, text)

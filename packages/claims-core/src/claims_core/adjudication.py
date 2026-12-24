@@ -12,6 +12,7 @@ from enum import StrEnum
 
 from claims_core.categories import LineCategory
 from claims_core.checks import Problem
+from claims_core.contract import ClaimType
 from claims_core.member import Member
 from claims_core.policy import Citation, Ruleset
 from claims_core.signals import Signal
@@ -45,6 +46,12 @@ class Stay:
     room_type: str | None
     room_rate: Decimal | None  # per day, as billed
     room_days: int | None
+
+    @property
+    def rules_on(self) -> date | None:
+        """The date that chooses the rules: the admission. When no document gives it, the discharge
+        is the nearest date we have; such a claim goes to an officer in any case."""
+        return self.admission or self.discharge
 
 
 @dataclass(frozen=True)
@@ -85,6 +92,9 @@ class ClaimInput:
     treatment: Treatment
     lines: tuple[PricedLine, ...]
     answers: Mapping[Question, ClauseAnswer] = field(default_factory=dict)
+    # Read only by rulesets that have a rule about them (CR-001):
+    says_day_care: bool = False  # the discharge summary has the words
+    network: bool | None = None  # whether the hospital is in the network; None: nobody has said
     # Read by the decision only: what is wrong with the documents never changes an amount.
     problems: tuple[Problem, ...] = ()
     signals: tuple[Signal, ...] = ()
@@ -111,6 +121,7 @@ class LineResult:
 
 
 class FindingKind(StrEnum):
+    CLAIM_TYPE = "claim_type"  # what kind of claim it is, and why
     REJECT = "reject"  # an eligibility rule fails: nothing is payable
     OFFICER = "officer"  # cannot be settled automatically: the claim goes to an officer
     NOTE = "note"  # recorded for the officer; changes nothing
@@ -133,6 +144,7 @@ class Adjudication:
     billed: Decimal
     payable: Decimal  # after every rule; a reject still shows what would have been payable
     findings: tuple[Finding, ...]
+    claim_type: ClaimType = ClaimType.INPATIENT
 
     def clauses_applied(self) -> tuple[str, ...]:
         """Clauses whose steps changed an amount, plus any clause that rejects the claim."""

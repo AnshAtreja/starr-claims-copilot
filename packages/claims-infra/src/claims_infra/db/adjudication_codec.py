@@ -2,7 +2,8 @@
 
 The inputs hash covers everything the rules and the decision read except the ruleset and wording
 table, which are identified by their versions; together they say exactly which rules priced which
-facts.
+facts. What only some rulesets read is in the hash of claims under those: a claim priced before a
+rule existed keeps its hash.
 """
 
 import hashlib
@@ -39,7 +40,7 @@ class AdjudicationRecord:
 def record_of(inputs: ClaimInput, adjudication: Adjudication) -> AdjudicationRecord:
     member = member_json(inputs.member)
     answers = [answer_json(answer) for answer in inputs.answers.values()]
-    hashed = {
+    hashed: dict[str, Any] = {
         "member": member,
         "answers": answers,
         "stay": _fields(inputs.stay),
@@ -48,6 +49,10 @@ def record_of(inputs: ClaimInput, adjudication: Adjudication) -> AdjudicationRec
         "problems": [_fields(problem) for problem in inputs.problems],
         "signals": [signal_json(signal) for signal in inputs.signals],
     }
+    if inputs.ruleset.day_care is not None:
+        hashed["says_day_care"] = inputs.says_day_care
+    if inputs.ruleset.non_network_co_pay is not None:
+        hashed["network"] = inputs.network
     digest = hashlib.sha256(json.dumps(hashed, sort_keys=True).encode()).hexdigest()
     return AdjudicationRecord(
         digest,

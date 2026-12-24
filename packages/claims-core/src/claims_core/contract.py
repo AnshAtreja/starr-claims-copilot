@@ -25,6 +25,13 @@ class FraudFlag(StrEnum):
     NAME_AGE_MISMATCH = "name_age_mismatch"
 
 
+class ClaimType(StrEnum):
+    """What kind of claim it is, as the client's change request names them (CR-001)."""
+
+    INPATIENT = "inpatient"
+    DAYCARE = "daycare"  # a treatment finished in under 24 hours
+
+
 class EvalStatus(StrEnum):
     """Processing status returned by the eval hook's status URL."""
 

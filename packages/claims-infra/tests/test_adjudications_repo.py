@@ -28,8 +28,8 @@ type PoolFactory = Callable[[], AbstractAsyncContextManager[Pool]]
 BOOK = load_rulebook(Path(__file__).resolve().parents[3] / "rulesets")
 
 
-def claim_input(nursing: str = "4800.00") -> ClaimInput:
-    ruleset = BOOK.ruleset("smart", date(2026, 11, 21))
+def claim_input(nursing: str = "4800.00", year: int = 2026) -> ClaimInput:
+    ruleset = BOOK.ruleset("smart", date(year, 11, 21))
     assert ruleset is not None
     lines = [("Room rent", "108000.00"), ("Nursing charges", nursing), ("Gloves", "250.00")]
     priced = []
@@ -39,7 +39,7 @@ def claim_input(nursing: str = "4800.00") -> ClaimInput:
         assert placed is not None
         priced.append(placed)
     member = Member("smart", Decimal(1000000), 50, None, {"plan": "ID card"})
-    stay = Stay(date(2026, 11, 21), date(2026, 11, 27), "Single room", Decimal(18000), 6)
+    stay = Stay(date(year, 11, 21), date(year, 11, 27), "Single room", Decimal(18000), 6)
     return ClaimInput(ruleset, BOOK.terms, member, stay,
                       Treatment("Dengue fever", "A90", None, None), tuple(priced))  # fmt: skip
 
@@ -58,6 +58,18 @@ def test_the_inputs_hash_follows_the_inputs_and_money_stays_exact() -> None:
         assert record_of(changed, adjudicate(changed)).inputs_sha256 != first.inputs_sha256
     assert first.member["sum_insured"] == "1000000"  # a string, never a float
     assert all(isinstance(step["after"], str) for step in first.steps)
+
+
+def test_a_new_rule_leaves_the_hash_of_claims_under_older_rules_alone() -> None:
+    def digest(inputs: ClaimInput) -> str:
+        return record_of(inputs, adjudicate(inputs)).inputs_sha256
+
+    older, newer = claim_input(), claim_input(year=2027)
+    # What the code gave before CR-001: a 2026 claim worked out again is still the same adjudication
+    assert digest(older) == "a814470d91db8fd8e98f15a3486e0744aa38a7149bac2e89e9b05f0f4e64f3af"
+    for changed in ({"network": False}, {"says_day_care": True}):
+        assert digest(replace(older, **changed)) == digest(older)
+        assert digest(replace(newer, **changed)) != digest(newer)
 
 
 def test_a_retry_saves_one_adjudication_and_audits_it_once(db: PoolFactory) -> None:

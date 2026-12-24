@@ -12,6 +12,7 @@ from claims_core.adjudication import (
     LineResult,
     Step,
 )
+from claims_core.policy import DayCare
 
 UNKNOWN_START = "not verified: the first policy start date is known only to the core system"
 
@@ -25,13 +26,24 @@ class RoomPrice:
 
 
 @dataclass(frozen=True)
+class CoPaid:
+    """The plan's own co-pay: the one for a hospital outside the network is added to its percentage
+    and taken from the same amount."""
+
+    amount: Decimal  # before any co-pay
+    percent: Decimal
+
+
+@dataclass(frozen=True)
 class Working:
     claim: ClaimInput
     lines: tuple[LineResult, ...]
     total: Decimal | None = None  # set once the line payables are summed
     steps: tuple[Step, ...] = ()  # claim-level steps
     findings: tuple[Finding, ...] = ()
+    day_care: DayCare | None = None  # the plan's rule, once this is known to be a day-care claim
     room: RoomPrice | None = None
+    co_paid: CoPaid | None = None
 
     @classmethod
     def start(cls, claim: ClaimInput) -> Self:

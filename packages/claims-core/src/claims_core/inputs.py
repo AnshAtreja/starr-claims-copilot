@@ -38,6 +38,10 @@ def treatment(facts: ClaimFacts) -> Treatment:
     )
 
 
+def says_day_care(facts: ClaimFacts) -> bool:
+    return facts.value("day_care") is not None
+
+
 def member_documents(facts: ClaimFacts) -> dict[str, str | None]:
     return {name: facts.value(name) for name in MEMBER_FIELDS}
 

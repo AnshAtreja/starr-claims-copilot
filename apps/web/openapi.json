@@ -1716,6 +1716,7 @@
    "FindingKind": {
     "type": "string",
     "enum": [
+     "claim_type",
      "reject",
      "officer",
      "note"

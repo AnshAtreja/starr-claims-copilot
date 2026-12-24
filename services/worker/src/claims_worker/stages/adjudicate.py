@@ -25,7 +25,7 @@ from claims_core.citations import (
 )
 from claims_core.decision import decide, undecided
 from claims_core.engine import adjudicate
-from claims_core.inputs import bill_lines, stay, treatment
+from claims_core.inputs import bill_lines, says_day_care, stay, treatment
 from claims_core.policy import Ruleset
 from claims_core.screening import Screening, screen
 from claims_infra.errors import LlmUnavailableError
@@ -41,7 +41,7 @@ async def run(ctx: StageContext) -> StageResult:
     assert claim.member is not None, "member runs before adjudicate"
     admitted = stay(claim.facts)
     plan = claim.member.plan
-    ruleset = deps.rulebook.ruleset(plan, admitted.admission) if plan else None
+    ruleset = deps.rulebook.ruleset(plan, admitted.rules_on or claim.received_on) if plan else None
     if ruleset is None:
         reason = f"No ruleset for plan {plan} on the admission date" if plan else NO_PLAN
         claim.claim_input, claim.adjudication = None, None
@@ -53,6 +53,7 @@ async def run(ctx: StageContext) -> StageResult:
     answers = {**screening.answers, **await _ask(claim, screening, cared, ruleset, deps)}
     inputs = ClaimInput(
         ruleset, deps.rulebook.terms, claim.member, admitted, cared, lines, answers,
+        says_day_care=says_day_care(claim.facts), network=claim.network,
         problems=claim.facts.problems, signals=claim.signals,
     )  # fmt: skip
     claim.claim_input, claim.adjudication = inputs, adjudicate(inputs)

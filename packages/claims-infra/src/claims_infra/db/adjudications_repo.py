@@ -51,7 +51,8 @@ async def save_adjudication(
                      "ruleset_version": adjudication.ruleset_version,
                      "terms_version": adjudication.terms_version,
                      "decision": outcome.decision.value, "payable": str(outcome.payable),
-                     "clauses": list(outcome.clauses)},
+                     "clauses": list(outcome.clauses), "claim_type": outcome.claim_type.value,
+                     "network": inputs.network},
             claim_id=claim_id,
         )  # fmt: skip
     return adjudication_id

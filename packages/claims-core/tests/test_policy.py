@@ -1,5 +1,6 @@
 """The ruleset model, and the rulesets themselves checked against their own clause text."""
 
+import re
 from datetime import date
 from decimal import Decimal
 
@@ -22,10 +23,11 @@ def test_a_room_limit_has_exactly_one_basis() -> None:
     assert RoomLimit(percent_of_sum_insured=Decimal(1)).daily(None) is None
 
 
-def test_a_ruleset_cannot_cite_a_clause_its_index_lacks(book: RuleBook) -> None:
-    data = book.ruleset("smart", None).model_dump()  # type: ignore[union-attr]
-    del data["clauses"]["4.3"]
-    with pytest.raises(ValidationError, match=r"4\.3"):
+@pytest.mark.parametrize("clause", ["4.3", "CR-001.1", "CR-001.2"])
+def test_a_ruleset_cannot_cite_a_clause_its_index_lacks(book: RuleBook, clause: str) -> None:
+    data = book.version("smart-2027.1").model_dump()  # type: ignore[union-attr]
+    del data["clauses"][clause]
+    with pytest.raises(ValidationError, match=re.escape(clause)):
         Ruleset.model_validate(data)
 
 
@@ -41,15 +43,37 @@ def test_the_core_systems_name_for_a_plan_is_known_too(book: RuleBook, plan: str
     assert book.plan_for(plan.upper()) == plan  # SMART, FAMILY and SENIOR, as GetPolicy says it
 
 
-def test_the_version_in_force_on_the_admission_date_is_chosen(book: RuleBook) -> None:
-    current = book.ruleset("smart", None)
-    assert current is not None
-    later = current.model_copy(update={"version": "smart-2027.1",
-                                       "effective_from": date(2027, 1, 1)})  # fmt: skip
-    both = RuleBook((current, later), book.terms)
-    assert both.ruleset("smart", date(2026, 11, 21)) is current
-    assert both.ruleset("smart", date(2027, 2, 1)) is later
-    assert both.ruleset("smart", date(2025, 1, 1)) is None
+@pytest.mark.parametrize("plan", ["smart", "family", "senior"])
+@pytest.mark.parametrize(
+    ("admitted", "version"),
+    [
+        (date(2025, 12, 31), None),
+        (date(2026, 1, 1), "2026.1"),
+        (date(2026, 12, 31), "2026.1"),  # the last day of the old rules
+        (date(2027, 1, 1), "2027.1"),  # the first day of the new ones (CR-001)
+        (date(2027, 6, 30), "2027.1"),
+        (None, "2027.1"),
+    ],
+)
+def test_the_version_in_force_on_the_admission_date_is_chosen(
+    book: RuleBook, plan: str, admitted: date | None, version: str | None
+) -> None:
+    chosen = book.ruleset(plan, admitted)
+    assert (chosen.version if chosen else None) == (f"{plan}-{version}" if version else None)
+
+
+@pytest.mark.parametrize("plan", ["smart", "family", "senior"])
+def test_the_2027_rules_are_the_2026_rules_and_what_the_client_asked_for(
+    book: RuleBook, plan: str
+) -> None:
+    old, new = (book.version(f"{plan}-{year}.1") for year in (2026, 2027))
+    assert old is not None
+    assert new is not None
+    assert (old.day_care, old.non_network_co_pay) == (None, None)
+    before, after = old.model_dump(), new.model_dump()
+    changed = {name for name in after if after[name] != before[name]}
+    assert changed == {"version", "effective_from", "day_care", "non_network_co_pay", "clauses"}
+    assert {k: v for k, v in new.clauses.items() if not k.startswith("CR-")} == old.clauses
 
 
 def test_amounts_print_with_indian_grouping() -> None:
@@ -60,14 +84,17 @@ def test_amounts_print_with_indian_grouping() -> None:
 
 
 @pytest.mark.parametrize("plan", ["smart", "family", "senior"])
-def test_every_parameter_is_stated_by_the_clause_it_sits_under(book: RuleBook, plan: str) -> None:
+@pytest.mark.parametrize("year", [2026, 2027])
+def test_every_parameter_is_stated_by_the_clause_it_sits_under(
+    book: RuleBook, plan: str, year: int
+) -> None:
     """Catches transcription mistakes: each number and list in the YAML must be in its clause."""
-    r = book.ruleset(plan, None)
+    r = book.version(f"{plan}-{year}.1")
     assert r is not None
 
     def says(clause: str, *phrases: str) -> None:
         for phrase in phrases:
-            assert fold(phrase) in fold(r.clauses[clause]), (plan, clause, phrase)
+            assert fold(phrase) in fold(r.clauses[clause]), (r.version, clause, phrase)
 
     says(r.initial_waiting_period.clause, f"{r.initial_waiting_period.days} days")
     says(r.specific_waiting_period.clause, f"{r.specific_waiting_period.months} months",
@@ -90,6 +117,11 @@ def test_every_parameter_is_stated_by_the_clause_it_sits_under(book: RuleBook, p
         says(r.co_pay.clause, "No co-payment")
     if r.co_pay.from_age is not None:
         says(r.co_pay.clause, f"aged {r.co_pay.from_age} or above at admission")
+    if r.day_care is not None:
+        says(r.day_care.clause, *r.day_care.treatments)
+    if (rule := r.non_network_co_pay) is not None:
+        says(rule.clause, f"carries a {rule.percent}% co-pay",
+             f"never above {rule.max_percent_in_total}% co-pay in total")  # fmt: skip
 
 
 def test_the_wording_table_only_names_items_the_plans_list(book: RuleBook) -> None:

@@ -5,7 +5,7 @@ transaction: either all of them exist or none does (no claim without a job, no o
 """
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -50,6 +50,7 @@ class ClaimRow:
     external_id: str
     policy_number: str
     network: bool | None
+    received_at: datetime
     status: str
     progress: int
     stage: str | None
@@ -124,8 +125,8 @@ def unique_names(names: list[str]) -> list[str]:
 
 async def get_claim(conn: Conn, claim_id: UUID) -> ClaimRow | None:
     cursor = await conn.execute(
-        "select id, external_id, policy_number, network, status, progress, stage, result, error"
-        " from claims where id = %s",
+        "select id, external_id, policy_number, network, created_at as received_at, status,"
+        " progress, stage, result, error from claims where id = %s",
         (claim_id,),
     )
     row = await cursor.fetchone()

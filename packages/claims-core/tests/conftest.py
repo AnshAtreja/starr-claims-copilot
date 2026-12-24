@@ -134,6 +134,8 @@ def make_claim(book: RuleBook) -> ClaimBuilder:
         age: int | None = 50,
         first_start: date | None = None,
         answers: Mapping[Question, ClauseAnswer] | None = None,
+        says_day_care: bool = False,
+        network: bool | None = None,
     ) -> ClaimInput:
         ruleset = book.ruleset(plan, admission)
         assert ruleset is not None
@@ -150,7 +152,8 @@ def make_claim(book: RuleBook) -> ClaimBuilder:
         stay = Stay(admission, discharge, room_type, Decimal(rate) if rate else None, days)
         treatment = Treatment(diagnosis, icd10, procedure, hospital)
         return ClaimInput(
-            ruleset, book.terms, member, stay, treatment, tuple(priced), answers or {}
-        )
+            ruleset, book.terms, member, stay, treatment, tuple(priced), answers or {},
+            says_day_care=says_day_care, network=network,
+        )  # fmt: skip
 
     return build

@@ -7,6 +7,8 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
+
 from claims_core.adjudication import BillLine, Question, Treatment
 from claims_core.citations import AnswerProposal, LineProposal
 from claims_core.contract import Decision, DocType
@@ -81,17 +83,22 @@ class Policies:
                             date(1986, 5, 1), Decimal(1000000), self.first_start)  # fmt: skip
 
 
-def claim(lines: list[tuple[str, str]], *, plan: str | None = "Starr Smart Health",
-          diagnosis: str = "Dengue fever (A90)") -> ClaimRun:  # fmt: skip
+def claim(
+    lines: list[tuple[str, str]],
+    *,
+    plan: str | None = "Starr Smart Health",
+    diagnosis: str = "Dengue fever (A90)",
+    stay: tuple[str | None, str | None] = ("2026-11-21", "2026-11-27"),
+) -> ClaimRun:
     total = f"{sum(Decimal(a.replace(',', '')) for _, a in lines):,.2f}"
+    dates = {"admission_date": stay[0], "discharge_date": stay[1]}
     readings = [
         reading_from_text("bill.png#1", DocType.BILL, {
-            "printed_total": total, "room_type": "Single room", "room_rate": "6,000.00",
-            "room_days": "6", "admission_date": "2026-11-21", "discharge_date": "2026-11-27",
+            "hospital": "City Care Hospital", "printed_total": total, "room_type": "Single room",
+            "room_rate": "6,000.00", "room_days": "6", **dates,
         }, tuple(lines)),
         reading_from_text("summary.png#1", DocType.DISCHARGE_SUMMARY, {
-            "patient_name": "Nisha Karve", "admission_date": "2026-11-21",
-            "discharge_date": "2026-11-27", "diagnosis": diagnosis, "age": "40",
+            "patient_name": "Nisha Karve", "diagnosis": diagnosis, "age": "40", **dates,
         }),
     ]  # fmt: skip
     if plan is not None:
@@ -239,3 +246,32 @@ def test_an_unknown_policy_is_told_even_when_no_plan_could_be_read() -> None:
     assert run.outcome.reasons == (
         adjudicate.NO_PLAN, "The core system has no policy with this number",
     )  # fmt: skip
+
+
+def test_a_claim_admitted_in_2026_is_never_a_question_about_the_network() -> None:
+    run = run_stages(claim(STANDARD, stay=("2026-12-31", "2027-01-06")))
+    assert run.outcome is not None
+    assert (run.outcome.decision, run.outcome.payable) == (Decision.APPROVE, Decimal(49000))
+    assert run.outcome.reasons == ("Payable as per policy",)
+
+
+@pytest.mark.parametrize(
+    ("stay", "received", "version"),
+    [
+        (("2026-12-31", "2027-01-02"), date(2027, 1, 5), "smart-2026.1"),
+        ((None, "2026-12-31"), date(2027, 1, 5), "smart-2026.1"),  # so it was admitted before 2027
+        ((None, None), date(2026, 12, 28), "smart-2026.1"),
+        ((None, None), date(2027, 1, 5), "smart-2027.1"),
+    ],
+)
+def test_without_an_admission_date_the_nearest_date_we_have_chooses_the_rules(
+    stay: tuple[str | None, str | None], received: date, version: str
+) -> None:
+    run = claim(STANDARD, stay=stay)
+    run.received_on = received
+    run_stages(run)
+    assert run.adjudication is not None
+    assert run.adjudication.ruleset_version == version
+    assert run.outcome is not None
+    if stay[0] is None:
+        assert run.outcome.decision is Decision.QUERY

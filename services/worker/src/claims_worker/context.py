@@ -1,6 +1,7 @@
 """The state one claim carries through the pipeline, and what each stage needs to do its work."""
 
 from dataclasses import dataclass, field
+from datetime import date
 
 from claims_core.adjudication import Adjudication, ClaimInput
 from claims_core.classify import Classification
@@ -48,6 +49,8 @@ class ClaimRun:
     claim_id: str  # the sender's claim id, by which officers and the bill register know the claim
     files: list[ClaimFile]
     policy_number: str | None = None  # as the request gave it; looks the member up in the core
+    received_on: date | None = None  # chooses the rules when no document gives a date
+    network: bool | None = None  # whether the hospital is in the network, once somebody has said
     pages: list[Page] = field(default_factory=list)
     facts: ClaimFacts | None = None
     member: Member | None = None

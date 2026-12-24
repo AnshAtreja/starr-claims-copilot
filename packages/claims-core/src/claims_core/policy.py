@@ -15,7 +15,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, model_validator
 
 from claims_core.categories import LineCategory
 from claims_core.normalise import similarity
-from claims_core.terms import TermTable
+from claims_core.terms import Terms, TermTable
 
 
 def _no_float(value: object) -> object:
@@ -77,7 +77,7 @@ class RoomLimit(_Frozen):
     def basis(self, sum_insured: Decimal | None) -> str:
         if self.percent_of_sum_insured is None:
             return "a fixed limit"
-        whole = f"{self.percent_of_sum_insured.normalize():f}%"
+        whole = percent_text(self.percent_of_sum_insured)
         return f"{whole} of the sum insured {inr(sum_insured)}" if sum_insured else whole
 
 
@@ -107,6 +107,19 @@ class CoPay(_Frozen):
     from_age: int | None = None  # None: every claim
 
 
+class DayCare(_Frozen):
+    """The treatments a day-care claim is meant for. What makes a claim one: rules/claim_type.py."""
+
+    clause: str
+    treatments: Mapping[str, Terms]  # the clause's words for one -> how papers name it
+
+
+class NonNetworkCoPay(_Frozen):
+    clause: str
+    percent: Number
+    max_percent_in_total: Number  # together with the plan's own co-pay
+
+
 class ClauseRef(_Frozen):
     clause: str
 
@@ -134,6 +147,10 @@ class Ruleset(_Frozen):
     proportionate_deduction: Proportionate
     sub_limits: tuple[SubLimit, ...] = ()
     co_pay: CoPay
+    # Since 2027 (CR-001). Under a version without them every claim is an inpatient claim, and it
+    # makes no difference whether the hospital is in the network.
+    day_care: DayCare | None = None
+    non_network_co_pay: NonNetworkCoPay | None = None
     sum_insured: ClauseRef
     rounding: Rounding
     decision: Thresholds
@@ -146,6 +163,7 @@ class Ruleset(_Frozen):
             self.exclusions.clause, self.non_payable.clause, self.room_rent.clause,
             self.proportionate_deduction.clause, self.co_pay.clause, self.sum_insured.clause,
             *(limit.clause for limit in self.sub_limits),
+            *(rule.clause for rule in (self.day_care, self.non_network_co_pay) if rule),
         ]  # fmt: skip
         missing = sorted({c for c in cited if c not in self.clauses})
         if missing:
@@ -210,6 +228,10 @@ class RuleBook:
     def version(self, version: str) -> Ruleset | None:
         """The ruleset an earlier adjudication was priced under."""
         return next((r for r in self.rulesets if r.version == version), None)
+
+
+def percent_text(percent: Decimal) -> str:
+    return f"{percent.normalize():f}%"
 
 
 def days_text(days: int) -> str:

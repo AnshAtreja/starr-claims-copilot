@@ -1,4 +1,11 @@
-from claims_core.contract import EVAL_RESULT_FIELDS, Decision, DocType, EvalStatus, FraudFlag
+from claims_core.contract import (
+    EVAL_RESULT_FIELDS,
+    ClaimType,
+    Decision,
+    DocType,
+    EvalStatus,
+    FraudFlag,
+)
 
 
 def test_decision_values_match_the_brief() -> None:
@@ -12,6 +19,10 @@ def test_fraud_flags_match_the_brief() -> None:
         "total_mismatch",
         "name_age_mismatch",
     }
+
+
+def test_claim_types_match_the_change_request() -> None:
+    assert [t.value for t in ClaimType] == ["inpatient", "daycare"]
 
 
 def test_eval_statuses_match_the_brief() -> None:

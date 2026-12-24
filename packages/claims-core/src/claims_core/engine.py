@@ -5,6 +5,7 @@ from dataclasses import replace
 from decimal import Decimal
 
 from claims_core.adjudication import Adjudication, ClaimInput, Step
+from claims_core.contract import ClaimType
 from claims_core.rules import CLAIM_RULES, ELIGIBILITY, LINE_RULES
 from claims_core.rules.state import Working
 
@@ -29,4 +30,5 @@ def adjudicate(claim: ClaimInput) -> Adjudication:
         billed=billed,
         payable=state.total if state.total is not None else payable,
         findings=state.findings,
+        claim_type=ClaimType.DAYCARE if state.day_care else ClaimType.INPATIENT,
     )

@@ -591,7 +591,7 @@ export interface components {
          * FindingKind
          * @enum {string}
          */
-        FindingKind: "reject" | "officer" | "note";
+        FindingKind: "claim_type" | "reject" | "officer" | "note";
         /** FlagRaised */
         FlagRaised: {
             code: components["schemas"]["FraudFlag"];

@@ -3,10 +3,14 @@
 Without a model (the OCR-only configuration) the OCR reading is used alone. If the model is
 unavailable after its fallbacks, the page keeps its OCR reading at lower confidence, and the officer
 reads so next to the amount.
+
+Last, code looks for the words "day care" on the discharge summary (CR-001), also on pages that were
+read earlier, so a claim that was being read when that rule came is not left out.
 """
 
 from claims_core.checks import REREAD_ON, check_page
 from claims_core.contract import DocType
+from claims_core.day_care import with_day_care
 from claims_core.merge import merge_readings
 from claims_core.ocr_reader import read_page_with_ocr
 from claims_core.ports import PageReader
@@ -27,6 +31,9 @@ async def run(ctx: StageContext) -> StageResult:
         await _read_page(page, reader, reread=reread)
 
     await for_each_page(todo, ctx.deps.concurrency, read)
+    for page in ctx.claim.pages:
+        if page.reading is not None:
+            page.reading = with_day_care(page.reading, page.ocr)
     rereads = sum("reread" in page.read_by for page in todo)
     return StageResult("extract", f"{len(todo)} pages read, {rereads} re-read")
 

@@ -1,6 +1,8 @@
-"""The committed rulesets load, and their clause index is the wording PDF's own text."""
+"""The committed rulesets load, and their clause index is the wording PDF's own text, or the
+client's own words where a change request added a clause."""
 
 import hashlib
+import re
 import shutil
 from pathlib import Path
 
@@ -13,22 +15,39 @@ from claims_infra.rulesets import load_rulebook
 ROOT = Path(__file__).resolve().parents[3]
 RULESETS = ROOT / "rulesets"
 POLICIES = ROOT / "data" / "raw" / "starr_claims_v1" / "policies"
+CHANGE_REQUESTS = ROOT / "docs" / "change-requests"
+VERSIONS = [f"{plan}-{year}.1" for plan in ("family", "senior", "smart") for year in (2026, 2027)]
 
 
 def test_the_committed_rulesets_load() -> None:
     book = load_rulebook(RULESETS)
-    assert sorted(r.plan for r in book.rulesets) == ["family", "senior", "smart"]
+    assert sorted(r.version for r in book.rulesets) == VERSIONS
     assert book.terms.version.startswith("wording-")
 
 
 @pytest.mark.skipif(not POLICIES.is_dir(), reason="claims pack not fetched (make data)")
-@pytest.mark.parametrize("plan", ["smart", "family", "senior"])
-def test_each_clause_index_is_the_wording_pdf_verbatim(plan: str) -> None:
-    ruleset = load_rulebook(RULESETS).ruleset(plan, None)
+@pytest.mark.parametrize("version", VERSIONS)
+def test_each_clause_index_is_the_wording_pdf_verbatim(version: str) -> None:
+    ruleset = load_rulebook(RULESETS).version(version)
     assert ruleset is not None
     pdf = POLICIES / ruleset.wording.file
     assert hashlib.sha256(pdf.read_bytes()).hexdigest() == ruleset.wording.sha256
-    assert clause_index(pdf) == dict(ruleset.clauses)
+    printed = {id_: text for id_, text in ruleset.clauses.items() if not id_.startswith("CR-")}
+    assert clause_index(pdf) == printed
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_a_clause_of_a_change_request_is_in_the_clients_words(version: str) -> None:
+    ruleset = load_rulebook(RULESETS).version(version)
+    assert ruleset is not None
+    added = {id_: text for id_, text in ruleset.clauses.items() if id_.startswith("CR-")}
+    assert set(added) == (set() if "2026" in version else {"CR-001.1", "CR-001.2"})
+    for clause_id, text in added.items():
+        document = (CHANGE_REQUESTS / f"{clause_id.partition('.')[0]}.md").read_text()
+        quoted = " ".join(re.sub(r"^> ?(- )?", "", line).strip()
+                          for line in document.splitlines() if line.startswith(">"))  # fmt: skip
+        for sentence in re.split(r"(?<=\.) ", text):
+            assert sentence in quoted, (clause_id, sentence)
 
 
 def test_clause_references_inside_a_clause_do_not_split_it() -> None:

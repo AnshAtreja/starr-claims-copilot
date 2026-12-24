@@ -1,0 +1,94 @@
+# Starr Senior Care: the policy wording as rules (ADR-0006).
+#
+# Logic lives in code (claims_core/rules); this file holds the plan's parameters, each under the
+# clause that states it. Tests check that every parameter appears in its clause's text and that
+# the clause text matches the wording PDF. A change ships as a new file with a new version and
+# effective date; adjudications store the version they used.
+#
+# This version is senior-2026.1.yaml plus the client's change request (docs/change-requests/CR-001.md):
+# day-care claims, and a co-pay outside the network. Everything else is as it was.
+version: senior-2027.1
+plan: senior
+plan_names: ["Starr Senior Care", SENIOR]  # on the ID card, in the core system
+effective_from: 2027-01-01
+wording:
+  title: "Starr Senior Care: Policy Wording"
+  uin: STHHLIP26001V06
+  file: senior_policy_wording.pdf
+  sha256: e4a4ec066bc165906cb6a313d0861e6636d47dce48e3e6e0d38975649a6832f6
+
+initial_waiting_period: {clause: "3.1", days: 30}
+specific_waiting_period:
+  clause: "3.2"
+  months: 24
+  conditions: [cataract, inguinal hernia, knee replacement, hysterectomy, kidney stones]
+exclusions:
+  clause: "5.2"
+  items: [cosmetic treatment, self-inflicted injury, treatment outside India]
+non_payable:
+  clause: "5.1"
+  items: [admission kit, toiletries, attendant charges, documentation charges, gloves,
+          diet charges for attendant, telephone charges, cosmetic charges]
+room_rent:
+  clause: "4.1"
+  phrase: Room rent
+  normal: {per_day: 5000}
+  icu: {per_day: 10000}
+proportionate_deduction:
+  clause: "4.2"
+  # Bill category -> the words the clause uses for it.
+  scaled:
+    nursing: nursing charges
+    doctor_visits: doctor visit charges
+    surgeon: surgeon fees
+    anaesthetist: anaesthetist fees
+    ot: OT charges
+  not_scaled:
+    pharmacy: Pharmacy
+    implants: implants
+    consumables: consumables
+    diagnostics: diagnostics
+sub_limits:
+  - {clause: "4.3", condition: cataract, amount: 30000, per: eye}
+co_pay: {clause: "6.1", percent: 20}
+# CR-001, part 1. The clause's words for each day-care treatment, and how papers name it.
+day_care:
+  clause: "CR-001.1"
+  treatments:
+    cataract surgery: {match: [cataract, phaco]}
+    dialysis: {match: [dialysis]}
+    chemotherapy: {match: [chemo]}
+    lithotripsy: {match: [lithotrip, eswl, kidney stone, renal calcul]}
+    tonsillectomy: {match: [tonsil]}
+    endoscopic procedures: {match: [scopy, scopic, '\bercp\b']}
+# CR-001, part 2. In percentage points, added to the co-pay above; the two together have a limit.
+non_network_co_pay: {clause: "CR-001.2", percent: 15, max_percent_in_total: 30}
+sum_insured: {clause: "1.3"}
+# Each line's payable is rounded to whole rupees, half-up, and the claim is the sum of its lines:
+# the gold set's ₹1 differences on CLM010 and CLM015 fit only this (data-findings, section 7).
+rounding: {unit: 1, per: line}
+# A claim is "approve" when the payable is at least this share of the billed total, else
+# "partial" (discovery question 3; calibrated on the gold set).
+decision: {approve_min_percent: 95}
+
+# The clause index, transcribed from the wording PDF by scripts/clause_index.py.
+clauses:
+  "1.1": "Hospitalisation means admission for at least 24 consecutive hours, except day care procedures listed in Annexure II."
+  "1.2": "Network hospital means a hospital empanelled with Starr Health."
+  "1.3": "Sum insured is the maximum amount payable in a policy year."
+  "2.1": "In-patient treatment: room rent, nursing, doctor and surgeon fees, OT charges, medicines, implants, consumables and diagnostics incurred during hospitalisation, subject to the limits in Section 4."
+  "3.1": "Initial waiting period. Expenses for any illness contracted within 30 days of the first policy start date are not payable. This does not apply to accidents."
+  "3.2": "Specific waiting period. Treatment of cataract, inguinal hernia, knee replacement, hysterectomy and kidney stones is payable only after 24 months of continuous coverage from the first policy start date."
+  "4.1": "Room rent limit. Room rent is payable up to INR 5,000 per day for a normal room and INR 10,000 per day for ICU."
+  "4.2": "Proportionate deduction. If the insured stays in a room with rent above the limit in 4.1, room rent is paid up to the limit, and nursing charges, doctor visit charges, surgeon fees, anaesthetist fees and OT charges are paid in the same proportion as the room rent limit bears to the room rent actually charged. Pharmacy, implants, consumables and diagnostics are not reduced."
+  "4.3": "Cataract sub-limit. Cataract surgery is paid up to INR 30,000 per eye, inclusive of all charges, after other deductions."
+  "5.1": "Non-payable items. The following are not payable: admission kit, toiletries, attendant charges, documentation charges, gloves, diet charges for attendant, telephone charges, cosmetic charges."
+  "5.2": "Cosmetic treatment, self-inflicted injury and treatment outside India are excluded."
+  "6.1": "A co-payment of 20% applies to every admissible claim, after all other deductions and sub-limits."
+  "7.1": "Submit the final bill, discharge summary, prescriptions, investigation reports and the member ID within 30 days of discharge."
+  "7.2": "The company may seek further documents."
+  "7.3": "Payment is made within 30 days of the last document."
+  "7.4": "Fraud and misrepresentation. Claims supported by duplicate, altered or inconsistent documents will be investigated and may be denied."
+  # The client's change request, in its own words, until the new policy wording numbers them.
+  "CR-001.1": "A day-care claim is a treatment finished in under 24 hours that the policy pays without the usual 24-hour hospitalisation rule: cataract surgery, dialysis, chemotherapy, lithotripsy (kidney stones), tonsillectomy and endoscopic procedures. Treat a claim as day-care when the discharge summary says \"day care\" or \"day-care\", or the admission and discharge are on the same date. Room-rent capping and its proportionate deduction do not apply to day-care claims (there is no room stay). Non-payables (clause 5.1), waiting periods, the cataract sub-limit and co-pay still apply."
+  "CR-001.2": "A claim from a hospital outside Starr's network carries a 15% co-pay. Apply it after all other deductions, on top of any age co-pay (Smart 10% at 61+, Senior 20%), and never above 30% co-pay in total."

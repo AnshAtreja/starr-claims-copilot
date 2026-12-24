@@ -1,6 +1,7 @@
 """The pipeline end to end on generated images, with a scripted OCR engine and model reader."""
 
 import asyncio
+from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 
@@ -230,3 +231,18 @@ def test_running_again_resumes_instead_of_repeating_work() -> None:
     asyncio.run(run_pipeline(run, same))
     asyncio.run(run_pipeline(run, same))
     assert ocr.calls == 2  # one per page, from the first run only
+
+
+def test_the_words_day_care_are_found_on_a_page_that_was_read_before_we_looked_for_them() -> None:
+    """A claim that was half done when the rule for day-care claims came (CR-001)."""
+    pages = OCR | {600: ocr_page([*SUMMARY, "Admitted as a day-care patient"])}
+    run = claim()
+    asyncio.run(run_pipeline(run, Deps(FakeOcr(pages), None, BOOK, InMemoryBillRegister())))
+    summary = run.pages[0]
+    assert summary.reading is not None
+    assert run.facts is not None
+    assert run.facts.value("day_care") == "day-care"
+    before = {name: field for name, field in summary.reading.fields.items() if name != "day_care"}
+    summary.reading = replace(summary.reading, fields=before)
+    asyncio.run(run_pipeline(run, Deps(FakeOcr({}), None, BOOK, InMemoryBillRegister())))
+    assert run.facts.value("day_care") == "day-care"  # and no page was read again

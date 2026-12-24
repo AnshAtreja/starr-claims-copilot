@@ -44,6 +44,7 @@ FIELD_SOURCES: dict[str, tuple[tuple[DocType, str], ...]] = {
     "age": ((DocType.DISCHARGE_SUMMARY, "age"), (DocType.BILL, "age")),
     "procedure": ((DocType.DISCHARGE_SUMMARY, "procedure"),),
     "hospital": ((DocType.BILL, "hospital"), (DocType.DISCHARGE_SUMMARY, "hospital")),
+    "day_care": ((DocType.DISCHARGE_SUMMARY, "day_care"),),
 }
 FIELD_KINDS = {
     "patient_name": Kind.NAME,
@@ -57,6 +58,7 @@ FIELD_KINDS = {
     "age": Kind.INTEGER,
     "procedure": Kind.TEXT,
     "hospital": Kind.TEXT,
+    "day_care": Kind.TEXT,
 }
 DOC_NAMES = {
     DocType.BILL: "bill",
@@ -105,6 +107,8 @@ def resolve_claim(readings: Sequence[PageReading]) -> ClaimFacts:
     bills, duplicates, problems = dedupe_bills(readings)
     kept = [r for r in readings if r.page_id not in duplicates]
     fields = {name: vote(name, kept) for name in FIELD_SOURCES}
+    if fields["day_care"].value is None:  # most summaries do not say it, and nothing is missing
+        del fields["day_care"]
     fields["discharge_date"] = _consistent_discharge(fields, bills)
     fields["diagnosis"], fields["icd10"] = _split_diagnosis(fields["diagnosis"])
     fields["total_billed"] = total_billed(bills)

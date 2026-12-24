@@ -4,6 +4,7 @@ saves on a retry, so the pipeline resumes after the last completed stage."""
 from collections.abc import Awaitable, Callable
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
@@ -26,6 +27,7 @@ from claims_worker.context import ClaimFile, ClaimRun, Page, StageResult
 
 type Conn = AsyncConnection[dict[str, Any]]
 
+INDIA = ZoneInfo("Asia/Kolkata")
 PROGRESS = {
     "normalise": 15, "ocr": 35, "classify": 45, "extract": 80, "resolve": 85, "member": 88,
     "fraud": 90, "adjudicate": 95,
@@ -48,7 +50,10 @@ class ClaimStore:
         self.adjudication_id: UUID | None = None
 
     async def load(self, files: list[ClaimFile], claim: ClaimRow) -> ClaimRun:
-        run = ClaimRun(claim.external_id, files, claim.policy_number)
+        run = ClaimRun(
+            claim.external_id, files, claim.policy_number, network=claim.network,
+            received_on=claim.received_at.astimezone(INDIA).date(),
+        )  # fmt: skip
         names = {file_id: name for name, file_id in self._file_ids.items()}
         async with self._pool.connection() as conn:
             stored = await load_pages(conn, self._claim_id)
