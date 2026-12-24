@@ -20,6 +20,7 @@ from claims_infra.adjudication.interpreter import LlmClauseInterpreter
 from claims_infra.core_system.factory import connect_core
 from claims_infra.db.bills_repo import PostgresBillRegister
 from claims_infra.db.claims_repo import PROCESS_CLAIM
+from claims_infra.db.hospitals_repo import PostgresHospitalDirectory
 from claims_infra.db.migrate import migrate
 from claims_infra.db.pool import Pool, open_pool
 from claims_infra.db.reply_cache import PostgresReplyCache
@@ -81,6 +82,7 @@ def _deps(
         categoriser=LlmLineCategoriser(gateway) if gateway else None,
         interpreter=LlmClauseInterpreter(gateway) if gateway else None,
         policies=core,
+        hospitals=PostgresHospitalDirectory(pool),
         concurrency=settings.worker_page_concurrency,
     )
 

@@ -56,6 +56,10 @@ class NotFailedError(InfraError):
     """Only a claim whose processing failed can be processed again."""
 
 
+class NotWaitingError(InfraError):
+    """Only a claim that waits for a decision can be worked out again: a decided one stands."""
+
+
 class RulesetError(InfraError):
     """A ruleset or wording file that does not load or validate. Raised at startup, never later:
     a process must not run with rules it cannot read."""

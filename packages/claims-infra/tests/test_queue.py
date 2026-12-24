@@ -151,6 +151,24 @@ def test_only_a_job_that_is_over_can_be_put_back(db: PoolFactory) -> None:
     asyncio.run(scenario())
 
 
+def test_a_job_put_back_first_goes_before_all_that_wait(db: PoolFactory) -> None:
+    async def scenario() -> None:
+        async with db() as pool:
+            q = queue(pool)
+            await add(pool, 1, idempotency_key="k")
+            done = await q.lease()
+            assert done is not None
+            await q.complete(done)
+            await add(pool, 2)
+            async with pool.connection() as conn:
+                assert await requeue(conn, "k", first=True)
+            following = await q.lease()
+            assert following is not None
+            assert following.id == done.id
+
+    asyncio.run(scenario())
+
+
 def test_enqueue_with_the_same_idempotency_key_adds_one_job(db: PoolFactory) -> None:
     async def scenario() -> list[int | None]:
         async with db() as pool:

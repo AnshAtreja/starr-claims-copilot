@@ -248,6 +248,52 @@ def test_an_unknown_policy_is_told_even_when_no_plan_could_be_read() -> None:
     )  # fmt: skip
 
 
+class Hospitals:
+    """What officers have said about hospitals."""
+
+    def __init__(self, known: dict[str, bool]) -> None:
+        self.known, self.asked = known, 0
+
+    async def in_network(self, hospital: str) -> bool | None:
+        self.asked += 1
+        return self.known.get(hospital)
+
+
+NEXT_YEAR = ("2027-01-01", "2027-01-07")
+
+
+@pytest.mark.parametrize(
+    ("said", "known", "expected", "said_by"),
+    [
+        (False, {}, 41650, None),  # 49,000 less 15%
+        (False, {"City Care Hospital": True}, 41650, None),  # the request is about this claim
+        (None, {"City Care Hospital": False}, 41650, "hospital"),
+        (None, {"City Care Hospital": True}, 49000, "hospital"),
+        (True, {}, 49000, None),
+    ],
+)
+def test_the_network_is_as_the_request_says_else_as_is_known_about_the_hospital(
+    said: bool | None, known: dict[str, bool], expected: int, said_by: str | None
+) -> None:
+    run, hospitals = claim(STANDARD, stay=NEXT_YEAR), Hospitals(known)
+    run.network = said
+    run_stages(run, hospitals=hospitals)
+    assert run.outcome is not None
+    assert (run.outcome.payable, run.network_from) == (Decimal(expected), said_by)
+    assert hospitals.asked == (said is None)
+
+
+@pytest.mark.parametrize("deps", [{"hospitals": Hospitals({})}, {}], ids=["unknown", "no records"])
+def test_a_hospital_nobody_has_spoken_about_is_a_question_for_the_officer(
+    deps: dict[str, Hospitals],
+) -> None:
+    run = run_stages(claim(STANDARD, stay=NEXT_YEAR), **deps)
+    assert run.outcome is not None
+    assert (run.outcome.decision, run.outcome.payable) == (Decision.QUERY, Decimal(49000))
+    assert "not known if the hospital is in the network" in run.outcome.reasons[0]
+    assert run.network is None
+
+
 def test_a_claim_admitted_in_2026_is_never_a_question_about_the_network() -> None:
     run = run_stages(claim(STANDARD, stay=("2026-12-31", "2027-01-06")))
     assert run.outcome is not None

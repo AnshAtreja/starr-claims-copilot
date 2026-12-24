@@ -6,7 +6,7 @@ transaction: either all of them exist or none does (no claim without a job, no o
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from psycopg import AsyncConnection
@@ -18,6 +18,10 @@ from claims_infra.errors import NotFailedError
 from claims_infra.queue import enqueue, requeue
 
 type Conn = AsyncConnection[dict[str, Any]]
+
+# Who said whether the hospital is in the network, when the claim did not come with it: an officer,
+# or what is known about the hospital (hospitals_repo).
+type NetworkFrom = Literal["officer", "hospital"]
 
 PROCESS_CLAIM = "process_claim"
 
@@ -50,6 +54,7 @@ class ClaimRow:
     external_id: str
     policy_number: str
     network: bool | None
+    network_from: NetworkFrom | None  # None: its sender, if anybody
     received_at: datetime
     status: str
     progress: int
@@ -125,8 +130,8 @@ def unique_names(names: list[str]) -> list[str]:
 
 async def get_claim(conn: Conn, claim_id: UUID) -> ClaimRow | None:
     cursor = await conn.execute(
-        "select id, external_id, policy_number, network, created_at as received_at, status,"
-        " progress, stage, result, error from claims where id = %s",
+        "select id, external_id, policy_number, network, network_from, created_at as received_at,"
+        " status, progress, stage, result, error from claims where id = %s",
         (claim_id,),
     )
     row = await cursor.fetchone()
@@ -176,16 +181,18 @@ async def save_outcome(
     result: dict[str, Any],
     draft: Outcome,
     adjudication_id: UUID | None,
+    network: tuple[bool | None, NetworkFrom | None],
 ) -> None:
     """Resolved facts, the draft and the eval hook result, then `ready`, with an audit event that
     names the adjudication behind the draft decision (none when no ruleset could be chosen)."""
     async with conn.transaction():
         await conn.execute(
             "update claims set facts = %s, result = %s, draft_decision = %s, draft_payable = %s,"
-            " draft_reasons = %s, adjudication_id = %s, status = 'ready', progress = 100,"
-            " stage = 'done', error = null, updated_at = now() where id = %s",
+            " draft_reasons = %s, adjudication_id = %s, network = %s, network_from = %s,"
+            " status = 'ready', progress = 100, stage = 'done', error = null, updated_at = now()"
+            " where id = %s",
             (Jsonb(facts), Jsonb(result), draft.decision.value, draft.payable, list(draft.reasons),
-             adjudication_id, claim_id),
+             adjudication_id, *network, claim_id),
         )  # fmt: skip
         await append_event(
             conn, actor="system:worker", event_type="draft_decision",
@@ -249,6 +256,27 @@ async def retry_claim(conn: Conn, claim_id: UUID, *, actor: str) -> None:
         await append_event(
             conn, actor=actor, event_type="retry_requested", claim_id=claim_id, payload={}
         )
+
+
+async def work_out_again(
+    conn: Conn,
+    claim_id: UUID,
+    *,
+    network: tuple[bool | None, NetworkFrom | None],
+    first: bool = False,
+) -> bool:
+    """Takes back the draft of a claim that waits for a decision, and queues the claim with what is
+    now said about its hospital. Its pages have been read, so that part is not done again. False,
+    and nothing changes, when the job that made the draft has not ended yet."""
+    if not await requeue(conn, _process_key(claim_id), first=first):
+        return False
+    await conn.execute(
+        "update claims set network = %s, network_from = %s, status = 'received', progress = 0,"
+        " stage = null, result = null, draft_decision = null, draft_payable = null,"
+        " draft_reasons = '{}', adjudication_id = null, updated_at = now() where id = %s",
+        (*network, claim_id),
+    )
+    return True
 
 
 def _process_key(claim_id: UUID) -> str:

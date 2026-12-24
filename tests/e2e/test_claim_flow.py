@@ -37,6 +37,7 @@ from claims_infra.db.claims_repo import (
     get_claim,
 )
 from claims_infra.db.decisions_repo import PUSH_DECISION, NewDecision, record_decision
+from claims_infra.db.hospitals_repo import PostgresHospitalDirectory
 from claims_infra.db.pages_repo import load_pages
 from claims_infra.db.pool import Pool
 from claims_infra.errors import LlmUnavailableError
@@ -162,7 +163,7 @@ async def work_one_job(settings: Settings, pool: Pool, ocr: StandInOcr,
     async with httpx2.AsyncClient(trust_env=False) as client:
         storage = LocalStorage(Path(settings.storage_local_root))
         deps = Deps(ocr, reader, BOOK, PostgresBillRegister(pool), policies=policies,
-                    concurrency=1)  # fmt: skip
+                    hospitals=PostgresHospitalDirectory(pool), concurrency=1)  # fmt: skip
         ctx = WorkerContext(pool, storage, client, deps, ClaimCallSink(), settings)
         await process_claim(job, ctx)
     await queue.complete(job)

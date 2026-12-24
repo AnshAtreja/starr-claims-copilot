@@ -113,6 +113,12 @@ def _word_match(a: str, b: str) -> float:
     return similarity(a, b)
 
 
+def hospital_key(text: str) -> str:
+    """Comparison key for hospitals: letters and digits only. It allows for no misreading, because
+    money depends on it: a name that was misread is one that nobody knows yet."""
+    return "".join(ch for ch in text.casefold() if ch.isalnum())
+
+
 def split_diagnosis(text: str) -> tuple[str, str | None]:
     """'Dengue fever (A90)' -> ('Dengue fever', 'A90'). The code is the ICD-10 code as printed."""
     cleaned = clean_text(text)

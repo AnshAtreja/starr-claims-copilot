@@ -13,6 +13,7 @@ from claims_core.policy import RuleBook
 from claims_core.ports import (
     BillRegister,
     ClauseInterpreter,
+    HospitalDirectory,
     LineCategoriser,
     OcrEngine,
     PageReader,
@@ -21,6 +22,7 @@ from claims_core.ports import (
 from claims_core.readings import PageReading
 from claims_core.resolve import ClaimFacts
 from claims_core.signals import Signal
+from claims_infra.db.claims_repo import NetworkFrom
 from claims_infra.documents.render import RenderedPage
 
 
@@ -51,6 +53,7 @@ class ClaimRun:
     policy_number: str | None = None  # as the request gave it; looks the member up in the core
     received_on: date | None = None  # chooses the rules when no document gives a date
     network: bool | None = None  # whether the hospital is in the network, once somebody has said
+    network_from: NetworkFrom | None = None  # who, if it was not the request
     pages: list[Page] = field(default_factory=list)
     facts: ClaimFacts | None = None
     member: Member | None = None
@@ -71,6 +74,7 @@ class Deps:
     categoriser: LineCategoriser | None = None  # None: unplaced bill lines go to an officer
     interpreter: ClauseInterpreter | None = None  # None: clause questions go to an officer
     policies: PolicyDirectory | None = None  # None: the core system is not consulted (evals)
+    hospitals: HospitalDirectory | None = None  # None: only the request says who is in the network
     concurrency: int = 4  # pages worked on at once inside a stage
     reread: bool = True  # send pages that fail a check to the reread_page route
 

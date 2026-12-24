@@ -52,14 +52,15 @@ async def enqueue(
     return int(row["id"]) if row else None
 
 
-async def requeue(conn: Conn, idempotency_key: str) -> bool:
-    """Puts a finished or dead job back, to run again from its first attempt. False when there is
-    nothing to put back: it is still queued or running, or never existed."""
+async def requeue(conn: Conn, idempotency_key: str, *, first: bool = False) -> bool:
+    """Puts a finished or dead job back, to run again from its first attempt; `first` puts it ahead
+    of all that wait, for a person who is waiting. False when there is nothing to put back: it is
+    still queued or running, or never existed."""
     cursor = await conn.execute(
-        "update jobs set status = 'queued', attempts = 0, run_after = now(), last_error = null,"
-        " updated_at = now() where idempotency_key = %s and status in ('done', 'dead')"
-        " returning id",
-        (idempotency_key,),
+        "update jobs set status = 'queued', attempts = 0, last_error = null, updated_at = now(),"
+        " run_after = case when %s then timestamptz 'epoch' else now() end"
+        " where idempotency_key = %s and status in ('done', 'dead') returning id",
+        (first, idempotency_key),
     )
     return await cursor.fetchone() is not None
 

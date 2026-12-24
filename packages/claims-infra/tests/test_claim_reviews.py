@@ -52,7 +52,7 @@ async def drafted(conn: Any, external_id: str, decision: Decision = Decision.PAR
     outcome = Outcome(decision, Decimal(payable), ("Payable as per policy",), ())
     result = {"decision": decision.value, "payable_amount": payable, "fraud_flags": []}
     await save_outcome(conn, claim_id, facts=facts or {"fields": {}}, result=result, draft=outcome,
-                       adjudication_id=None)  # fmt: skip
+                       adjudication_id=None, network=(None, None))  # fmt: skip
     return claim_id
 
 

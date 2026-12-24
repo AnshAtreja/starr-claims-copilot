@@ -53,7 +53,7 @@ async def run(ctx: StageContext) -> StageResult:
     answers = {**screening.answers, **await _ask(claim, screening, cared, ruleset, deps)}
     inputs = ClaimInput(
         ruleset, deps.rulebook.terms, claim.member, admitted, cared, lines, answers,
-        says_day_care=says_day_care(claim.facts), network=claim.network,
+        says_day_care=says_day_care(claim.facts), network=await _network(claim, cared, deps),
         problems=claim.facts.problems, signals=claim.signals,
     )  # fmt: skip
     claim.claim_input, claim.adjudication = inputs, adjudicate(inputs)
@@ -61,6 +61,14 @@ async def run(ctx: StageContext) -> StageResult:
     calls = sum(claim.model_calls.values())
     detail = f"{claim.outcome.decision.value} under {ruleset.version}, {len(lines)} line(s)"
     return StageResult("adjudicate", f"{detail}, {calls} model call(s)")
+
+
+async def _network(claim: ClaimRun, cared: Treatment, deps: Deps) -> bool | None:
+    """As the request or an officer said for this claim; else as is known about its hospital."""
+    if claim.network is None and cared.hospital and deps.hospitals is not None:
+        claim.network = await deps.hospitals.in_network(cared.hospital)
+        claim.network_from = None if claim.network is None else "hospital"
+    return claim.network
 
 
 async def _price(

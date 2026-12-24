@@ -3,9 +3,11 @@
 import asyncio
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
+from uuid import UUID
 
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 
 from claims_infra.db.audit import append_event, verify_chain
 from claims_infra.db.claims_repo import (
@@ -34,6 +36,34 @@ def test_migrations_run_once(db: PoolFactory) -> None:
             return await migrate(conn)
 
     assert asyncio.run(scenario()) == []  # the fixture applied them already
+
+
+def test_a_result_of_the_version_before_is_that_of_an_inpatient_claim(db: PoolFactory) -> None:
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as conn:
+            before, during, after, unread = [
+                (await create_claim(conn, new_claim(key)))[0] for key in "abcd"
+            ]
+
+            async def write(claim_id: UUID, result: dict[str, str]) -> None:
+                await conn.execute(
+                    "update claims set result = %s where id = %s", (Jsonb(result), claim_id)
+                )
+
+            # The database as it was before CR-001, with a claim that has been read
+            await conn.execute("alter table claims drop claim_type, drop network_from")
+            await conn.execute("drop table hospitals")
+            await conn.execute("delete from schema_migrations where version >= '0009'")
+            await write(before, {"decision": "approve"})
+            assert "0009_claim_type_and_network" in await migrate(conn)
+            await write(during, {"decision": "approve"})  # the old worker ends its last claim
+            await write(after, {"decision": "approve", "claim_type": "daycare"})
+            rows = await (await conn.execute("select id, claim_type from claims")).fetchall()
+            assert {row["id"]: row["claim_type"] for row in rows} == {
+                before: "inpatient", during: "inpatient", after: "daycare", unread: None,
+            }  # fmt: skip
+
+    asyncio.run(scenario())
 
 
 def test_the_same_request_twice_is_one_claim_with_one_job(db: PoolFactory) -> None:

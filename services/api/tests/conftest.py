@@ -65,7 +65,7 @@ class Workbench:
                 conn, claim_id, facts={"fields": {"total_billed": total}},
                 result={"decision": decision.value, "payable_amount": payable, "fraud_flags": []},
                 draft=Outcome(decision, Decimal(payable), ("Payable as per policy",), ()),
-                adjudication_id=None,
+                adjudication_id=None, network=(True, None),
             )  # fmt: skip
             return claim_id
 

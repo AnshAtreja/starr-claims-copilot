@@ -57,6 +57,14 @@ class PolicyDirectory(Protocol):
         ...
 
 
+class HospitalDirectory(Protocol):
+    """Which hospitals are in the insurer's network."""
+
+    async def in_network(self, hospital: str) -> bool | None:
+        """None when nobody has said."""
+        ...
+
+
 class DecisionLedger(Protocol):
     """The insurer's system of record for claim decisions: the core system again."""
 

@@ -51,9 +51,11 @@ class ClaimStore:
 
     async def load(self, files: list[ClaimFile], claim: ClaimRow) -> ClaimRun:
         run = ClaimRun(
-            claim.external_id, files, claim.policy_number, network=claim.network,
+            claim.external_id, files, claim.policy_number,
             received_on=claim.received_at.astimezone(INDIA).date(),
         )  # fmt: skip
+        if claim.network_from != "hospital":  # what is known about it may have been corrected since
+            run.network, run.network_from = claim.network, claim.network_from
         names = {file_id: name for name, file_id in self._file_ids.items()}
         async with self._pool.connection() as conn:
             stored = await load_pages(conn, self._claim_id)

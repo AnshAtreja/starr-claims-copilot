@@ -65,8 +65,10 @@ async def _process(job: Job, ctx: WorkerContext, claim_id: UUID) -> None:
     )  # fmt: skip
     facts = facts_to_json(run.facts, {key: str(page_id) for key, page_id in store.page_ids.items()})
     async with ctx.pool.connection() as conn:
-        await save_outcome(conn, claim_id, facts=facts, result=result, draft=run.outcome,
-                           adjudication_id=store.adjudication_id)  # fmt: skip
+        await save_outcome(
+            conn, claim_id, facts=facts, result=result, draft=run.outcome,
+            adjudication_id=store.adjudication_id, network=(run.network, run.network_from),
+        )  # fmt: skip
 
 
 async def mark_failed(job: Job, error: str, ctx: WorkerContext) -> None:
