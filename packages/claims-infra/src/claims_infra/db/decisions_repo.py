@@ -89,10 +89,11 @@ async def record_decision(conn: Conn, new: NewDecision) -> UUID:
 
 async def lock_claim(conn: Conn, claim_id: UUID) -> dict[str, Any]:
     """A claim that can be decided, locked until the transaction ends. The core knows a claim by its
-    id alone, so every copy received under that id is locked with it."""
+    id alone, so every copy received under that id is locked with it. `no key`: events about the
+    claim can still be written, or their writer and this one could wait for each other."""
     cursor = await conn.execute(
         "select id, external_id, status, adjudication_id from claims where external_id ="
-        " (select external_id from claims where id = %s) order by id for update",
+        " (select external_id from claims where id = %s) order by id for no key update",
         (claim_id,),
     )
     claim = next((row for row in await cursor.fetchall() if row["id"] == claim_id), None)
@@ -173,7 +174,8 @@ async def send_again(conn: Conn, decision_id: UUID, why: str) -> None:
 async def _lock_claim(conn: Conn, decision_id: UUID) -> tuple[UUID, bool]:
     """The decision's claim, locked, and whether the decision is still the claim's current one."""
     await conn.execute(
-        "select 1 from claims where id = (select claim_id from decisions where id = %s) for update",
+        "select 1 from claims where id = (select claim_id from decisions where id = %s)"
+        " for no key update",
         (decision_id,),
     )
     cursor = await conn.execute(

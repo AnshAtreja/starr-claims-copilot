@@ -217,6 +217,24 @@ def test_a_decision_waits_for_another_officers_to_finish(db) -> None:
     asyncio.run(scenario())
 
 
+def test_a_claim_can_be_opened_while_somebody_decides_it(db) -> None:
+    """The audit log takes one event at a time. If an event about a claim had to wait for the one
+    who holds the claim, and they for the log, each would wait for the other."""
+
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as deciding, pool.connection() as opening:
+            asha, kiran = await person(deciding, "asha"), await person(deciding, "kiran")
+            claim_id = await drafted(deciding, "CLM-T1")
+            await opened(deciding, claim_id, asha)
+            await deciding.commit()
+            async with deciding.transaction():
+                await lock_draft(deciding, claim_id, BOOK)
+                async with asyncio.timeout(2):
+                    await opened(opening, claim_id, kiran)
+
+    asyncio.run(scenario())
+
+
 def test_an_event_that_was_changed_shows_it(db) -> None:
     async def scenario() -> None:
         async with db() as pool, pool.connection() as conn:
