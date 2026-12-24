@@ -2,12 +2,12 @@
 those of the claims pack. They are clean prints, so they try the rules and the way to them, and say
 nothing about how well a bad photo is read."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date
 from io import BytesIO
 
 from PIL import Image, ImageDraw, ImageFont
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from claims_core.member import age_on
 from claims_worker.context import ClaimFile
@@ -42,6 +42,7 @@ class Papers(BaseModel):
     procedure: str
     room: Room | None = None
     bill: tuple[tuple[str, int], ...]
+    misprints: dict[str, str] = Field(default={})  # on the bill: what should stand there, what does
 
     @property
     def policy_number(self) -> str:
@@ -60,7 +61,7 @@ def draw_claim(papers: Papers, plan_name: str) -> list[ClaimFile]:
 def bill(p: Papers) -> list[Row]:
     room = p.room
     lines: list[Row] = [(name, f"{amount:,}.00") for name, amount in p.bill]
-    return [
+    rows = [
         p.hospital,
         "FINAL BILL / INVOICE",
         f"Bill No: {p.id}",
@@ -74,6 +75,7 @@ def bill(p: Papers) -> list[Row]:
         *lines,
         ("TOTAL", f"{sum(amount for _, amount in p.bill):,}.00"),
     ]
+    return [_misprinted(row, p.misprints) for row in rows]
 
 
 def summary(p: Papers) -> list[Row]:
@@ -101,6 +103,12 @@ def card(p: Papers, plan_name: str) -> list[Row]:
         f"DOB: {p.born}",
         f"Sum insured: Rs {p.sum_insured:,}",
     ]
+
+
+def _misprinted(row: Row, misprints: Mapping[str, str]) -> Row:
+    if isinstance(row, tuple):
+        return misprints.get(row[0], row[0]), misprints.get(row[1], row[1])
+    return misprints.get(row, row)
 
 
 def _patient(p: Papers, label: str) -> list[str]:

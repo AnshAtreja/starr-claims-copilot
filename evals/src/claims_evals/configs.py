@@ -19,7 +19,7 @@ from claims_infra.documents.ocr import TesseractOcr
 from claims_infra.extraction.reader import LlmPageReader
 from claims_infra.llm.cache import FileReplyCache
 from claims_infra.llm.factory import build_gateway
-from claims_infra.llm.gateway import LlmCall
+from claims_infra.llm.gateway import LlmCall, LlmGateway
 from claims_infra.rulesets import load_rulebook
 from claims_infra.settings import LlmCacheMode, Settings
 from claims_worker.context import Deps
@@ -29,7 +29,7 @@ RULESETS = ROOT / "rulesets"
 OCR_ONLY = "ocr-only"
 TASKS = {
     "classify": "classify_page", "extract": "extract_page", "reread": "reread_page",
-    "categorise": "categorise_lines", "interpret": "interpret_clause",
+    "categorise": "categorise_lines", "interpret": "interpret_clause", "chat": "chat",
 }  # fmt: skip
 
 
@@ -58,6 +58,21 @@ def route_updates(config: str) -> dict[str, str]:
     return updates
 
 
+def gateway_for(
+    config: str,
+    settings: Settings,
+    collector: CallCollector,
+    *,
+    allow_spend: bool,
+    cache: Path = CACHE_DIR,
+) -> LlmGateway:
+    updates: dict[str, object] = dict(route_updates(config))
+    if not allow_spend:  # replay only: a miss is reported, not paid
+        updates["llm_cache_mode"] = LlmCacheMode.READ_ONLY
+    configured = settings.model_copy(update=updates)
+    return build_gateway(configured, cache=FileReplyCache(cache), today=today(), sink=collector)
+
+
 def build_deps(
     config: str,
     settings: Settings,
@@ -72,13 +87,7 @@ def build_deps(
     bills = InMemoryBillRegister()  # empty at the start of each configuration
     if config == OCR_ONLY:
         return Deps(ocr, None, rulebook, bills, policies=policies)
-    updates: dict[str, object] = dict(route_updates(config))
-    if not allow_spend:
-        updates["llm_cache_mode"] = (
-            LlmCacheMode.READ_ONLY
-        )  # replay only: a miss is reported, not paid
-    configured = settings.model_copy(update=updates)
-    gateway = build_gateway(configured, cache=FileReplyCache(cache), today=today(), sink=collector)
+    gateway = gateway_for(config, settings, collector, allow_spend=allow_spend, cache=cache)
     return Deps(
         ocr,
         LlmPageReader(gateway),

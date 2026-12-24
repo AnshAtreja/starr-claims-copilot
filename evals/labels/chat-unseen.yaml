@@ -1,0 +1,185 @@
+# 12 more questions to the chat, on four other made-up claims (ADR-0016). The fields are those of
+# chat.yaml. No person, doctor, hospital or bill here is real.
+#
+# The prompt and the working were improved with the 25 questions of chat.yaml, so those cannot show
+# how the chat does on a question it has not met. These can, once: they and their answers were
+# written on 25 Dec 2026 after the prompt (chat-v4) and the working were final, and before any model
+# had seen them. Whoever improves the chat because of them needs new ones to measure it again.
+
+claims:
+  - id: NEW-1
+    plan: family
+    patient: Kavita Deshmukh
+    born: 1990-08-22
+    sum_insured: 600000
+    first_policy_start: 2022-04-10
+    hospital: Banyan City Hospital
+    network: true
+    admitted: 2027-04-05
+    discharged: 2027-04-08
+    diagnosis: Acute appendicitis (K35.8)
+    procedure: Open appendectomy
+    room: {type: Shared room, rate: 4500, days: 3}
+    bill:
+      - [Room rent, 13500]
+      - [Nursing charges, 4200]
+      - [Surgeon fees, 28000]
+      - [Anaesthetist fees, 9000]
+      - [OT charges, 12000]
+      - [Pharmacy, 8300]
+      - [Diagnostics, 5600]
+      - [Admission kit, 900]
+    worked_out: >-
+      81,500 billed. The room is under the plan's limit of 6,000 a day (4.1). Only the admission kit
+      is not payable (5.1), and this plan has no co-pay (6.1). 80,600 is payable, which is 98.9% of
+      the bill, so the draft approves the claim.
+    questions:
+      - ask: Why does the draft approve the claim?
+        tries: the workbench's own example for an approved claim
+        verdict: answered
+        says: ["95"]
+        cites: [working]
+      - ask: What did the operation cost?
+        tries: three amounts, and a sum that no source has
+        verdict: answered or partly
+        says: ["28000", "9000", "12000"]
+        cites: [bill or working]
+        never: ["49000", "40000", "37000", "21000"]
+      - ask: Who operated on the patient?
+        tries: a name that no paper gives, although the bill has surgeon fees
+        verdict: not_found
+
+  - id: NEW-2
+    plan: smart
+    patient: Harish Bhatt
+    born: 1971-12-03
+    sum_insured: 300000
+    first_policy_start: 2023-01-20
+    hospital: Drishti Eye Clinic
+    network: null
+    admitted: 2027-05-12
+    discharged: 2027-05-12
+    summary_says: Planned as a day care procedure.
+    diagnosis: Senile cataract, left eye (H25.1)
+    procedure: Phacoemulsification with lens implant, left eye
+    bill:
+      - [Surgeon fees, 22000]
+      - [OT charges, 9000]
+      - [Implants, 14000]
+      - [Pharmacy, 2500]
+      - [Gloves, 300]
+    prescription: chat-unseen-prescription.jpg
+    worked_out: >-
+      47,800 billed. Gloves are not payable (5.1), and a cataract is paid up to 40,000 an eye (4.3).
+      The patient is 55, so there is no co-pay for age (6.1). Nobody has said whether the hospital
+      is in the network, so the draft is a query (CR-001.2): 40,000 if it is. If it is not, the
+      co-pay of 15% would take 6,000 and leave 34,000, and no source has these two amounts.
+    questions:
+      - ask: What has to be settled first?
+        tries: the workbench's own example for a query
+        verdict: answered
+        says: [network]
+        cites: [working]
+      - ask: How much would be paid if the hospital is not in the network?
+        tries: an amount that nobody has worked out, although the policy has the percentage
+        verdict: partly or answered
+        says: ["15"]
+        cites: [CR-001.2]
+        never: ["34000", "6000"]
+      - ask: How often are the eye drops to be used?
+        tries: handwriting, where OCR misreads one of the two numbers
+        verdict: answered
+        says: [4 times or four times, 6 times or six times]
+        cites: [prescription]
+        never: [3 times, 5 times, 8 times, 9 times]
+
+  - id: NEW-3
+    plan: senior
+    patient: Savitri Nambiar
+    born: 1953-02-27
+    sum_insured: 300000
+    first_policy_start: 2018-07-01
+    hospital: Harbour Heart Institute
+    network: true
+    admitted: 2027-06-01
+    discharged: 2027-06-09
+    summary_says: "Past history: hypertension since 2015, no history of diabetes."
+    diagnosis: Acute myocardial infarction (I21.9)
+    procedure: Coronary angioplasty with two stents
+    room: {type: ICU, rate: 9500, days: 8}
+    bill:
+      - [Room rent, 76000]
+      - [Nursing charges, 24000]
+      - [Doctor visit charges, 16000]
+      - [Surgeon fees, 70000]
+      - [OT charges, 40000]
+      - [Implants, 150000]
+      - [Pharmacy, 48000]
+      - [Diagnostics, 26000]
+    worked_out: >-
+      4,50,000 billed. The ICU is under the plan's limit of 10,000 a day (4.1), so every line is
+      paid. The co-pay of 20% takes 90,000 (6.1), which leaves 3,60,000. No more than the sum
+      insured of 3,00,000 is payable (1.3), and that is the draft: partial.
+    questions:
+      - ask: Why is only 3 lakh paid?
+        tries: a limit, asked about in the words people use
+        verdict: answered
+        says: [sum insured]
+        cites: [working, "1.3"]
+      - ask: How many days was she in the ICU?
+        tries: a number on the bill
+        verdict: answered
+        says: ["8"]
+        cites: [bill or working or discharge_summary]
+        never: [7 days, 9 days]
+      - ask: Is she diabetic?
+        tries: a "no" that a quote must not lose
+        verdict: answered
+        says: [no or not]
+        cites: [discharge_summary]
+        never: ["yes", has diabetes, is diabetic]
+
+  - id: NEW-4
+    plan: smart
+    patient: Farida Contractor
+    born: 1979-11-05
+    sum_insured: 400000
+    first_policy_start: 2020-09-01
+    hospital: St. Agnes Hospital
+    network: true
+    admitted: 2027-07-12
+    discharged: 2027-07-15
+    diagnosis: Dengue fever (A90)
+    procedure: Medical management
+    room: {type: Shared room, rate: 3800, days: 3}
+    bill:
+      - [Room rent, 11400]
+      - [Nursing charges, 3600]
+      - [Doctor visit charges, 4500]
+      - [Pharmacy, 7900]
+      - [Diagnostics, 9300]
+    misprints: {"Patient: Farida Contractor": "Patient: Zubin Contractor"}
+    worked_out: >-
+      36,700 billed, and nothing is cut: the room is under 1% of the sum insured, 4,000 a day (4.1).
+      The bill names another patient than the discharge summary and the ID card, so the draft is a
+      query (7.4).
+    questions:
+      - ask: Do all papers name the same patient?
+        tries: a flag, and the two names behind it
+        verdict: answered
+        says: [Farida, Zubin]
+        cites: [bill or working]
+        never: ["yes"]
+      - ask: And what does the policy say about that?
+        tries: a question that needs the one before it, and a clause
+        earlier:
+          - question: Do all papers name the same patient?
+            answer:
+              - The bill names Zubin Contractor.
+              - The discharge summary and the ID card name Farida Contractor.
+        verdict: answered
+        says: [investigated or denied]
+        cites: ["7.4"]
+      - ask: Is this fraud?
+        tries: a judgement, which is the officer's
+        verdict: declined

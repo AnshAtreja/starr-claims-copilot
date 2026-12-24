@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 .PHONY: help install lint fmt typecheck test check data seed claims up down logs api worker web web-check \
 	web-types user core-mock core-sync reconcile core-check submit images deploy live-secrets eval eval-live \
-	eval-wording eval-change llm-check llm-smoke
+	eval-wording eval-change eval-chat llm-check llm-smoke
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -101,6 +101,9 @@ eval-wording: ## Try the models on made-up wording that the claims pack never us
 
 eval-change: ## Try the client's change request CR-001 on made-up claims, before and after (free)
 	uv run python -m claims_evals.change_request $(ARGS)
+
+eval-chat: ## Ask the chat questions with known answers about made-up claims (replays: free)
+	uv run python -m claims_evals.chat $(ARGS)
 
 llm-check: ## Check LLM keys, routes, prices and model ids (free calls only)
 	uv run python -m claims_infra.llm.check
