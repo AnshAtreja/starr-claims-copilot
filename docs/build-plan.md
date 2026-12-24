@@ -33,7 +33,7 @@ Phase 7 hardens a running system instead of deploying for the first time.
 | 5. Workbench and audit | Officers can trust a number, decide and be accountable | M5, G2 | Done 22 Dec |
 | 6. Change request | Ship the client's mid-week change safely | M7 | Done 24 Dec |
 | 7. Deploy and harden | The live link survives evaluation unattended | G1, live link | Done 23 Dec |
-| 8. Bonus | Extra points once the core is solid | Bonus | If time allows |
+| 8. Bonus | Extra points once the core is solid | Bonus | Chat built 24 Dec, measured 25 Dec; handwriting open |
 | 9. Submission | Hand in a complete, public, explainable repo | Checklist | Planned |
 
 ## Phase details
@@ -159,6 +159,11 @@ Phase 7 hardens a running system instead of deploying for the first time.
 - **Scope:** officer chat grounded on one claim's documents; Hindi handwriting. The on-prem install came
   with Phase 7 (`deployment/on-prem.md`).
 - **Exit criteria:** each bonus feature has a test or a recorded demo.
+- **Status (25 Dec):** the chat is built and measured (ADR-0016). Each part has its tests, and one test goes
+  all the way from an officer's question to the answer that the workbench gets. Of 12 questions that it had
+  never met (`make eval-chat`), Gemini Helium gets 12 right. Its stand-in Flash-Lite gets 9, with 2 incomplete
+  and 1 wrong. Of the 25 that it was improved with, they get 25 and 24. A question costs ₹1.25 and ₹0.22. The
+  chat is not on the live link yet. Hindi handwriting has not been started.
 
 ### Phase 9: Submission
 

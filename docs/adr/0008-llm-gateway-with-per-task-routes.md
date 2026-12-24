@@ -59,7 +59,7 @@ against tying the system to one vendor or one model:
    | Re-read a page that failed a check | `gemini-4-neon`, then `gemini-helium` | Few pages, the hardest ones (handwriting, photos) |
    | Categorise unfamiliar bill lines | `gemini-3.5-flash-lite`, then `gemini-helium` | Short text, cached by description |
    | Interpret a clause | `gemini-4-neon`, then `gemini-helium` | Few calls, high stakes; the quote is checked in code |
-   | Officer chat | `gemini-helium`, then `gemini-3.5-flash-lite` | Interactive |
+   | Officer chat | `gemini-helium`, then `gemini-3.5-flash-lite` | All 37 test questions right, against 33; ₹1.25 a question instead of ₹0.22, but few calls (ADR-0016, 25 Dec) |
 
    Effort maps to Gemini's thinking level: low for reading, high for clauses.
 

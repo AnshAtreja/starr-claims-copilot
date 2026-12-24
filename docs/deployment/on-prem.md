@@ -51,7 +51,8 @@ They are in `infra/settings.env`, each with its explanation. Change them there, 
 | `SITE_ADDRESS` | The host name, and the web server gets a certificate by itself. Or `:80` when your load balancer does TLS |
 | `PUBLIC_BASE_URL` | The address as people type it, with `https://` |
 | `CORE_SOAP_URL` | The core system's address |
-| `EXTRACT_WITH_MODEL` | `false`: no page leaves the building. `true`: Gemini reads the pages |
+| `EXTRACT_WITH_MODEL` | `false`: no page leaves the building. `true`: Gemini reads the pages and answers officers' questions about a claim |
+| `CHAT_QUESTIONS_PER_DAY` | How many questions one person may ask in 24 hours. `0`: the pages are read by Gemini, but nobody can ask |
 | `DATA_DIR` | Where the database, the documents and the backups are kept |
 
 To try it without your core system, set `CORE_USE_MOCK=true` and `COMPOSE_PROFILES=mock`.
@@ -59,7 +60,8 @@ To try it without your core system, set `CORE_USE_MOCK=true` and `COMPOSE_PROFIL
 **What leaves the server.** With `EXTRACT_WITH_MODEL=false`, only the questions to your core system. OCR
 then reads the pages on the server, and officers settle more claims by hand: on the client's 20 gold
 claims it decides 16 the way the client did and sends the other 4 to an officer. With a model, page
-images also go to Google; ADR-0004 says what has to be settled first for real claims.
+images also go to Google, once when a claim is read and again with each question about it; ADR-0004 says
+what has to be settled first for real claims.
 
 ## Looking after it
 

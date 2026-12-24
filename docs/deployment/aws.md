@@ -224,9 +224,11 @@ and [sizes](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/gener
   resources.
 - A monthly spend cap on the Gemini project (AI Studio, Spend). The test hook is open, as the brief
   requires, so anyone who finds the address can make us read pages, and Gemini is the one service
-  that is paid in cash (₹0.43 a claim). Google says the cap can react about ten minutes
-  late. Once it does, Gemini refuses the calls and the claims go on with OCR and the rules alone
-  (ADR-0008).
+  that is paid in cash (₹0.43 a claim). Each of the three test logins can also ask 20 questions a day
+  about claims (`CHAT_QUESTIONS_PER_DAY`). At ₹1.24 each on a claim of three or four pages (ADR-0016)
+  that is about ₹75 a day if all three do, and more on long claims, because a question sends every page.
+  Google says the cap can react about ten minutes late. Once it does, Gemini refuses the calls and the
+  claims go on with OCR and the rules alone (ADR-0008).
 - Never enrol in Organizations; never upgrade the plan without the owner's decision.
 - Everything in `ap-south-1`.
 

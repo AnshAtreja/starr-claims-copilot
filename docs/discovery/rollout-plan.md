@@ -47,7 +47,7 @@ gaps; core double-postings.
 | Automation bias (officers rubber-stamp drafts) | Medium | High | Flags demand an explicit acknowledgement; random QA sampling; override reasons reviewed weekly |
 | Officer distrust or low adoption | Medium | High | Every number explainable on screen; champions among the pilot officers; weekly feedback loop |
 | Data residency or privacy breach | Low | Very high | India hosting; residency guard in the LLM gateway; PII-free logs; encryption at rest; access audit |
-| Prompt injection inside a document | Low | Medium | Every prompt marks document text as data, and no model computes an amount or picks a decision. What remains is a wrong reading or category for that claim: OCR reads every page too, a test bill line that gives orders goes to an officer (`make eval-wording`), and in the pilot an officer approves every draft |
+| Prompt injection inside a document | Low | Medium | Every prompt marks document text as data, and no model computes an amount or picks a decision. What remains is a wrong reading or category for that claim: OCR reads every page too, a test bill line that gives orders goes to an officer (`make eval-wording`), and in the pilot an officer approves every draft. In the chat, each sentence stands beside the words it rests on, and an answer changes nothing (ADR-0016) |
 | Model or vendor change shifts behaviour | Medium | Medium | Pinned model ids; evals gate every model or prompt change |
 
 ## 4. Data residency approach

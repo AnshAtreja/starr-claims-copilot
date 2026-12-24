@@ -46,7 +46,7 @@ flowchart LR
   subgraph Deploy["Copilot: one server in AWS Mumbai or on-prem (the same Compose file)"]
     CADDY["Caddy: TLS, workbench<br/>the only part the network reaches"]
     API["API (FastAPI)<br/>workbench + eval hook"]
-    WP["Worker: claim pipeline<br/>OCR, extraction, rules, fraud"]
+    WP["Worker: claim pipeline<br/>OCR, extraction, rules, fraud<br/>and officers' questions"]
     WS["Worker: core sync<br/>delivers decisions, one at a time"]
     PG[("Postgres<br/>state, job queue, audit log")]
     FS[("Document store<br/>originals + page images")]
@@ -69,8 +69,8 @@ flowchart LR
 | Component | Responsibility | Tech |
 |---|---|---|
 | `apps/web` | Officer workbench: queue, claim view with source highlights, adjudication lines with citations, flags, approve/override, audit timeline, metrics | React, Vite, TypeScript, TanStack Query, Tailwind, shadcn/ui on Base UI |
-| `services/api` | Thin HTTP layer: auth, claims and decisions API, uploads, eval hook, metrics | FastAPI |
-| `services/worker` | Two processes, each taking its own kind of job: the claim pipeline, and the core sync that delivers decisions; the reconciliation command | asyncio workers on the Postgres queue |
+| `services/api` | Thin HTTP layer: auth, claims and decisions API, uploads, questions about a claim, eval hook, metrics | FastAPI |
+| `services/worker` | Two processes: one runs the claim pipeline and, in a lane beside it, answers what officers ask; the other, the core sync, delivers decisions. The reconciliation command | asyncio workers on the Postgres queue |
 | `services/core-mock` | Mirror of the published core contract (`Login`, `GetPolicy`, `SubmitClaimDecision`, `GetClaimStatus`) with latency, session limits and fault injection; shares no code with our client | FastAPI |
 | `packages/claims-core` | Pure domain: models, rules engine, fraud detectors, field resolution, policy clause index | Python, pydantic |
 | `packages/claims-infra` | Adapters: Postgres repositories, job queue, storage, Tesseract OCR, LLM gateway, SOAP client, audit writer, settings | psycopg, httpx2, provider SDKs (adapters only) |
@@ -380,6 +380,13 @@ cookie never leaves the site.
   for this are in `claims_core.review`, and only there: the page sends what the officer chose and
   shows each refusal beside its control (ADR-0011). A decision names the draft it was made on, and is
   refused if the claim has been worked out again since.
+- **Questions (Phase 8, ADR-0016):** an officer can ask about the claim: which medicines were prescribed, why
+  the nursing was cut. A model sees the pages, the policy's clauses and the working, and answers in statements,
+  each with the words it rests on. Code looks up every quote and every number before anything is shown
+  (`claims_core.chat`). What it cannot prove is left out, and the officer is told how much and where to look.
+  A quote leads to its place on the page, and the clauses that the quoted working names can be opened under
+  the answer. An answer changes nothing about the claim, and it is marked when the draft has been worked out
+  again since.
 - **History:** the claim's audit trail in words, each entry checked against its hash. A supervisor
   can check the whole chain.
 - **Metrics:** section 14.
@@ -416,6 +423,8 @@ erDiagram
   claims |o--o{ bill_register : presents
   users ||--o{ sessions : signs_in
   users |o--o{ claims : reviews
+  claims ||--o{ questions : asked_about
+  users ||--o{ questions : ask
 ```
 
 | Table | Purpose (key columns) |
@@ -429,12 +438,13 @@ erDiagram
 | `adjudication_lines` | Per line: page and position, description, category with its source and citation, billed, payable, ordered steps `{rule_id, clause_id, note, before, after}` |
 | `fraud_signals` | Per signal: code, detector version, reason, evidence (JSONB: label, value, page, field) |
 | `decisions` | What officers decided: actor, decision, payable, how it compares with the draft (accepted, settled, overridden), the kind of reason and the words, the draft it was made on, whether a later decision replaced it, and the core's reference and status once it is delivered. Its id is the core's `RequestId`; the copilot's own drafts stay in `adjudications` |
-| `jobs` | Queue, and outbox to the core: kind (`process_claim`, `push_decision`), payload, status, attempts, run-after, lease owner and expiry, last error, idempotency key |
+| `jobs` | Queue, and outbox to the core: kind (`process_claim`, `answer_question`, `push_decision`), payload, status, attempts, run-after, lease owner and expiry, last error, idempotency key |
 | `stage_runs` | Per stage: start, end, duration, attempt, error |
 | `llm_calls` | Provider and model, task, region, prompt version, tokens, cost, latency, outcome (ok, cache hit, invalid output, incomplete, provider error) with its reason, request hash |
 | `bill_register` | Every bill presented, in the order first presented: the sender's claim id and the bill's position in it, hospital, bill no, policy no, stay, total; indexed by bill no and by policy and stay. Seeded bills have no `claims` row |
 | `hospitals` | What officers have said about a hospital: its name, in the network or not, who said it and when |
 | `llm_replies` | Record/replay cache: one stored reply per request hash, so a retried claim pays nothing |
+| `questions` | What officers asked about a claim: who, when and the words; the answer as it was shown (JSONB: statements with their quotes, the clauses to read with them, how many were left out), the adjudication it rests on, model and prompt version. At most one open question per claim |
 | `audit_events` | Append-only, hash-chained: time, actor, claim, event type, payload, previous hash, hash; a trigger refuses UPDATE and DELETE |
 | `users` | Officers and supervisors: username, name, role, password hash (scrypt) |
 | `sessions` | Who is signed in: the SHA-256 of the browser's token, the user, when it ends |
@@ -445,8 +455,9 @@ Built in migration `0001_phase1.sql`: `claims`, `claim_files`, `pages`, `extract
 same row; a new ruleset version adds one beside it). Built in `0004_fraud.sql`: `bill_register` and
 `fraud_signals`; in `0005_decisions.sql`: `decisions`; in `0006_workbench.sql`: `users`, `sessions`,
 the draft and review columns of `claims`, and the kind of each decision; in
-`0009_claim_type_and_network.sql`: `hospitals`, the claim type and who gave the network flag. Migrations
-are plain SQL, applied once each under an advisory lock by whichever process starts first.
+`0009_claim_type_and_network.sql`: `hospitals`, the claim type and who gave the network flag; in
+`0010_questions.sql`: `questions`. Migrations are plain SQL, applied once each under an advisory lock by
+whichever process starts first.
 
 ## 13. Security, privacy and residency
 
@@ -463,7 +474,8 @@ are plain SQL, applied once each under an advisory lock by whichever process sta
   document text as data, never instructions. No model computes an amount or picks a decision, so the
   most a document could talk one into is a wrong reading, category or clause answer about its own
   claim. Against that: OCR reads every page too, a quote must match its clause, and in the pilot an
-  officer approves every draft.
+  officer approves every draft. In the chat a model's own sentences reach the officer: each one stands beside
+  the words it rests on, so text that gives orders is seen to come from the page (ADR-0016).
 - **Little to reach:** only the web server faces the network. The API and the database are on a network
   without a way out; only the worker and the core sync may call other systems. The containers run
   without root rights and cannot change their own files.
@@ -491,8 +503,8 @@ are plain SQL, applied once each under an advisory lock by whichever process sta
   receipt to the first decision (median, and what nine in ten claims stay under); claims waiting,
   the oldest, and how many are past the 4-day target; drafts kept, queries settled and drafts
   overridden, with the reasons counted; share of queries and of flagged claims; an officer's time
-  and the copilot's time on a claim; model cost per claim. All come from tables that exist for
-  other reasons; nothing is counted separately.
+  and the copilot's time on a claim; model cost per claim, with the questions asked about it. All come from
+  tables that exist for other reasons; nothing is counted separately.
 
 ## 15. Deployment
 
@@ -510,7 +522,8 @@ are plain SQL, applied once each under an advisory lock by whichever process sta
   come up is undone. GitHub holds no AWS key, and one variable switches the automatic part off.
 - It has to run alone until 31 Jan: Docker restarts what stops, a timer restarts what no longer
   answers, and AWS restarts a server that hangs. One step of a claim cannot block the queue: a page
-  gets 60 seconds of OCR, a download two minutes, a model 45 seconds, a whole claim 45 minutes.
+  gets 60 seconds of OCR, a download two minutes, a model 45 seconds, a whole claim 45 minutes. An officer's
+  question gets two minutes.
 - Scale: 40,000 claims a month is about 2,000 per working day, single-digit claims per minute at
   peak. One VM covers the pilot; API and workers are stateless and scale out, and the
   `SKIP LOCKED` queue lets workers be added without coordination.
@@ -526,6 +539,7 @@ are plain SQL, applied once each under an advisory lock by whichever process sta
 | Fraud signals | Rules over two independent readings; a signal only asks for an officer | A fraud score; asking a model "is this fraud?" | Explainable and reproducible; a misread digit accuses no one (ADR-0009) |
 | Core integration | Outbox + idempotency + reconcile | Synchronous call from the UI | The core is slow and sessions expire; officers must not wait on it (ADR-0010) |
 | Frontend | React SPA | Next.js | Internal tool behind a login; static files; nothing extra to run |
+| Officer chat | Statements with quotes that code looks up | Free text; a second model as the judge | A sentence that sounds right can change a payout. Code can prove words and numbers, and says what it left out (ADR-0016) |
 | A fact that comes after the draft | The officer's answer is kept, and the worker works the claim out again | The API works it out at once; the officer types another amount | One place prices claims, and every calculation is on record (ADR-0015) |
 | Look and controls | shadcn/ui, copied into the repo and cut down | MUI or Mantine as a package; our own controls | Code we can explain and change; keyboard and screen readers come with it (ADR-0012) |
 | Sign-in | Sessions in Postgres, an `HttpOnly` cookie | JWT; a hosted identity provider | Can be ended at once; no script can read it; no extra service for five officers (ADR-0011) |

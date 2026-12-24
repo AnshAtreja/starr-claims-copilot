@@ -2,6 +2,27 @@
 
 Notable changes, newest first. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased: ask about a claim
+
+### Added
+- Officers can ask about a claim: which medicines were prescribed, why the draft does not pay in full. The
+  answer comes from the claim's papers, the policy's clauses and the way the draft was worked out, and from
+  nothing else. Every sentence stands beside the words it rests on, and a click shows them on the page. The
+  clauses behind an answer can be opened under it.
+- Before an answer is shown, code looks up its quotes and its numbers. What it cannot prove is left out, and
+  the officer is told how much and which page to look at (ADR-0016).
+- Questions and answers stay with the claim, for every colleague who opens it, and are part of its history.
+- `CHAT_QUESTIONS_PER_DAY`: how many questions one person may ask in 24 hours, 40 unless it is set. 0
+  switches the chat off, and so does `EXTRACT_WITH_MODEL=false`.
+- Migration `0010_questions.sql`, which only adds to the database.
+- `make eval-chat` asks questions with known answers about made-up claims. Of 12 that were written after the
+  last change to the chat, Gemini Helium, which answers in the workbench, gets all right. Its stand-in,
+  Flash-Lite, gets 9 right, 2 not complete and 1 wrong. Of the 25 that the chat was improved with, they get 25
+  and 24 right.
+
+### Fixed
+- In a narrow window, a control on the claim page that gets the focus no longer hides behind the papers.
+
 ## 24 Dec 2026: change request CR-001
 
 For claims admitted on or after 1 Jan 2027, when Starr Health's new policy year starts. Claims admitted

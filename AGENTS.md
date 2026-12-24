@@ -131,6 +131,8 @@ React (`apps/web`):
   hash), so evals are reproducible and retries cost nothing.
 - **Structured outputs:** LLM responses are schema-constrained and validated; free text is never
   parsed.
+- **Checked answers:** the chat shows a model's sentence only when code finds its quotes and its numbers in
+  the claim, the policy or the working (ADR-0016).
 - **Per-task model routes:** each LLM task maps to `provider:model` plus fallbacks in settings; the
   gateway checks every route's provider, price and residency at startup (ADR-0008).
 - **Versioned rulesets:** plan rules are configuration with an effective date; each adjudication
@@ -165,7 +167,8 @@ from the OpenAPI schema.
 - Run `make eval` after any change to prompts, extraction, rules or fraud logic, and commit the
   updated report under `evals/reports/`. The claims pack needs few answers from the adjudication
   models, so after a change to their prompts, their routes or the citation check, run
-  `make eval-wording` as well.
+  `make eval-wording` as well. After a change to the chat's prompt, its route, its check or the working it
+  quotes, run `make eval-chat`.
 
 ## 8. Git and documentation
 
@@ -201,7 +204,7 @@ from the OpenAPI schema.
 | Run the workbench; bring its API types up to date after a change of the API | `make web`; `make web-types` |
 | Run the mock core, and the process that delivers decisions to the core | `make core-mock`, `make core-sync` |
 | Compare our decisions with the core's | `make reconcile` |
-| Evals on the claims pack; the adjudication models on made-up wording; change request CR-001 on made-up claims | `make eval`; `make eval-wording`; `make eval-change` |
+| Evals on the claims pack; the adjudication models on made-up wording; change request CR-001 and the chat on made-up claims | `make eval`; `make eval-wording`; `make eval-change`; `make eval-chat` |
 | Build the containers for a server; score the live link | `make images`; `make eval-live URL=https://...` |
 | Put a version on the live link: push to `main`, or from a laptop | `git push`; `make deploy` |
 | Stop or start deploying at every push | `gh variable set DEPLOY_ON_PUSH --body false` (or `true`) |
