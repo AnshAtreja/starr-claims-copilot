@@ -9,4 +9,4 @@
 | [`integration/core-soap-contract.md`](integration/core-soap-contract.md) | The core system's SOAP contract and how the adapter uses it |
 | [`deployment/aws.md`](deployment/aws.md) | AWS free-plan deployment: limits, sizing, credit forecast, access |
 | [`adr/`](adr/) | Architecture decision records (start from `0000-template.md`) |
-| `change-requests/` | One document per change request: restated scope, questions, impact, rollout (Phase 6) |
+| [`change-requests/CR-001.md`](change-requests/CR-001.md) | The client's change request: its words, what they mean, our questions, what it touches, how it went live |

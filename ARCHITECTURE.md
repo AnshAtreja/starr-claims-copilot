@@ -88,6 +88,7 @@ stateDiagram-v2
   failed --> received: an officer has it read again
   ready --> in_review: officer opens the claim
   in_review --> decided: draft accepted, or decided otherwise with a reason
+  in_review --> received: an officer says whether the hospital is in the network
   decided --> synced: the core confirmed the decision
   decided --> sync_retrying: the core did not answer, or refused it
   sync_retrying --> synced
@@ -119,12 +120,12 @@ lease can no longer complete or fail the job.
 | 2 | normalise | Split PDFs into pages, render PNG at fixed DPI, fix EXIF rotation and tilt | - | `pages` | file hash + page index |
 | 3 | ocr | Tesseract words with boxes, confidences and line numbers | - | `pages.ocr` | page hash + engine version |
 | 4 | classify | Keyword and layout rules → bill / discharge / prescription / ID / lab / other; LLM only when unsure; when none answers, the rules' best guess with a note for the officer | fallback | `pages.doc_type` | page hash + classifier version |
-| 5 | extract | Vision LLM with a per-type JSON schema; each value grounded to OCR boxes | yes | `extracted_fields`, `line_items` | model + prompt version + image hash |
+| 5 | extract | Vision LLM with a per-type JSON schema; each value grounded to OCR boxes. Code, not a model, looks for the words "day care" on the discharge summary | yes | `extracted_fields`, `line_items` | model + prompt version + image hash |
 | 6 | dedupe | Duplicate pages inside the claim excluded from totals | - | `pages.duplicate_of` | deterministic |
 | 7 | resolve | One value per field across documents, with candidates, chosen source and reason | - | resolved facts | deterministic |
 | 8 | member | The core's record of the policy: plan, sum insured, DOB, first policy start date; the ID card when the core does not answer. An unknown policy, or another person's, is a problem for an officer | - | `adjudications.member` | policy no |
 | 9 | fraud | Register the claim's bills and find them in earlier claims; four detectors → signals with evidence. Runs before the decision, which a signal turns into `query` | - | `bill_register`, `fraud_signals` | claim + the bill's position in it |
-| 10 | adjudicate | Bill lines → policy categories by the wording table, or by the LLM with a verified clause citation; rules engine → payable per line with steps and citations; draft decision | fallback | `adjudications`, `adjudication_lines`, claim status `ready` | inputs hash + ruleset and wording versions |
+| 10 | adjudicate | Bill lines → policy categories by the wording table, or by the LLM with a verified clause citation; rules engine → payable per line with steps and citations; draft decision. Whether the hospital is in the network: as the sender or an officer said, else as known for this hospital | fallback | `adjudications`, `adjudication_lines`, claim status `ready` | inputs hash + ruleset and wording versions |
 
 ## 6. Extraction (hybrid: vision LLM + OCR grounding)
 
@@ -162,7 +163,8 @@ lease can no longer complete or fail the job.
 
 ## 7. Adjudication
 
-Built in Phase 2 (22 Dec). One module per rule in `packages/claims-core/src/claims_core/rules/`,
+Built in Phase 2 (22 Dec); rules 1 and 13 came with the client's change request on 24 Dec
+([CR-001](docs/change-requests/CR-001.md)). One module per rule in `packages/claims-core/src/claims_core/rules/`,
 run in a fixed order by `engine.adjudicate`. Each rule is a pure function from a frozen working
 state to a new one: it adds steps (rule id, clause, a plain-words note, amount before and after)
 to a line or to the claim, or a finding (reject, officer, note). `decision.decide` then turns the
@@ -170,21 +172,23 @@ adjudication and the documents' problems into the draft decision.
 
 | Order | Rule id (clause) | Effect |
 |---|---|---|
-| 1 | `INITIAL_WAITING_PERIOD` (3.1) | Illness within 30 days of first policy start → reject (accidents exempt) |
-| 2 | `SPECIFIC_WAITING_PERIOD` (3.2) | Cataract, hernia, knee replacement, hysterectomy, kidney stones within 24 months → reject |
-| 3 | `EXCLUSIONS` (5.2) | Cosmetic treatment, self-inflicted injury, treatment outside India → reject (only on a verified answer) |
-| 4 | `LINE_CATEGORIES` | A line with no category → officer, paid as billed meanwhile; a line with no readable amount → officer, counted as ₹0 |
-| 5 | `NON_PAYABLE_ITEMS` (5.1) | Listed items → line pays 0 |
-| 6 | `ROOM_RENT_LIMIT` (4.1) | Room line capped at the plan's daily limit × days (absolute, or % of sum insured; ICU or normal) |
-| 7 | `ROOM_RENT_PROPORTIONATE` (4.2) | Nursing, doctor visits, surgeon, anaesthetist, OT × limit ÷ rate charged; pharmacy, implants, consumables and diagnostics unchanged, with a step that says so |
-| 8 | `ROUNDING` | Each line to whole rupees, half-up (the gold set's convention, below) |
-| 9 | `LINE_TOTAL` | Sum of the line payables |
-| 10 | `SUB_LIMIT` (4.3) | Cataract per eye (twice for both eyes), after the other deductions |
-| 11 | `CO_PAY` (6.1) | After all deductions and sub-limits: Senior 20%; Smart 10% if aged 61+ at admission; Family none; rounded half-up |
-| 12 | `SUM_INSURED_CAP` (1.3) | Cap at the sum insured |
+| 1 | `CLAIM_TYPE` (CR-001.1) | From 1 Jan 2027: day care when the discharge summary says so or the stay begins and ends on one date, else in-patient. Rules 7 and 8 then leave a day-care claim alone |
+| 2 | `INITIAL_WAITING_PERIOD` (3.1) | Illness within 30 days of first policy start → reject (accidents exempt) |
+| 3 | `SPECIFIC_WAITING_PERIOD` (3.2) | Cataract, hernia, knee replacement, hysterectomy, kidney stones within 24 months → reject |
+| 4 | `EXCLUSIONS` (5.2) | Cosmetic treatment, self-inflicted injury, treatment outside India → reject (only on a verified answer) |
+| 5 | `LINE_CATEGORIES` | A line with no category → officer, paid as billed meanwhile; a line with no readable amount → officer, counted as ₹0 |
+| 6 | `NON_PAYABLE_ITEMS` (5.1) | Listed items → line pays 0 |
+| 7 | `ROOM_RENT_LIMIT` (4.1) | Room line capped at the plan's daily limit × days (absolute, or % of sum insured; ICU or normal) |
+| 8 | `ROOM_RENT_PROPORTIONATE` (4.2) | Nursing, doctor visits, surgeon, anaesthetist, OT × limit ÷ rate charged; pharmacy, implants, consumables and diagnostics unchanged, with a step that says so |
+| 9 | `ROUNDING` | Each line to whole rupees, half-up (the gold set's convention, below) |
+| 10 | `LINE_TOTAL` | Sum of the line payables |
+| 11 | `SUB_LIMIT` (4.3) | Cataract per eye (twice for both eyes), after the other deductions |
+| 12 | `CO_PAY` (6.1) | After all deductions and sub-limits: Senior 20%; Smart 10% if aged 61+ at admission; Family none; rounded half-up |
+| 13 | `NON_NETWORK_CO_PAY` (CR-001.2) | From 1 Jan 2027, outside the network: 15 points more of the amount before any co-pay, both together at most 30%. When nobody knows if the hospital is in the network → officer |
+| 14 | `SUM_INSURED_CAP` (1.3) | Cap at the sum insured |
 
 Waiting periods need the first policy start date, which only the core system knows. When it did not
-answer, or was not asked (the evals without `--core`), rules 1 and 2 record a note, "not verified",
+answer, or was not asked (the evals without `--core`), rules 2 and 3 record a note, "not verified",
 instead of guessing.
 
 **Decision:** `reject` when an eligibility rule fails (payable 0), whatever the rules left open
@@ -197,7 +201,8 @@ still computed so the officer sees it. Otherwise `approve` when the payable is a
 billed (calibrated on the gold set, set in the ruleset), else `partial`. A claim whose plan neither
 the core nor the ID card gives is `query` with nothing computed. Reasons follow the insurer's
 wording: why the claim is queried, then what set the amount ("Cataract sub-limit INR 30,000 (clause
-4.3); Co-pay 20% (clause 6.1)", or "Payable as per policy").
+4.3); Co-pay 20% (clause 6.1)", or "Payable as per policy"). Between the two, a claim admitted from 2027
+says what type it is, and why.
 
 **Worked example (CLM003, Smart Health, sum insured ₹10,00,000):** the room is charged at
 ₹18,000/day for 6 days against a limit of 1% of sum insured = ₹10,000/day. Room ₹1,08,000 →
@@ -228,8 +233,11 @@ claim gets the same answers at no cost. The claims pack needs few of these answe
 with an effective date, every parameter filed under its clause, and the clause index of the
 policy wording. One shared wording table (`wording-2026.1.yaml`) maps hospital wording to policy
 terms: bill-line patterns, ICU room words, condition terms with ICD-10 prefixes, exclusion and
-accident hints. The ruleset in force on the admission date is used, and each adjudication stores
-`ruleset_version` and `terms_version`. Tests check every parameter against its clause text and,
+accident hints. The ruleset in force on the admission date is used (without one, on the discharge date,
+or else on the day the claim arrived), and each adjudication stores `ruleset_version` and
+`terms_version`. So the files of 2027 stand beside those of 2026, and a claim admitted on 31 Dec 2026
+keeps its rules whenever it is read. A rule that only some rulesets have is a section that the others
+leave out. Tests check every parameter against its clause text and,
 where the claims pack is present, every clause index against its wording PDF, so a
 transcription mistake fails the build.
 
@@ -335,9 +343,11 @@ Enabled only when `EVAL_HOOK_ENABLED=true`.
   (public addresses only, with size and type limits).
 - `GET <status_url>` returns `{"status": "queued|processing|ready|failed", "result":
   {"decision": "approve|partial|reject|query", "payable_amount", "fields": {"patient_name",
-  "admission_date", "discharge_date", "diagnosis", "total_billed"}, "fraud_flags": [...]}}`.
-- `network` is stored on the claim. We read it as the network-hospital indicator (clause 1.2);
-  this is an open question to the client (`docs/discovery/discovery.md`).
+  "admission_date", "discharge_date", "diagnosis", "total_billed"}, "fraud_flags": [...],
+  "claim_type": "inpatient|daycare"}}`. The client added `claim_type` with CR-001; a result stored
+  before that has none and is given out as `inpatient`, the only type there was.
+- `network` says whether the hospital is in Starr's network. It sets the co-pay of claims admitted from
+  1 Jan 2027 (CR-001) and changes nothing for earlier ones.
 - The brief shows the items of `files` only as `...`, so the hook reads them liberally: a URL, a
   `data:` URI or bare base64 string, or an object with `url` or base64 `content` (and an
   optional `name`). Inline files are checked and stored at once; URLs are downloaded by the
@@ -362,9 +372,14 @@ cookie never leaves the site.
   page it was read from, and a place on the page leads back to its value. The draft says what was
   taken off the bill, by which clause (`claims_core.deductions`; the parts add up to the
   difference), then every line with its steps and the clause's own words.
+- **Claim type and network (CR-001):** the queue and the claim say whether it is day care or in-patient.
+  When the co-pay depends on the hospital and nobody has said whether it is in the network, the draft
+  asks. The officer's answer sends the claim to the worker, which has a new draft within seconds, and it
+  is kept for the hospital's next claims (ADR-0015).
 - **Decision:** accept the draft with one press, or pay another amount, reject or query. The rules
   for this are in `claims_core.review`, and only there: the page sends what the officer chose and
-  shows each refusal beside its control (ADR-0011).
+  shows each refusal beside its control (ADR-0011). A decision names the draft it was made on, and is
+  refused if the claim has been worked out again since.
 - **History:** the claim's audit trail in words, each entry checked against its hash. A supervisor
   can check the whole chain.
 - **Metrics:** section 14.
@@ -405,7 +420,7 @@ erDiagram
 
 | Table | Purpose (key columns) |
 |---|---|
-| `claims` | One row per claim: external id, policy no, source (upload, eval hook, seed), network flag, status, progress; the draft an officer works from (decision, payable, reasons, the adjudication behind it); who opened it for review, and when |
+| `claims` | One row per claim: external id, policy no, source (upload, eval hook, seed), claim type, network flag and who said it, status, progress; the draft an officer works from (decision, payable, reasons, the adjudication behind it); who opened it for review, and when |
 | `claim_files` | Originals: name, source URL, SHA-256, MIME, size, storage key |
 | `pages` | Rendered pages: image key, size, SHA-256, OCR words with boxes (JSONB) and engine, doc type, classifier, reader, duplicate-of |
 | `extracted_fields` | Field values per page: raw and normalised value, confidence, method, box, LLM call id |
@@ -418,6 +433,7 @@ erDiagram
 | `stage_runs` | Per stage: start, end, duration, attempt, error |
 | `llm_calls` | Provider and model, task, region, prompt version, tokens, cost, latency, outcome (ok, cache hit, invalid output, incomplete, provider error) with its reason, request hash |
 | `bill_register` | Every bill presented, in the order first presented: the sender's claim id and the bill's position in it, hospital, bill no, policy no, stay, total; indexed by bill no and by policy and stay. Seeded bills have no `claims` row |
+| `hospitals` | What officers have said about a hospital: its name, in the network or not, who said it and when |
 | `llm_replies` | Record/replay cache: one stored reply per request hash, so a retried claim pays nothing |
 | `audit_events` | Append-only, hash-chained: time, actor, claim, event type, payload, previous hash, hash; a trigger refuses UPDATE and DELETE |
 | `users` | Officers and supervisors: username, name, role, password hash (scrypt) |
@@ -428,8 +444,9 @@ Built in migration `0001_phase1.sql`: `claims`, `claim_files`, `pages`, `extract
 `0002_adjudication.sql`: `adjudications` and `adjudication_lines` (a retried claim upserts the
 same row; a new ruleset version adds one beside it). Built in `0004_fraud.sql`: `bill_register` and
 `fraud_signals`; in `0005_decisions.sql`: `decisions`; in `0006_workbench.sql`: `users`, `sessions`,
-the draft and review columns of `claims`, and the kind of each decision. Migrations are plain SQL,
-applied once each under an advisory lock by whichever process starts first.
+the draft and review columns of `claims`, and the kind of each decision; in
+`0009_claim_type_and_network.sql`: `hospitals`, the claim type and who gave the network flag. Migrations
+are plain SQL, applied once each under an advisory lock by whichever process starts first.
 
 ## 13. Security, privacy and residency
 
@@ -509,6 +526,7 @@ applied once each under an advisory lock by whichever process starts first.
 | Fraud signals | Rules over two independent readings; a signal only asks for an officer | A fraud score; asking a model "is this fraud?" | Explainable and reproducible; a misread digit accuses no one (ADR-0009) |
 | Core integration | Outbox + idempotency + reconcile | Synchronous call from the UI | The core is slow and sessions expire; officers must not wait on it (ADR-0010) |
 | Frontend | React SPA | Next.js | Internal tool behind a login; static files; nothing extra to run |
+| A fact that comes after the draft | The officer's answer is kept, and the worker works the claim out again | The API works it out at once; the officer types another amount | One place prices claims, and every calculation is on record (ADR-0015) |
 | Look and controls | shadcn/ui, copied into the repo and cut down | MUI or Mantine as a package; our own controls | Code we can explain and change; keyboard and screen readers come with it (ADR-0012) |
 | Sign-in | Sessions in Postgres, an `HttpOnly` cookie | JWT; a hosted identity provider | Can be ended at once; no script can read it; no extra service for five officers (ADR-0011) |
 | Releases | Every push to `main`, after all tests | A button; AWS CodePipeline; the server fetches versions itself | The tests already run on GitHub; what is live is always a tested commit (ADR-0014) |

@@ -31,7 +31,7 @@ Phase 7 hardens a running system instead of deploying for the first time.
 | 3. Fraud signals | Catch the four planted fraud patterns, with evidence | M4 | Done 22 Dec |
 | 4. Core integration | Push decisions safely to the legacy SOAP core | M6 | Done 22 Dec |
 | 5. Workbench and audit | Officers can trust a number, decide and be accountable | M5, G2 | Done 22 Dec |
-| 6. Change request | Ship the client's mid-week change safely | M7 | Unlocks Wed 23 Dec, 10:00 |
+| 6. Change request | Ship the client's mid-week change safely | M7 | Done 24 Dec |
 | 7. Deploy and harden | The live link survives evaluation unattended | G1, live link | Done 23 Dec |
 | 8. Bonus | Extra points once the core is solid | Bonus | If time allows |
 | 9. Submission | Hand in a complete, public, explainable repo | Checklist | Planned |
@@ -131,6 +131,10 @@ Phase 7 hardens a running system instead of deploying for the first time.
   changelog.
 - **Exit criteria:** change-request evals green; `CHANGELOG.md` and
   `docs/change-requests/CR-001.md` written.
+- **Status (done 24 Dec):** three new rulesets beside the old ones and two new rule modules; choosing the
+  rules by admission date was there already (ADR-0006). 13 made-up claims: 13 of 13 decisions, amounts and
+  claim types, against 8 and 5 of 13 without the new rulesets. All 60 claims of the pack come out exactly
+  as before. Added on the way: an officer is asked about a hospital once (ADR-0015).
 
 ### Phase 7: Deploy and harden (parallel track)
 

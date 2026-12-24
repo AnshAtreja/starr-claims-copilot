@@ -2,7 +2,39 @@
 
 Notable changes, newest first. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## 24 Dec 2026: change request CR-001
+
+For claims admitted on or after 1 Jan 2027, when Starr Health's new policy year starts. Claims admitted
+before that keep today's rules and get the same answers as before. The client's words, our questions and
+how it went live are in [`docs/change-requests/CR-001.md`](docs/change-requests/CR-001.md).
+
+### Added
+- Day-care claims. A claim is one when its discharge summary says "day care" or "day-care", or when the
+  patient came and left on the same date. The room rent limit (4.1) and the proportionate deduction (4.2)
+  do not apply to it, because there is no room stay. Everything else does.
+- A 15% co-pay for a hospital outside Starr's network, because the new policy year asks for one. It is
+  taken after all other deductions and on top of the plan's own co-pay, and both together are never more
+  than 30%.
+- `claim_type` in the test hook's result: `inpatient` or `daycare`. Nothing else in the hook changes.
+- The claim type in the workbench, in the queue and on the claim, and among the decision's reasons.
+- When nobody has said whether a hospital is in the network, the officer is asked, once for each
+  hospital. The draft is then worked out again within seconds, and so are the other waiting claims
+  that depend on the answer (ADR-0015).
+- A decision names the draft it was made on. If the claim has been worked out again since the officer
+  opened it, the decision is refused and the new draft is shown.
+- Rulesets `smart-2027.1`, `family-2027.1` and `senior-2027.1` beside those of 2026, which stay as they
+  were, and migration `0009_claim_type_and_network.sql`, which only adds to the database.
+- `make eval-change` runs 13 made-up claims for this change, without the new rulesets and with them.
+
+### Changed
+- `make claims` no longer says that the pack's hospitals are in the network: nothing in the pack does.
+- The audit event of a calculation also names the claim type and the network status it used.
+
+### Fixed
+- An officer can open a claim at the very moment a colleague decides it. Before, the two could wait for
+  each other until the database stopped one of them with an error.
+
+## 21 to 24 Dec 2026: the first version
 
 ### Changed
 - The test hook treats the same request as the same claim for five minutes, and as a new claim after

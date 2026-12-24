@@ -21,7 +21,7 @@ evals. Designed to run in India: an AWS Mumbai VM, or on-prem with the same Dock
 | M4 | Fraud and quality signals | Phase 3, built 22 Dec: four detectors, one module each (`duplicate_bill`, `impossible_dates`, `total_mismatch`, `name_age_mismatch`), each with the values that disagree and the pages they are printed on. A signal sends the claim to an officer under clause 7.4 and never changes the amount. It is raised only when a misread cannot explain it: the vision model and OCR both read every page ([ADR-0009](docs/adr/0009-fraud-signals-a-misread-cannot-explain.md)). A bill register finds the same bill in another claim. Against our own labels (the client gave none), on all 60 claims: 7 of 7 flags with the model readings (Gemini Helium or Flash-Lite), 5 of 7 with OCR alone, no false alarm in any |
 | M5 | Officer workbench: queue, source-linked fields, approve/override, turnaround metrics | Phase 5, built 22 Dec: a queue with the longest wait first; a claim view where every value leads to its place on the page it was read from, and back; what was taken off the bill and by which clause, then every line with its steps and the clause's own words; the fraud flags, each to be ticked off before deciding; accept the draft with one press, or pay another amount, reject or query with a reason; upload with progress; turnaround, override and cost metrics. The rules for a decision are in the tested core, not in the page: paying more than ₹1,00,000 against the draft takes a supervisor, and nobody overwrites a colleague's decision unseen ([ADR-0011](docs/adr/0011-the-server-keeps-the-session-and-checks-every-decision.md)). In a light and a dark look ([ADR-0012](docs/adr/0012-our-own-copy-of-a-component-library.md)); works by keyboard and on a phone |
 | M6 | SOAP core adapter: sessions, retries, idempotency, reconciliation | Phase 4, built 22 Dec against our mock of the published contract and checked against the insurer's sandbox the same day ([contract](docs/integration/core-soap-contract.md), last section). The claim pipeline asks the core who is insured (plan, sum insured, date of birth, first policy start for the waiting periods) and goes on with the ID card when it is down. An officer's decision and its delivery job are saved in one transaction; one process sends decisions in order, renews sessions before they expire and retries for a day; the decision's id is the `RequestId`, so a repeated call is not a second submission. `make reconcile` compares our decisions with the core's ([ADR-0010](docs/adr/0010-deliver-decisions-to-the-core-once.md)) |
-| M7 | Change request: new claim type and co-pay rule | Phase 6; unlocks Wed 23 Dec, 10:00 IST |
+| M7 | Change request: new claim type and co-pay rule | Phase 6, built 24 Dec ([CR-001](docs/change-requests/CR-001.md)): day-care claims and a 15% co-pay outside the network, for claims admitted from 1 Jan 2027. Three new ruleset versions beside today's, two new rule modules, `claim_type` in the test hook; the workbench shows the claim type and asks an officer once about a hospital nobody has spoken for. [Before and after](#change-request-before-and-after) |
 | G1 | Reproducible evals: field F1, payable error, decision accuracy, rupee cost, latency per step | `make eval` reports field F1, ₹ per claim and latency per step (Phase 1), decision accuracy, exact payables, payable error, clauses and reasons (Phase 2), and precision and recall of the fraud flags (Phase 3); `--core` runs them with the core's records (Phase 4). `make eval-wording` tries the model tasks that the pack never needs on made-up wording |
 | G2 | Audit trail of every automated and human decision | Append-only, hash-chained `audit_events` (Phase 1). The workbench shows each claim's history in words and says when an entry was changed after it was written; a supervisor can check the whole chain (Phase 5) |
 | Live link | Works without us until 31 Jan, test hook on | Phase 7, up since 23 Dec on one small server in AWS Mumbai: every push to `main` goes there once all tests have passed, a version that does not start is undone, and the server repairs itself ([how, costs, and what we broke on purpose](docs/deployment/aws.md)). Gemini reads the pages and the insurer's sandbox answers. All 60 claims of the pack went through it on 23 Dec: 20 of 20 gold decisions and amounts, 7 of 7 fraud flags, no false alarm, at 17 s and ₹0.45 a claim |
@@ -95,13 +95,44 @@ Enabled with `EVAL_HOOK_ENABLED=true`. The contract is kept exactly as specified
   → `{"status_url"}`
 - `GET <status_url>` → `{"status": "queued|processing|ready|failed", "result": {"decision":
   "approve|partial|reject|query", "payable_amount", "fields": {"patient_name", "admission_date",
-  "discharge_date", "diagnosis", "total_billed"}, "fraud_flags": [...]}}`
+  "discharge_date", "diagnosis", "total_billed"}, "fraud_flags": [...],
+  "claim_type": "inpatient|daycare"}}`
 
-Each item of `files` may be a URL (http or https; downloaded only from public addresses), a
-`data:` URI or bare base64 string, or an object with `url` or base64 `content` and an optional
-`name`. The same request sent again within five minutes returns the same status URL; later it is a new
-claim. `result` is `null` until the claim is `ready`. The decision and payable come from the rules engine; a claim whose plan neither
-the core system nor the ID card gives is `query` with nothing payable, for an officer.
+`claim_type` came with the client's change request, and `network` now counts: from 1 Jan 2027 a claim
+from a hospital outside the network carries a 15% co-pay.
+
+Each item of `files` may be a URL (http or https; downloaded only from public addresses), a `data:` URI
+or bare base64 string, or an object with `url` or base64 `content` and an optional `name`. The same
+request sent again within five minutes returns the same status URL; later it is a new claim. `result` is
+`null` until the claim is `ready`. The decision and payable come from the rules engine; a claim whose
+plan neither the core system nor the ID card gives is `query` with nothing payable, for an officer.
+
+## Change request: before and after
+
+On 24 Dec the client asked for two new rules, for claims admitted on or after 1 Jan 2027: day-care claims,
+and a co-pay outside the network. What was asked, what we asked back and how it went live without touching
+the claims in the queue: [CR-001](docs/change-requests/CR-001.md).
+
+| Eval | Before | After |
+|---|---|---|
+| 13 made-up claims for the change, read by OCR alone ([report](evals/reports/2026-12-24-cr-001.md)) or with Gemini ([report](evals/reports/2026-12-24-cr-001-default.md)): decisions | 8 of 13 | 13 of 13 |
+| The same: exact amounts | 5 of 13 | 13 of 13 |
+| The same: claim types | not said | 13 of 13 |
+| The client's 20 gold claims, all of 2026 ([report](evals/reports/2026-12-24-claims.md)): decisions, exact amounts | 20, 20 | 20, 20 |
+| All 60 claims of the pack: decision, amount, reasons and every step | | the same as before |
+
+Four of the thirteen, in rupees paid:
+
+| Claim | Before | After |
+|---|---|---|
+| Day care: a tonsillectomy with one night in a room above the limit, ₹44,300 billed | 30,333 | 44,000 |
+| Outside the network: the client's example, ₹50,000 after deductions on the Senior plan | 40,000 | 35,000 |
+| Both: a day-care cataract operation outside the network, on the Senior plan | 24,000 | 21,000 |
+| That cataract claim admitted on 31 Dec 2026, the last day of today's rules | 24,000 | 24,000 |
+
+Each answer was worked out by hand before the rules saw the claim
+([working](evals/labels/cr-001.yaml)). `make eval-change` runs them again with OCR alone, for free. Reading
+them with Gemini cost ₹2.78 (`make eval-change ARGS="--config default --allow-spend --max-spend-inr 10"`).
 
 ## Test logins
 
@@ -162,3 +193,5 @@ documents under my direction; I review the changes and keep the decisions in `do
 | 23 Dec | Went through what happens when no model answers: a page that the keyword rules could not sort made the whole claim fail, so it now gets their best guess and the officer reads that next to the amount; ran all 60 claims with every model down; measured the recorded answers and lowered a model's time limit from 120 to 45 seconds | Chose to close the gap and to shorten the wait |
 | 23 Dec | Phase 7: put the whole system into containers and one Compose file for the live link and an insurer's own server; described the AWS side in one template with a role for each job and the secrets outside the server; deployed it, then broke it on purpose in eight ways and shortened the three recoveries that took too long; found that the test hook would have repeated old answers after a change of the rules | Said yes to the server and its cost ($19 of the credits); asked who needs admin rights, how the keys are stored and which database fits; copies the keys to AWS personally |
 | 23 Dec | Compared the AWS free plan with seven other hosting providers on their own pages (Indian region, cost to 31 Jan, what could take the link down), confirmed our prices with AWS's price list and measured the memory that reading needs | Asked for a cheaper place than AWS |
+| 24 Dec | Compared GitHub Actions with AWS's own pipeline and set up the automatic deployment: every push to `main` goes live once all tests have passed, without an AWS key at GitHub | Asked for it, and said yes to setting it up |
+| 24 Dec | Phase 6: restated the client's change request with eight questions, then built it: the two rules and three rulesets for 2027, the day-care words found on the discharge summary, the question about a hospital in the workbench, and 13 made-up claims with answers worked out by hand, read by OCR alone and with Gemini. Compared old and new code on all 60 claims of the pack: the same output to the last byte. Found and fixed on the way that two people on one claim could block each other in the database | Passed on the change request; had asked earlier for code that is modular and does not guess at a change; approved the paid run of the 13 claims (₹2.78 spent of ₹10 allowed) |

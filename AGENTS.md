@@ -201,7 +201,7 @@ from the OpenAPI schema.
 | Run the workbench; bring its API types up to date after a change of the API | `make web`; `make web-types` |
 | Run the mock core, and the process that delivers decisions to the core | `make core-mock`, `make core-sync` |
 | Compare our decisions with the core's | `make reconcile` |
-| Evals on the claims pack; the adjudication models on made-up wording | `make eval`; `make eval-wording` |
+| Evals on the claims pack; the adjudication models on made-up wording; change request CR-001 on made-up claims | `make eval`; `make eval-wording`; `make eval-change` |
 | Build the containers for a server; score the live link | `make images`; `make eval-live URL=https://...` |
 | Put a version on the live link: push to `main`, or from a laptop | `git push`; `make deploy` |
 | Stop or start deploying at every push | `gh variable set DEPLOY_ON_PUSH --body false` (or `true`) |
