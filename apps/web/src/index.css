@@ -96,7 +96,13 @@
     font-family: var(--font-sans);
     -webkit-text-size-adjust: 100%;
     --top-bar: 3.5rem;
+    --papers: 42dvh; /* of a claim, above its working when the window is narrow */
     scroll-padding-block: 6rem 10rem; /* what has the focus stays clear of the fixed bars */
+    &:has([data-papers]) {
+      @media (width < 64rem) {
+        scroll-padding-top: calc(var(--papers) + 1rem);
+      }
+    }
   }
 
   *,

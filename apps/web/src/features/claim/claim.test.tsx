@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { openApp } from "@/test/app";
-import { ADJUDICATION, ASHA, CLAIM, DRAFT, decided, FIELD } from "@/test/data";
+import { ADJUDICATION, ASHA, CLAIM, DRAFT, decided, FIELD, NO_CHAT } from "@/test/data";
 import { done, pretendServer, refuse } from "@/test/server";
 import type { Claim } from "./types";
 
@@ -12,6 +12,7 @@ function open(claim: Claim) {
     "GET /api/session": ASHA,
     [`GET ${PATH}`]: claim,
     [`GET ${PATH}/audit`]: [],
+    [`GET ${PATH}/questions`]: NO_CHAT,
     [`POST ${PATH}/open`]: done,
     [`POST ${PATH}/retry`]: done,
   });

@@ -18,3 +18,17 @@ test("a flag is named once, however many signals raised it", () => {
     "Raised a flag: Name or age differs",
   );
 });
+
+test.each([
+  [{ verdict: "answered", shown: 2, left_out: 0 }, "Answered it with 2 statements"],
+  [
+    { verdict: "partly", shown: 1, left_out: 1 },
+    "Answered it with 1 statement, and left out 1 that it could not prove",
+  ],
+  [
+    { verdict: "not_proven", shown: 0, left_out: 1 },
+    "Could not prove its answer, so none was shown",
+  ],
+])("an answer in the chat says what could be shown of it", (payload, words) => {
+  expect(describe(entry("question_answered", payload)).what).toBe(words);
+});

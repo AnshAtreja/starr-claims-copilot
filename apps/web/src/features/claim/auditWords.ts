@@ -6,6 +6,7 @@ type Payload = AuditEntry["payload"];
 type Words = (payload: Payload) => string;
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
+const counted = (count: number, thing: string) => `${count} ${thing}${count === 1 ? "" : "s"}`;
 const list = (value: unknown) => (Array.isArray(value) ? value : []) as unknown[];
 const outcome = (decision: unknown, amount: unknown) =>
   `${DECISIONS[decision as Decision]}, ${rupees(amount as string)}`;
@@ -18,9 +19,14 @@ const KINDS: Record<string, string> = {
   overridden: "against the draft",
 };
 
+const NO_STATEMENTS: Record<string, string> = {
+  not_found: "Did not find the answer in the claim",
+  declined: "Did not answer it: the copilot does not decide or advise",
+  not_proven: "Could not prove its answer, so none was shown",
+};
+
 const EVENTS: Record<string, Words> = {
-  claim_received: ({ files }) =>
-    `Received with ${files === 1 ? "1 file" : `${files as number} files`}`,
+  claim_received: ({ files }) => `Received with ${counted(files as number, "file")}`,
   fraud_signals: ({ signals }) => {
     const codes = list(signals).map((signal) => (signal as { code: string }).code);
     return codes.length ? `Raised a flag: ${flagNames(codes)}` : "Took back its flags";
@@ -36,6 +42,13 @@ const EVENTS: Record<string, Words> = {
   core_drift: () => "The core system had something else, so the decision was sent again",
   processing_failed: ({ error }) => `Could not read it: ${text(error)}`,
   retry_requested: () => "Asked to have it read again",
+  question_asked: () => "Asked a question about the claim",
+  question_answered: ({ verdict, shown, left_out }) => {
+    if (!shown) return NO_STATEMENTS[text(verdict)] ?? "Had no answer to it";
+    const left = left_out ? `, and left out ${left_out as number} that it could not prove` : "";
+    return `Answered it with ${counted(shown as number, "statement")}${left}`;
+  },
+  question_unanswered: () => "Could not answer it just then",
   network_set: ({ network, on_claim }) => {
     const where = on_claim ? `, on claim ${text(on_claim)}` : "";
     return `Said that the hospital is ${network ? "in" : "outside"} the network${where}`;

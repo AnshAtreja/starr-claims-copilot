@@ -8,6 +8,7 @@ import {
   HospitalIcon,
   InboxIcon,
   type LucideIcon,
+  MessageCircleQuestionMarkIcon,
   RefreshCwIcon,
   StampIcon,
   TriangleAlertIcon,
@@ -31,6 +32,9 @@ const LOOKS: Partial<Record<string, Look>> = {
   processing_failed: { Icon: CircleAlertIcon, colour: "text-red" },
   retry_requested: { Icon: RefreshCwIcon, colour: "text-blue" },
   network_set: { Icon: HospitalIcon, colour: "text-teal" },
+  question_asked: { Icon: MessageCircleQuestionMarkIcon, colour: "text-blue" },
+  question_answered: { Icon: MessageCircleQuestionMarkIcon, colour: "text-violet" },
+  question_unanswered: { Icon: CircleAlertIcon, colour: "text-amber" },
 };
 
 /** The icon of an audit entry. A kind the server adds later has a plain ring. */

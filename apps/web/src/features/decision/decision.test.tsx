@@ -2,7 +2,16 @@ import { screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
 import type { Claim } from "@/features/claim/types";
 import { openApp } from "@/test/app";
-import { ADJUDICATION, ASHA, CLAIM, decided, DRAFT, queueOf, TOTAL_FLAG } from "@/test/data";
+import {
+  ADJUDICATION,
+  ASHA,
+  CLAIM,
+  decided,
+  DRAFT,
+  NO_CHAT,
+  queueOf,
+  TOTAL_FLAG,
+} from "@/test/data";
 import { done, pretendServer, refuse } from "@/test/server";
 
 const PATH = `/api/claims/${CLAIM.id}`;
@@ -26,6 +35,7 @@ function open(claim: Claim) {
     "GET /api/claims": queueOf(claim, TAKEN, NEXT),
     [`GET ${PATH}`]: claim,
     [`GET ${PATH}/audit`]: [],
+    [`GET ${PATH}/questions`]: NO_CHAT,
     [`POST ${PATH}/open`]: done,
   });
   const accept = (payable: string) => {

@@ -1,3 +1,4 @@
+import { ClaimChat } from "@/features/chat/components/ClaimChat";
 import { DecisionBar } from "@/features/decision/components/DecisionBar";
 import { useDecisionForm } from "@/features/decision/hooks/useDecisionForm";
 import { SpotlightProvider } from "../hooks/spotlight";
@@ -21,7 +22,10 @@ export function ClaimDesk({ claim }: { claim: DraftedClaim }) {
   return (
     <SpotlightProvider firstPage={firstPage?.id ?? null}>
       <div className="lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <div className="sticky top-0 z-10 h-[42dvh] border-b bg-background lg:top-(--top-bar) lg:h-[calc(100dvh-var(--top-bar))] lg:border-r lg:border-b-0">
+        <div
+          data-papers
+          className="sticky top-0 z-10 h-(--papers) border-b bg-background lg:top-(--top-bar) lg:h-[calc(100dvh-var(--top-bar))] lg:border-r lg:border-b-0"
+        >
           <PageViewer claim={claim} />
         </div>
         <div className="flex flex-col gap-4 p-4 sm:p-6">
@@ -38,6 +42,7 @@ export function ClaimDesk({ claim }: { claim: DraftedClaim }) {
           {claim.adjudication && <BillLines adjudication={claim.adjudication} />}
           {claim.adjudication && <ClauseAnswers adjudication={claim.adjudication} />}
           <ClaimDetails fields={claim.fields} />
+          <ClaimChat claim={claim} />
           <History claim={claim} />
           <DecisionBar claim={claim} form={form} />
         </div>

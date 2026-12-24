@@ -107,6 +107,9 @@ export const TOTAL_FLAG: Claim["flags"][number] = {
   evidence: [{ label: "printed total", value: "INR 1,48,000", source: roomRent }],
 };
 
+/** The chat as it is where no model may be asked: the claim's page has no trace of it. */
+export const NO_CHAT: Schemas["ClaimChat"] = { open: false, left: 0, questions: [] };
+
 const DECIDED = { decided_by: "Asha Bhide", decided_at: "2026-12-22T10:00:00Z" };
 
 /** The claim as it is once somebody has decided it. */
