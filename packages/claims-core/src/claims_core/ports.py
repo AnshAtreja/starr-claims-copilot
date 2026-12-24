@@ -1,10 +1,12 @@
 """Interfaces the core needs from the outside world; claims_infra provides the adapters."""
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Protocol
 
 from claims_core.adjudication import BillLine, Question, Treatment
 from claims_core.bills import BillIdentity, PresentedBill
+from claims_core.chat.answer import Exchange, Proposal
+from claims_core.chat.sources import ClaimSources
 from claims_core.citations import AnswerProposal, LineProposal
 from claims_core.contract import DocType
 from claims_core.member import PolicyRecord
@@ -47,6 +49,19 @@ class ClauseInterpreter(Protocol):
     async def interpret(
         self, question: Question, treatment: Treatment, ruleset: Ruleset
     ) -> AnswerProposal: ...
+
+
+class ClaimChat(Protocol):
+    """A model that answers an officer's question about one claim and quotes its sources. It
+    proposes; claims_core.chat.answer keeps only what can be proven."""
+
+    async def answer(
+        self,
+        question: str,
+        sources: ClaimSources,
+        picture: Callable[[str], Awaitable[bytes]],  # of a page, by its id
+        earlier: Sequence[Exchange] = (),
+    ) -> Proposal: ...
 
 
 class PolicyDirectory(Protocol):
