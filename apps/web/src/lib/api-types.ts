@@ -285,6 +285,11 @@ export interface components {
          * @description How the rules worked out the amount.
          */
         Adjudication: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /** Ruleset Version */
             ruleset_version: string;
             /** Wording */
@@ -499,6 +504,8 @@ export interface components {
              * @default []
              */
             checked_flags: components["schemas"]["FraudFlag"][];
+            /** Adjudication Id */
+            adjudication_id?: string | null;
             /** Replaces */
             replaces?: string | null;
         };

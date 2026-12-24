@@ -15,7 +15,7 @@ from claims_core.review import Action, Choice, NotAllowedError, ReasonCode, revi
 from claims_infra.db.decisions_repo import NewDecision, record_decision
 from claims_infra.db.drafts_repo import lock_draft
 from claims_infra.db.users_repo import User
-from claims_infra.errors import NotDecidableError, StaleDecisionError
+from claims_infra.errors import NotDecidableError, StaleDecisionError, StaleDraftError
 
 log = structlog.get_logger()
 
@@ -26,7 +26,9 @@ class DecisionRequest(BaseModel):
     reason: str = Field(default="", max_length=500)
     reason_code: ReasonCode | None = None
     checked_flags: list[FraudFlag] = []
-    # The decision this one replaces, as the officer saw it; null when there was none.
+    # What the officer saw: the calculation behind the draft, and the decision that this one
+    # replaces. Null when there was none.
+    adjudication_id: UUID | None = None
     replaces: UUID | None = None
 
 
@@ -45,6 +47,9 @@ async def decide(
         decision_id = await _decide(claim_id, body, runtime, user)
     except NotDecidableError as exc:
         raise HTTPException(409, "This claim has no draft to decide on yet") from exc
+    except StaleDraftError as exc:
+        message = "The draft has changed since you opened the claim. Look at it again."
+        raise HTTPException(409, message) from exc
     except StaleDecisionError as exc:
         raise HTTPException(409, "Somebody has just decided this claim. Look at it again.") from exc
     except NotAllowedError as exc:  # in the shape of FastAPI's own validation errors
@@ -59,7 +64,9 @@ async def _decide(claim_id: UUID, body: DecisionRequest, runtime: Runtime, user:
     choice = Choice(body.action, body.amount, body.reason, body.reason_code,
                     frozenset(body.checked_flags))  # fmt: skip
     async with runtime.pool.connection() as conn, conn.transaction():
-        draft, current = await lock_draft(conn, claim_id, runtime.rulebook)
+        draft, current = await lock_draft(
+            conn, claim_id, runtime.rulebook, seen=body.adjudication_id
+        )
         if (current.id if current else None) != body.replaces:
             raise StaleDecisionError("the officer saw another decision, or none")
         ruling = review(

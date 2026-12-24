@@ -141,6 +141,7 @@ class Member(BaseModel):
 class Adjudication(BaseModel):
     """How the rules worked out the amount."""
 
+    id: UUID  # a decision names it, so that nobody decides on a draft they have not seen
     ruleset_version: str
     wording: str  # the policy document the clauses are from
     member: Member

@@ -115,6 +115,7 @@ def _adjudication(record: ClaimRecord, places: Places, rulebook: RuleBook) -> Ad
     ruleset = rulebook.version(row["ruleset_version"])
     taken_off = deductions([_steps(line["steps"]) for line in record.lines], _steps(row["steps"]))
     return Adjudication(
+        id=row["id"],
         ruleset_version=row["ruleset_version"],
         wording=ruleset.wording.title if ruleset else "",
         member=Member(**row["member"]),

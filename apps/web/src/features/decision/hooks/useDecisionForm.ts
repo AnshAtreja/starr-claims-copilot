@@ -19,7 +19,15 @@ export function useDecisionForm(claim: DraftedClaim) {
   const [checkedFlags, setCheckedFlags] = useState<readonly Flag[]>([]);
   const drafted = asDrafted(claim);
   const [choice, setChoice] = useState(drafted);
+  const calculation = claim.adjudication?.id ?? null;
+  const [lastSeen, setLastSeen] = useState(calculation);
   const decide = useDecide(claim.id);
+
+  // Worked out again while it was on the screen: the amount to start from is the new one.
+  if (calculation !== lastSeen) {
+    setLastSeen(calculation);
+    setChoice((current) => ({ ...current, amount: drafted.amount }));
+  }
 
   function submit({ action, amount, reason, reasonCode }: Choice) {
     decide.mutate(
@@ -29,6 +37,7 @@ export function useDecisionForm(claim: DraftedClaim) {
         reason,
         reason_code: reasonCode || null,
         checked_flags: [...checkedFlags],
+        adjudication_id: calculation,
         replaces: claim.decision?.id ?? null,
       },
       {

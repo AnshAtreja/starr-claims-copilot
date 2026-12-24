@@ -33,6 +33,7 @@ export const DRAFT: NonNullable<Claim["draft"]> = {
 };
 
 export const ADJUDICATION: NonNullable<Claim["adjudication"]> = {
+  id: "ad111111-1111-4111-8111-111111111111",
   ruleset_version: "test",
   wording: "test",
   member: {

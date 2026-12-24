@@ -52,6 +52,10 @@ class StaleDecisionError(InfraError):
     """The claim's decision changed after the officer opened it, so they must look again."""
 
 
+class StaleDraftError(InfraError):
+    """The claim was worked out again after the officer opened it, so they must look again."""
+
+
 class NotFailedError(InfraError):
     """Only a claim whose processing failed can be processed again."""
 

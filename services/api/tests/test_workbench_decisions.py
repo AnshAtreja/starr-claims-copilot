@@ -86,6 +86,16 @@ def test_a_decision_on_another_copy_of_the_claim_is_shown_and_must_be_replaced(
     assert decide(workbench, again, action="reject", replaces=made, **WHY).status_code == 201
 
 
+def test_nobody_decides_on_a_draft_they_have_not_seen(workbench: Any) -> None:
+    workbench.sign_in()
+    claim_id = workbench.claim()
+    late = decide(workbench, claim_id, action="pay", amount="83767", adjudication_id=str(uuid4()))
+    assert late.status_code == 409
+    assert "draft has changed" in late.json()["detail"]
+    # A page that was open since before CR-001 does not say what it showed, and still works.
+    assert decide(workbench, claim_id, action="pay", amount="83767").status_code == 201
+
+
 def test_a_claim_without_a_draft_cannot_be_decided(workbench: Any) -> None:
     workbench.sign_in()
     for claim_id in (workbench.claim(decision=None), uuid4()):

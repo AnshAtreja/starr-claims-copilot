@@ -11,6 +11,7 @@ from claims_core.contract import Decision, FraudFlag
 from claims_core.policy import RuleBook
 from claims_core.review import Draft
 from claims_infra.db.decisions_repo import lock_claim
+from claims_infra.errors import StaleDraftError
 
 type Conn = AsyncConnection[dict[str, Any]]
 
@@ -38,11 +39,13 @@ class CurrentDecision:
 
 
 async def lock_draft(
-    conn: Conn, claim_id: UUID, rulebook: RuleBook
+    conn: Conn, claim_id: UUID, rulebook: RuleBook, *, seen: UUID | None = None
 ) -> tuple[Draft, CurrentDecision | None]:
     """Until the transaction ends nobody else can decide this claim, so what is read here still
-    holds when the decision is saved."""
+    holds when the decision is saved. `seen` is the calculation the officer had on the screen."""
     claim = await lock_claim(conn, claim_id)
+    if seen is not None and seen != claim["adjudication_id"]:
+        raise StaleDraftError("the claim has been worked out again")
     cursor = await conn.execute(_DRAFT, (claim_id,))
     row = await cursor.fetchone()
     assert row is not None, "the claim is locked"

@@ -712,6 +712,11 @@
    },
    "Adjudication": {
     "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
      "ruleset_version": {
       "type": "string",
       "title": "Ruleset Version"
@@ -776,6 +781,7 @@
     },
     "type": "object",
     "required": [
+     "id",
      "ruleset_version",
      "wording",
      "member",
@@ -1371,6 +1377,18 @@
       "type": "array",
       "title": "Checked Flags",
       "default": []
+     },
+     "adjudication_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adjudication Id"
      },
      "replaces": {
       "anyOf": [

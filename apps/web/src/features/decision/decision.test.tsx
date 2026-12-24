@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
 import type { Claim } from "@/features/claim/types";
 import { openApp } from "@/test/app";
-import { ASHA, CLAIM, decided, queueOf, TOTAL_FLAG } from "@/test/data";
+import { ADJUDICATION, ASHA, CLAIM, decided, DRAFT, queueOf, TOTAL_FLAG } from "@/test/data";
 import { done, pretendServer, refuse } from "@/test/server";
 
 const PATH = `/api/claims/${CLAIM.id}`;
@@ -50,6 +50,7 @@ test("one press pays what was drafted, and a claim nobody has opened is next", a
     reason: "",
     reason_code: null,
     checked_flags: [],
+    adjudication_id: ADJUDICATION.id,
     replaces: null,
   });
 });
@@ -123,6 +124,29 @@ test("when somebody else has decided meanwhile, the officer sees that decision",
   await user.click(pay);
   expect(await screen.findByRole("alert")).toHaveTextContent("in the meantime");
   expect(await screen.findByText("₹55,000")).toBeVisible();
+});
+
+test("when the draft has changed meanwhile, the officer sees the new one and starts from it", async () => {
+  const { server, user } = open(CLAIM);
+  await user.click(await screen.findByRole("button", { name: "Decide otherwise" }));
+  await user.type(screen.getByLabelText("In your words"), "As agreed by phone");
+  server.routes[DECIDE] = refuse(409, "The draft has changed since you opened the claim");
+  server.routes[`GET ${PATH}`] = {
+    ...CLAIM,
+    draft: { ...DRAFT, payable: "51000.00" },
+    adjudication: { ...ADJUDICATION, id: "ad222222-2222-4222-8222-222222222222" },
+  };
+  await user.click(screen.getByRole("button", { name: "Pay ₹60,000" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("The draft has changed");
+  expect(await screen.findByRole("button", { name: "Pay ₹51,000" })).toBeVisible();
+  expect(screen.getByLabelText("Amount in rupees")).toHaveValue("51000");
+  expect(screen.getByLabelText("In your words")).toHaveValue("As agreed by phone");
+  // Colleagues still see who has the claim: the new draft counts as opened too.
+  expect(server.sent("POST").map((call) => call.path.split("/").at(-1))).toEqual([
+    "open",
+    "decisions",
+    "open",
+  ]);
 });
 
 test("a decision can be changed, and names the one it replaces", async () => {

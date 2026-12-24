@@ -33,7 +33,8 @@ export function useHistory({ id, status }: Claim) {
   });
 }
 
-/** Tells the server that the officer has the claim on their screen, once there is a draft to see. */
+/** Tells the server that the officer has the claim on their screen, once there is a draft to see,
+ * and again when it has been worked out anew under their eyes. */
 export function useOpened(claim: Claim | undefined) {
   const client = useQueryClient();
   const { mutate } = useMutation({
@@ -44,9 +45,10 @@ export function useOpened(claim: Claim | undefined) {
     },
   });
   const readable = claim?.draft ? claim.id : null;
+  const calculation = claim?.adjudication?.id;
   useEffect(() => {
     if (readable) mutate(readable);
-  }, [readable, mutate]);
+  }, [readable, calculation, mutate]);
 }
 
 /** Says whether the claim's hospital is in the network. The claim is then worked out again. */

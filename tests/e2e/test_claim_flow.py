@@ -595,9 +595,14 @@ def test_an_officer_is_asked_about_a_hospital_once(
         def shown(claim_id: UUID) -> dict[str, Any]:
             return dict(client.get(f"/api/claims/{claim_id}").json())
 
+        def decide(seen: dict[str, Any], **body: str) -> int:
+            body["adjudication_id"] = seen["adjudication"]["id"]
+            return client.post(f"/api/claims/{seen['id']}/decisions", json=body).status_code
+
         first = asyncio.run(arrive("first"))
         assert asyncio.run(work()) == 3
-        draft = shown(first)["draft"]
+        unanswered = shown(first)
+        draft = unanswered["draft"]
         assert (draft["decision"], draft["payable"]) == ("query", "5500.00")
         assert "not known if the hospital is in the network" in draft["reasons"][0]
 
@@ -607,6 +612,8 @@ def test_an_officer_is_asked_about_a_hospital_once(
         claim = shown(first)
         assert (claim["network"], claim["network_from"]) == (False, "officer")
         assert (claim["draft"]["decision"], claim["draft"]["payable"]) == ("partial", "4675.00")
+        # A colleague who still has the first draft on the screen has to look at the new one.
+        assert decide(unanswered, action="query") == 409
         history = client.get(f"/api/claims/{first}/audit").json()
         assert [(event["event_type"], event["actor"]) for event in history] == [
             ("claim_received", "system:seed"),
@@ -622,3 +629,4 @@ def test_an_officer_is_asked_about_a_hospital_once(
         claim = shown(second)
         assert (claim["network"], claim["network_from"]) == (False, "hospital")
         assert (claim["draft"]["decision"], claim["draft"]["payable"]) == ("partial", "4675.00")
+        assert decide(claim, action="pay", amount="4675") == 201
