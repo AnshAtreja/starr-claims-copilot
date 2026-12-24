@@ -9,7 +9,7 @@ from uuid import UUID
 
 from psycopg import AsyncConnection
 
-from claims_core.contract import Decision
+from claims_core.contract import ClaimType, Decision
 
 type Conn = AsyncConnection[dict[str, Any]]
 
@@ -32,7 +32,7 @@ _ORDER = {
 }
 
 _ROWS = """
-select c.id, c.external_id, c.policy_number, c.status, c.progress, c.stage, c.error,
+select c.id, c.external_id, c.policy_number, c.claim_type, c.status, c.progress, c.stage, c.error,
        c.created_at as received_at, c.facts #>> '{fields,patient_name,value}' as patient,
        c.draft_decision, c.draft_payable,
        coalesce(a.billed, (c.facts #>> '{fields,total_billed,value}')::numeric) as billed,
@@ -58,6 +58,7 @@ class QueueRow:
     id: UUID
     external_id: str
     policy_number: str
+    claim_type: ClaimType | None
     status: str
     progress: int
     stage: str | None

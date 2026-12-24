@@ -4,6 +4,7 @@ import asyncio
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel
 
 from claims_api.runtime import RuntimeDep
 from claims_api.workbench.auth import CurrentUser, current_user
@@ -12,8 +13,9 @@ from claims_api.workbench.claim_dto import AuditEntry, ClaimDetail
 from claims_infra.db.audit import claim_events
 from claims_infra.db.claim_view import find_page_image, load_claim_record
 from claims_infra.db.claims_repo import get_claim, open_claim, retry_claim
+from claims_infra.db.hospitals_repo import set_network
 from claims_infra.documents.render import to_jpeg
-from claims_infra.errors import NotFailedError
+from claims_infra.errors import NotFailedError, NotWaitingError
 
 # A page's image never changes. "private": never kept by a shared cache such as a CDN.
 IMAGE_HEADERS = {"Cache-Control": "private, max-age=3600"}
@@ -21,6 +23,10 @@ IMAGE_HEADERS = {"Cache-Control": "private, max-age=3600"}
 router = APIRouter(
     prefix="/api/claims/{claim_id}", tags=["claims"], dependencies=[Depends(current_user)]
 )
+
+
+class NetworkAnswer(BaseModel):
+    network: bool
 
 
 @router.get("")
@@ -48,6 +54,20 @@ async def retry(claim_id: UUID, runtime: RuntimeDep, user: CurrentUser) -> None:
             await retry_claim(conn, claim_id, actor=user.actor)
         except NotFailedError as exc:
             raise HTTPException(409, "Only a claim that failed can be processed again") from exc
+
+
+@router.put("/network", status_code=204)
+async def answer_network(
+    claim_id: UUID, body: NetworkAnswer, runtime: RuntimeDep, user: CurrentUser
+) -> None:
+    """The officer says whether the claim's hospital is in the network. The amount may depend on it,
+    so the claim goes back to the worker, which works out a new draft within seconds."""
+    async with runtime.pool.connection() as conn:
+        try:
+            await set_network(conn, claim_id, network=body.network, actor=user.actor)
+        except NotWaitingError as exc:
+            message = "This can only be changed while the claim waits for a decision"
+            raise HTTPException(409, message) from exc
 
 
 @router.get("/audit")

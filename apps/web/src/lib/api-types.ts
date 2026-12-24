@@ -158,6 +158,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/claims/{claim_id}/network": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Answer Network
+         * @description The officer says whether the claim's hospital is in the network. The amount may depend on it,
+         *     so the claim goes back to the worker, which works out a new draft within seconds.
+         */
+        put: operations["answer_network_api_claims__claim_id__network_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/claims/{claim_id}/audit": {
         parameters: {
             query?: never;
@@ -360,8 +381,10 @@ export interface components {
             external_id: string;
             /** Policy Number */
             policy_number: string;
+            claim_type: components["schemas"]["ClaimType"] | null;
             /** Network */
             network: boolean | null;
+            network_from: components["schemas"]["NetworkFrom"] | null;
             /** Status */
             status: string;
             /** Progress */
@@ -679,6 +702,13 @@ export interface components {
             /** Notes */
             notes: string[];
         };
+        /** NetworkAnswer */
+        NetworkAnswer: {
+            /** Network */
+            network: boolean;
+        };
+        /** @enum {string} */
+        NetworkFrom: "officer" | "hospital";
         /** Page */
         Page: {
             /**
@@ -775,6 +805,7 @@ export interface components {
             external_id: string;
             /** Policy Number */
             policy_number: string;
+            claim_type: components["schemas"]["ClaimType"] | null;
             /** Patient */
             patient: string | null;
             /** Status */
@@ -1215,6 +1246,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_network_api_claims__claim_id__network_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NetworkAnswer"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {

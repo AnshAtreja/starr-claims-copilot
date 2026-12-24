@@ -37,11 +37,13 @@ export function DraftSummary({ claim }: { claim: DraftedClaim }) {
   );
 }
 
-/** What the copilot could not verify or had to choose. It stands next to the amount on purpose. */
+/** What the copilot could not verify or had to choose, unless the draft's reasons say it already. It
+ * stands next to the amount on purpose. */
 function Caveats({ claim }: { claim: DraftedClaim }) {
-  const findings = claim.adjudication?.findings ?? [];
+  const findings = claim.adjudication?.findings.map(({ text }) => text) ?? [];
+  const isSaid = (text: string) => claim.draft.reasons.some((reason) => reason.startsWith(text));
   const notes = [
-    ...findings.filter(({ kind }) => kind !== "reject").map(({ text }) => text),
+    ...findings.filter((text) => !isSaid(text)),
     ...(claim.adjudication?.member.notes ?? []),
     ...claim.pages.flatMap((page) => page.notes),
   ];

@@ -51,7 +51,10 @@ export function NewClaimPage() {
               />
             )}
           </Field>
-          <Field label="Is it a network hospital?">
+          <Field
+            label="Is it a network hospital?"
+            hint="If you do not know, you are asked again when the co-pay depends on it"
+          >
             {(control) => (
               <NativeSelect
                 {...control}

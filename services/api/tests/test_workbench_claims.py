@@ -127,6 +127,37 @@ def test_a_failed_claim_is_processed_again_on_request(workbench: Any) -> None:
     assert workbench.client.get(f"/api/claims/{claim_id}").json()["status"] == "received"
 
 
+def test_the_officer_says_whether_the_hospital_is_in_the_network(workbench: Any) -> None:
+    claim_id = workbench.claim()
+    answer = f"/api/claims/{claim_id}/network"
+    assert workbench.client.put(answer, json={"network": False}).status_code == 401
+    workbench.sign_in()
+    assert workbench.client.put(answer, json={}).status_code == 422
+    refused = workbench.client.put(answer, json={"network": False})  # the worker still has it
+    assert (refused.status_code, "waits for a decision" in refused.text) == (409, True)
+
+    workbench.run(lambda conn: conn.execute("update jobs set status = 'done'"))
+    assert workbench.client.put(answer, json={"network": False}).status_code == 204
+    claim = workbench.client.get(f"/api/claims/{claim_id}").json()
+    assert (claim["status"], claim["draft"]) == ("received", None)  # until it is worked out again
+    assert (claim["network"], claim["network_from"]) == (False, "officer")
+    event = workbench.client.get(f"/api/claims/{claim_id}/audit").json()[-1]
+    assert (event["event_type"], event["actor"]) == ("network_set", "Asha Bhide")
+    assert workbench.client.put(answer, json={"network": True}).status_code == 409
+
+
+def test_the_claim_type_is_shown_once_the_claim_has_been_read(workbench: Any) -> None:
+    workbench.sign_in()
+    read, unread = workbench.claim("CLM-T1"), workbench.claim("CLM-T2", decision=None)
+    (item,) = workbench.client.get("/api/claims").json()["items"]
+    assert item["claim_type"] == "inpatient"
+    types = [
+        workbench.client.get(f"/api/claims/{claim_id}").json()["claim_type"]
+        for claim_id in (read, unread)
+    ]
+    assert types == ["inpatient", None]
+
+
 def test_the_metrics_count_first_decisions_and_why_drafts_were_changed(workbench: Any) -> None:
     workbench.sign_in("nisha")
     why = {"reason": "The hospital confirmed the room rate", "reason_code": "misread"}

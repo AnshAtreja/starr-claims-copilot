@@ -5,6 +5,7 @@ import {
   CircleIcon,
   EyeIcon,
   FilePenLineIcon,
+  HospitalIcon,
   InboxIcon,
   type LucideIcon,
   RefreshCwIcon,
@@ -29,6 +30,7 @@ const LOOKS: Partial<Record<string, Look>> = {
   core_drift: { Icon: RefreshCwIcon, colour: "text-amber" },
   processing_failed: { Icon: CircleAlertIcon, colour: "text-red" },
   retry_requested: { Icon: RefreshCwIcon, colour: "text-blue" },
+  network_set: { Icon: HospitalIcon, colour: "text-teal" },
 };
 
 /** The icon of an audit entry. A kind the server adds later has a plain ring. */

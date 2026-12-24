@@ -36,6 +36,10 @@ const EVENTS: Record<string, Words> = {
   core_drift: () => "The core system had something else, so the decision was sent again",
   processing_failed: ({ error }) => `Could not read it: ${text(error)}`,
   retry_requested: () => "Asked to have it read again",
+  network_set: ({ network, on_claim }) => {
+    const where = on_claim ? `, on claim ${text(on_claim)}` : "";
+    return `Said that the hospital is ${network ? "in" : "outside"} the network${where}`;
+  },
 };
 
 /** An audit entry in plain words: what was done, and what was said about it. */

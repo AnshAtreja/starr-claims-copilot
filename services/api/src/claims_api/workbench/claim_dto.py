@@ -8,8 +8,9 @@ from pydantic import BaseModel, ConfigDict
 
 from claims_core.adjudication import FindingKind, Question
 from claims_core.categories import LineCategory
-from claims_core.contract import Decision, DocType, FraudFlag
+from claims_core.contract import ClaimType, Decision, DocType, FraudFlag
 from claims_core.review import Kind, ReasonCode
+from claims_infra.db.claims_repo import NetworkFrom
 
 
 class FromRow(BaseModel):
@@ -179,7 +180,9 @@ class ClaimDetail(BaseModel):
     id: UUID
     external_id: str
     policy_number: str
-    network: bool | None
+    claim_type: ClaimType | None  # null until the claim is processed
+    network: bool | None  # null: nobody has said whether the hospital is in the network
+    network_from: NetworkFrom | None  # who said so, when the claim did not come with it
     status: str
     progress: int
     stage: str | None

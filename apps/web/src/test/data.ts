@@ -16,11 +16,72 @@ const page = { number: 1, width: 1000, height: 1400, copy_of: null, read_by: nul
 const roomRent = { page_id: BILL, box: { x0: 106, y0: 706, x1: 894, y1: 734 } };
 const cardName = { page_id: CARD, box: { x0: 206, y0: 146, x1: 394, y1: 174 } };
 
+export const FIELD: Claim["fields"][number] = {
+  name: "patient_name",
+  value: "Ravi Kumar",
+  confidence: 0.95,
+  needs_a_look: false,
+  reason: "from the ID card; bill agrees",
+  source: cardName,
+  candidates: [],
+};
+
+export const DRAFT: NonNullable<Claim["draft"]> = {
+  decision: "partial",
+  payable: "60000.00",
+  reasons: ["Room rent capped (clause 4.1)"],
+};
+
+export const ADJUDICATION: NonNullable<Claim["adjudication"]> = {
+  ruleset_version: "test",
+  wording: "test",
+  member: {
+    plan: "smart",
+    sum_insured: "1000000",
+    age_at_admission: 40,
+    first_policy_start: null,
+    sources: {},
+    notes: [],
+  },
+  billed: "108000.00",
+  payable: "60000.00",
+  deductions: [{ rule_id: "ROOM_RENT_LIMIT", clause_id: "4.1", amount: "48000.00" }],
+  lines: [
+    {
+      position: 1,
+      description: "Room rent",
+      category: "room_rent",
+      item: null,
+      category_source: "rules",
+      citation: null,
+      note: "",
+      billed: "108000.00",
+      payable: "60000.00",
+      steps: [
+        {
+          rule_id: "ROOM_RENT_LIMIT",
+          clause_id: "4.1",
+          note: "INR 18,000 a day is above the limit of INR 10,000 a day",
+          before: "108000.00",
+          after: "60000.00",
+        },
+      ],
+      source: roomRent,
+    },
+  ],
+  steps: [],
+  findings: [],
+  answers: [],
+  clauses: { "4.1": "Room rent is payable up to 1% of the sum insured per day." },
+};
+
 export const CLAIM: Claim = {
   id: "c1a11111-1111-4111-8111-111111111111",
   external_id: "CLM-T1",
   policy_number: "SH-12345",
+  claim_type: "inpatient",
   network: true,
+  network_from: null,
   status: "ready",
   progress: 100,
   stage: null,
@@ -32,61 +93,10 @@ export const CLAIM: Claim = {
     { ...page, id: BILL, file: "bill.png", doc_type: "bill" },
     { ...page, id: CARD, file: "card.png", doc_type: "id_card" },
   ],
-  fields: [
-    {
-      name: "patient_name",
-      value: "Ravi Kumar",
-      confidence: 0.95,
-      needs_a_look: false,
-      reason: "from the ID card; bill agrees",
-      source: cardName,
-      candidates: [],
-    },
-  ],
+  fields: [FIELD],
   flags: [],
-  draft: { decision: "partial", payable: "60000.00", reasons: ["Room rent capped (clause 4.1)"] },
-  adjudication: {
-    ruleset_version: "test",
-    wording: "test",
-    member: {
-      plan: "smart",
-      sum_insured: "1000000",
-      age_at_admission: 40,
-      first_policy_start: null,
-      sources: {},
-      notes: [],
-    },
-    billed: "108000.00",
-    payable: "60000.00",
-    deductions: [{ rule_id: "ROOM_RENT_LIMIT", clause_id: "4.1", amount: "48000.00" }],
-    lines: [
-      {
-        position: 1,
-        description: "Room rent",
-        category: "room_rent",
-        item: null,
-        category_source: "rules",
-        citation: null,
-        note: "",
-        billed: "108000.00",
-        payable: "60000.00",
-        steps: [
-          {
-            rule_id: "ROOM_RENT_LIMIT",
-            clause_id: "4.1",
-            note: "INR 18,000 a day is above the limit of INR 10,000 a day",
-            before: "108000.00",
-            after: "60000.00",
-          },
-        ],
-        source: roomRent,
-      },
-    ],
-    steps: [],
-    findings: [],
-    answers: [],
-    clauses: { "4.1": "Room rent is payable up to 1% of the sum insured per day." },
-  },
+  draft: DRAFT,
+  adjudication: ADJUDICATION,
   decision: null,
 };
 

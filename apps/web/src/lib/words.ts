@@ -4,12 +4,18 @@ import { fromCode } from "./format";
 
 export type Decision = Schemas["Decision"];
 export type Flag = Schemas["FraudFlag"];
+export type ClaimKind = Schemas["ClaimType"];
 
 export const DECISIONS: Record<Decision, string> = {
   approve: "Approve",
   partial: "Partial",
   reject: "Reject",
   query: "Query",
+};
+
+export const CLAIM_TYPES: Record<ClaimKind, string> = {
+  inpatient: "Inpatient",
+  daycare: "Day care",
 };
 
 export const FLAGS: Record<Flag, string> = {
@@ -42,9 +48,15 @@ const RULES: Partial<Record<string, string>> = {
   SUB_LIMIT: "Above the limit for this treatment",
   SUM_INSURED_CAP: "Above the sum insured",
   CO_PAY: "Co-pay",
+  NON_NETWORK_CO_PAY: "Co-pay outside the network",
   LINE_TOTAL: "Total of the lines",
 };
 
 export function ruleName(ruleId: string): string {
   return RULES[ruleId] ?? fromCode(ruleId);
+}
+
+/** Where a clause stands: in the policy, or in a change request that no policy document has yet. */
+export function clauseName(id: string): string {
+  return id.startsWith("CR-") ? `Clause ${id}, a change request` : `Clause ${id} of the policy`;
 }

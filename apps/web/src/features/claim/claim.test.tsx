@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { openApp } from "@/test/app";
-import { ASHA, CLAIM } from "@/test/data";
+import { ADJUDICATION, ASHA, CLAIM, DRAFT, decided, FIELD } from "@/test/data";
 import { done, pretendServer, refuse } from "@/test/server";
 import type { Claim } from "./types";
 
@@ -49,10 +49,8 @@ test("a place on the paper leads back to its value", async () => {
 });
 
 test("a value that was hard to read says so, and one that was not found too", async () => {
-  const [name] = CLAIM.fields;
-  if (!name) throw new Error("the test claim has no fields");
-  const age = { ...name, name: "age", value: null, source: null, reason: "not on any page" };
-  open({ ...CLAIM, fields: [{ ...name, needs_a_look: true }, age] });
+  const age = { ...FIELD, name: "age", value: null, source: null, reason: "not on any page" };
+  open({ ...CLAIM, fields: [{ ...FIELD, needs_a_look: true }, age] });
   const papers = within(await screen.findByRole("region", { name: "What the papers say" }));
   expect(papers.getByText("Hard to read, please check")).toBeVisible();
   expect(papers.getByText("Not found")).toBeVisible();
@@ -63,6 +61,87 @@ test("what is not sure about a page stands next to the amount, once", async () =
   open({ ...CLAIM, pages: CLAIM.pages.map((page) => ({ ...page, notes })) });
   const draft = within(await screen.findByRole("region", { name: "The copilot's draft" }));
   expect(draft.getByText(/^No model could read some pages/)).toBeVisible();
+});
+
+test("the type of the claim stands at its top, and the reason for it is said once", async () => {
+  const adjudication = {
+    ...ADJUDICATION,
+    findings: [
+      { kind: "claim_type", rule_id: "CLAIM_TYPE", clause_id: null, text: "Inpatient claim" },
+      { kind: "note", rule_id: "CLAIM_TYPE", clause_id: null, text: "a name was hard to read" },
+    ],
+  } satisfies Claim["adjudication"];
+  const draft = { ...DRAFT, reasons: ["Inpatient claim", "Payable as per policy"] };
+  open({ ...CLAIM, claim_type: "daycare", draft, adjudication });
+  expect(await screen.findByText("Day care")).toBeVisible();
+  const summary = within(screen.getByRole("region", { name: "The copilot's draft" }));
+  expect(summary.getAllByText("Inpatient claim")).toHaveLength(1);
+  expect(summary.getByText("A name was hard to read")).toBeVisible();
+});
+
+/** A claim whose co-pay depends on the hospital, which is not on record. */
+function openWithNetwork(network: boolean | null, changed: Partial<Claim> = {}) {
+  const hospital = { ...FIELD, name: "hospital", value: "City Care Hospital" };
+  const found = { rule_id: "NON_NETWORK_CO_PAY", clause_id: "CR-001.2", text: "not known" };
+  const adjudication = { ...ADJUDICATION, findings: [{ ...found, kind: "officer" as const }] };
+  const app = open({ ...CLAIM, network, fields: [hospital], adjudication, ...changed });
+  app.server.routes[`PUT ${PATH}/network`] = done;
+  return app;
+}
+
+function isAboveTheDraft(section: HTMLElement) {
+  const draft = screen.getByRole("region", { name: "The copilot's draft" });
+  return Boolean(section.compareDocumentPosition(draft) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+test("a hospital nobody has spoken about is a question, and the answer goes to the server", async () => {
+  const { server, user } = openWithNetwork(null);
+  const section = await screen.findByRole("region", { name: "Hospital network" });
+  const card = within(section);
+  expect(card.getByText("Is City Care Hospital in Starr Health's network?")).toBeVisible();
+  expect(isAboveTheDraft(section)).toBe(true); // the amount rests on the answer
+  expect(card.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+  await user.click(card.getByRole("button", { name: "No, outside it" }));
+  expect(server.sent("PUT")).toMatchObject([{ path: `${PATH}/network`, body: { network: false } }]);
+});
+
+test("an answer that cannot be taken says why", async () => {
+  const { server, user } = openWithNetwork(null);
+  server.routes[`PUT ${PATH}/network`] = refuse(409, "Somebody has decided this claim");
+  await user.click(await screen.findByRole("button", { name: "Yes, in the network" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Somebody has decided this claim");
+});
+
+test("what is known about the hospital says who said it, and can be corrected", async () => {
+  const { server, user } = openWithNetwork(false, { network_from: "hospital" });
+  const section = await screen.findByRole("region", { name: "Hospital network" });
+  const card = within(section);
+  expect(card.getByText("City Care Hospital is outside the network.")).toBeVisible();
+  expect(card.getByText("Officers have said so about this hospital.")).toBeVisible();
+  expect(isAboveTheDraft(section)).toBe(false);
+  await user.click(card.getByRole("button", { name: "Change" }));
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await user.click(screen.getByRole("button", { name: "Change" }));
+  await user.click(screen.getByRole("button", { name: "Yes, in the network" }));
+  expect(server.sent("PUT")).toMatchObject([{ body: { network: true } }]);
+});
+
+test("once the claim is decided, its hospital's network can only be read", async () => {
+  const { status, decision } = decided(CLAIM, "60000.00");
+  openWithNetwork(true, { status, decision });
+  const card = within(await screen.findByRole("region", { name: "Hospital network" }));
+  expect(card.getByText("City Care Hospital is in the network.")).toBeVisible();
+  expect(card.queryByRole("button")).not.toBeInTheDocument();
+});
+
+test.each([
+  ["the rules do not look at it", {}],
+  ["nothing is payable", { draft: { ...DRAFT, decision: "reject" as const } }],
+])("nobody is asked about the network when %s", async (_, changed) => {
+  const rules = "draft" in changed ? {} : { adjudication: CLAIM.adjudication };
+  openWithNetwork(null, { ...changed, ...rules });
+  expect(await screen.findByRole("region", { name: "The copilot's draft" })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Hospital network" })).not.toBeInTheDocument();
 });
 
 test("opening a claim is told to the server once", async () => {

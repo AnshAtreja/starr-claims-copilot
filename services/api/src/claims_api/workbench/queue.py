@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from claims_api.runtime import RuntimeDep
 from claims_api.workbench.auth import current_user
 from claims_api.workbench.claim_dto import FromRow
-from claims_core.contract import Decision, FraudFlag
+from claims_core.contract import ClaimType, Decision, FraudFlag
 from claims_infra.db.queue_view import QueueFilter, View, count_claims, list_claims
 
 PAGE_SIZE = 50
@@ -21,6 +21,7 @@ class QueueItem(FromRow):
     id: UUID
     external_id: str
     policy_number: str
+    claim_type: ClaimType | None
     patient: str | None
     status: str
     progress: int

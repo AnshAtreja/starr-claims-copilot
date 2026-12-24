@@ -9,12 +9,15 @@ import { ClauseAnswers } from "./ClauseAnswers";
 import { DraftSummary } from "./DraftSummary";
 import { FlagsPanel } from "./FlagsPanel";
 import { History } from "./History";
+import { HospitalNetwork } from "./HospitalNetwork";
 import { PageViewer } from "./PageViewer";
 
 /** The papers on the left, the working on the right, and the decision always at hand below it. */
 export function ClaimDesk({ claim }: { claim: DraftedClaim }) {
   const form = useDecisionForm(claim);
   const firstPage = claim.pages.find((page) => page.doc_type === "bill") ?? claim.pages[0];
+  // A question to the officer comes before the amount that rests on it.
+  const isAsking = claim.network === null && !claim.decision;
   return (
     <SpotlightProvider firstPage={firstPage?.id ?? null}>
       <div className="lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
@@ -23,7 +26,9 @@ export function ClaimDesk({ claim }: { claim: DraftedClaim }) {
         </div>
         <div className="flex flex-col gap-4 p-4 sm:p-6">
           <ClaimHeader claim={claim} />
+          {isAsking && <HospitalNetwork claim={claim} />}
           <DraftSummary claim={claim} />
+          {!isAsking && <HospitalNetwork claim={claim} />}
           <FlagsPanel
             signals={claim.flags}
             checked={form.checkedFlags}

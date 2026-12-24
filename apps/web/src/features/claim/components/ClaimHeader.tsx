@@ -1,4 +1,5 @@
 import { UserRoundIcon } from "lucide-react";
+import { ClaimType } from "@/components/ClaimType";
 import { IconText } from "@/components/IconText";
 import { useSession } from "@/features/session/api/session";
 import { duration, moment, rupees, secondsSince } from "@/lib/format";
@@ -28,7 +29,10 @@ export function ClaimHeader({ claim }: { claim: DraftedClaim }) {
             : `Waiting ${duration(secondsSince(claim.received_at))}`}
         </p>
       </div>
-      <p className="text-muted-foreground">{facts.filter(Boolean).join(", ")}</p>
+      <p className="flex flex-wrap gap-x-4">
+        {claim.claim_type && <ClaimType type={claim.claim_type} />}
+        <span className="text-muted-foreground">{facts.filter(Boolean).join(", ")}</span>
+      </p>
       {elsewhere && claim.review_started_at && (
         <p>
           <IconText icon={UserRoundIcon} colour="text-blue">

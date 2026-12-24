@@ -568,3 +568,57 @@ def test_an_officer_uploads_reviews_and_decides_a_claim_in_the_workbench(
             ("claim_opened", name),
             ("decided", name),
         ]
+
+
+def test_an_officer_is_asked_about_a_hospital_once(
+    database_url: str, db: PoolFactory, tmp_path: Path
+) -> None:
+    """Nobody said whether the hospital is in the network. The officer does: the draft is worked out
+    again without reading a page twice, and the next claim from there needs no question."""
+    settings = settings_for(database_url, tmp_path, seed_demo_users=True)
+    username, name, _, password = DEMO_USERS[0]
+    pdfs = {"bill.pdf": BILL_PDF, "summary.pdf": SUMMARY_PDF, "card.pdf": CARD_PDF}
+
+    async def arrive(key: str) -> UUID:  # the same claim id, or its bill would be a duplicate
+        async with db() as pool:
+            return await queue_claim(pool, LocalStorage(tmp_path), "CLM-T6", pdfs, key=key)
+
+    async def work() -> int:
+        async with db() as pool:
+            ocr = StandInOcr(IN_2027)
+            await work_one_job(settings, pool, ocr)
+            return ocr.calls
+
+    with TestClient(create_app(settings), base_url="https://claims.example") as client:
+        client.post("/api/session", json={"username": username, "password": password})
+
+        def shown(claim_id: UUID) -> dict[str, Any]:
+            return dict(client.get(f"/api/claims/{claim_id}").json())
+
+        first = asyncio.run(arrive("first"))
+        assert asyncio.run(work()) == 3
+        draft = shown(first)["draft"]
+        assert (draft["decision"], draft["payable"]) == ("query", "5500.00")
+        assert "not known if the hospital is in the network" in draft["reasons"][0]
+
+        answered = client.put(f"/api/claims/{first}/network", json={"network": False})
+        assert answered.status_code == 204
+        assert asyncio.run(work()) == 0  # no page is read again
+        claim = shown(first)
+        assert (claim["network"], claim["network_from"]) == (False, "officer")
+        assert (claim["draft"]["decision"], claim["draft"]["payable"]) == ("partial", "4675.00")
+        history = client.get(f"/api/claims/{first}/audit").json()
+        assert [(event["event_type"], event["actor"]) for event in history] == [
+            ("claim_received", "system:seed"),
+            ("adjudicated", "system:worker"),
+            ("draft_decision", "system:worker"),
+            ("network_set", name),
+            ("adjudicated", "system:worker"),
+            ("draft_decision", "system:worker"),
+        ]
+
+        second = asyncio.run(arrive("second"))
+        asyncio.run(work())
+        claim = shown(second)
+        assert (claim["network"], claim["network_from"]) == (False, "hospital")
+        assert (claim["draft"]["decision"], claim["draft"]["payable"]) == ("partial", "4675.00")

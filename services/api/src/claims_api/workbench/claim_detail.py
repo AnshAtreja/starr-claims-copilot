@@ -61,8 +61,8 @@ def claim_detail(record: ClaimRecord, rulebook: RuleBook) -> ClaimDetail:
     fields: dict[str, Any] = (claim["facts"] or {}).get("fields", {})
     return ClaimDetail(
         **{name: claim[name] for name in (
-            "id", "external_id", "policy_number", "network", "status", "progress", "stage",
-            "error", "reviewer", "review_started_at",
+            "id", "external_id", "policy_number", "claim_type", "network", "network_from",
+            "status", "progress", "stage", "error", "reviewer", "review_started_at",
         )},
         received_at=claim["created_at"],
         pages=[_page(row) for row in record.pages],

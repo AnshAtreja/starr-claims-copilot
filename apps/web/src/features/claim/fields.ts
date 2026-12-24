@@ -1,4 +1,4 @@
-import { day, fromCode, rupees } from "@/lib/format";
+import { day, fromCode, rupees, sentence } from "@/lib/format";
 import type { ClaimField, DraftedClaim, Spot } from "./types";
 
 interface Shown {
@@ -17,6 +17,7 @@ const FIELDS: Record<string, Shown> = {
   hospital: { label: "Hospital" },
   admission_date: { label: "Admitted", write: day },
   discharge_date: { label: "Discharged", write: day },
+  day_care: { label: "Type of stay", write: sentence },
   diagnosis: { label: "Diagnosis" },
   icd10: { label: "ICD-10 code" },
   procedure: { label: "Treatment" },

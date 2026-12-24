@@ -28,7 +28,7 @@ export function QueueTable({ view, items }: { view: View; items: QueueItem[] }) 
           {columns.map(({ head, money }) => (
             <TableHead
               key={head}
-              className={`pr-6 text-muted-foreground ${money ? "text-right" : ""}`}
+              className={`pr-4 text-muted-foreground ${money ? "text-right" : ""}`}
             >
               {head}
             </TableHead>
@@ -49,7 +49,7 @@ export function QueueTable({ view, items }: { view: View; items: QueueItem[] }) 
               </Link>
             </TableHead>
             {columns.map(({ head, cell, money }) => (
-              <TableCell key={head} className={`pr-6 ${money ? "money text-right" : ""}`}>
+              <TableCell key={head} className={`pr-4 ${money ? "money text-right" : ""}`}>
                 {cell(item)}
               </TableCell>
             ))}

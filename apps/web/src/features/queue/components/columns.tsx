@@ -1,5 +1,6 @@
 import { ClockAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { ClaimType } from "@/components/ClaimType";
 import { DecisionBadge } from "@/components/DecisionBadge";
 import { FlagBadge } from "@/components/FlagBadge";
 import { IconText } from "@/components/IconText";
@@ -16,6 +17,10 @@ export interface Column {
 const amount = (value: string | null) => (value === null ? null : rupees(value));
 
 const patient: Column = { head: "Patient", cell: (item) => item.patient };
+const type: Column = {
+  head: "Type",
+  cell: (item) => item.claim_type && <ClaimType type={item.claim_type} />,
+};
 const billed: Column = { head: "Billed", cell: (item) => amount(item.billed), money: true };
 const flags: Column = {
   head: "Flags",
@@ -44,6 +49,7 @@ const waiting: Column = {
 export const COLUMNS: Record<View, Column[]> = {
   open: [
     patient,
+    type,
     waiting,
     {
       head: "Draft",
@@ -57,6 +63,7 @@ export const COLUMNS: Record<View, Column[]> = {
   processing: [waiting, { head: "Progress", cell: (item) => <ClaimStatus item={item} /> }],
   decided: [
     patient,
+    type,
     {
       head: "Decision",
       cell: (item) => item.decision && <DecisionBadge decision={item.decision} />,

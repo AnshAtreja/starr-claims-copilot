@@ -49,6 +49,16 @@ export function useOpened(claim: Claim | undefined) {
   }, [readable, mutate]);
 }
 
+/** Says whether the claim's hospital is in the network. The claim is then worked out again. */
+export function useNetworkAnswer(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (network: boolean) =>
+      send(api.PUT("/api/claims/{claim_id}/network", { ...path(id), body: { network } })),
+    onSettled: () => client.invalidateQueries({ queryKey: claimKey(id) }),
+  });
+}
+
 export function useRetry(id: string) {
   const client = useQueryClient();
   return useMutation({

@@ -65,7 +65,8 @@ async def new_claim(entry: dict[str, object], storage: LocalStorage) -> NewClaim
             size_bytes=len(data), storage_key=await storage.put(data, prefix="files"),
         ))  # fmt: skip
     policy = str(entry["policy_number"])
-    return NewClaim(claim_id, policy, "seed", True, f"pack:{claim_id}", files)
+    network = None  # the pack does not say whether its hospitals are in the network
+    return NewClaim(claim_id, policy, "seed", network, f"pack:{claim_id}", files)
 
 
 def main() -> int:

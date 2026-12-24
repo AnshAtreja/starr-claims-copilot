@@ -434,6 +434,53 @@
     }
    }
   },
+  "/api/claims/{claim_id}/network": {
+   "put": {
+    "tags": [
+     "claims"
+    ],
+    "summary": "Answer Network",
+    "description": "The officer says whether the claim's hospital is in the network. The amount may depend on it,\nso the claim goes back to the worker, which works out a new draft within seconds.",
+    "operationId": "answer_network_api_claims__claim_id__network_put",
+    "parameters": [
+     {
+      "name": "claim_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Claim Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NetworkAnswer"
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/claims/{claim_id}/audit": {
    "get": {
     "tags": [
@@ -920,6 +967,16 @@
       "type": "string",
       "title": "Policy Number"
      },
+     "claim_type": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ClaimType"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "network": {
       "anyOf": [
        {
@@ -930,6 +987,16 @@
        }
       ],
       "title": "Network"
+     },
+     "network_from": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NetworkFrom"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "status": {
       "type": "string",
@@ -1046,7 +1113,9 @@
      "id",
      "external_id",
      "policy_number",
+     "claim_type",
      "network",
+     "network_from",
      "status",
      "progress",
      "stage",
@@ -2017,6 +2086,26 @@
     ],
     "title": "Member"
    },
+   "NetworkAnswer": {
+    "properties": {
+     "network": {
+      "type": "boolean",
+      "title": "Network"
+     }
+    },
+    "type": "object",
+    "required": [
+     "network"
+    ],
+    "title": "NetworkAnswer"
+   },
+   "NetworkFrom": {
+    "type": "string",
+    "enum": [
+     "officer",
+     "hospital"
+    ]
+   },
    "Page": {
     "properties": {
      "id": {
@@ -2313,6 +2402,16 @@
       "type": "string",
       "title": "Policy Number"
      },
+     "claim_type": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ClaimType"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "patient": {
       "anyOf": [
        {
@@ -2464,6 +2563,7 @@
      "id",
      "external_id",
      "policy_number",
+     "claim_type",
      "patient",
      "status",
      "progress",
