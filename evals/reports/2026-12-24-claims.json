@@ -1,0 +1,203 @@
+[
+  {
+    "configuration": "ocr-only",
+    "claims": 60,
+    "gold_claims": 20,
+    "claims_failed": 0,
+    "field_f1": 0.96,
+    "precision": 0.96,
+    "recall": 0.96,
+    "fields_correct": "96/100",
+    "field_accuracy": {
+      "patient_name": 1.0,
+      "admission_date": 1.0,
+      "discharge_date": 1.0,
+      "diagnosis": 1.0,
+      "total_billed": 0.8
+    },
+    "decisions_correct": "15/20",
+    "payable_exact": "17/20",
+    "payable_mean_abs_error_inr": "2849.05",
+    "payable_max_abs_error_inr": "56080",
+    "clauses_correct": "19/20",
+    "reasons_correct": "15/20",
+    "fraud": {
+      "claims": 60,
+      "flags_labelled": 7,
+      "flags_raised": 5,
+      "flags_correct": 5,
+      "precision": 1.0,
+      "recall": 0.7142857142857143,
+      "by_code": {
+        "duplicate_bill": {
+          "correct": 2,
+          "raised": 2,
+          "expected": 2
+        },
+        "impossible_dates": {
+          "correct": 1,
+          "raised": 1,
+          "expected": 1
+        },
+        "total_mismatch": {
+          "correct": 0,
+          "raised": 0,
+          "expected": 2
+        },
+        "name_age_mismatch": {
+          "correct": 2,
+          "raised": 2,
+          "expected": 2
+        }
+      }
+    },
+    "inr_per_claim": "0.00",
+    "usd_per_claim": "0.000000",
+    "inr_spent_this_run": "0.00",
+    "model_calls_per_claim": 0.0,
+    "stage_ms_mean": {
+      "normalise": 584,
+      "ocr": 753,
+      "classify": 2,
+      "extract": 2,
+      "resolve": 0,
+      "member": 0,
+      "fraud": 1,
+      "adjudicate": 0
+    }
+  },
+  {
+    "configuration": "default",
+    "claims": 60,
+    "gold_claims": 20,
+    "claims_failed": 0,
+    "field_f1": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "fields_correct": "100/100",
+    "field_accuracy": {
+      "patient_name": 1.0,
+      "admission_date": 1.0,
+      "discharge_date": 1.0,
+      "diagnosis": 1.0,
+      "total_billed": 1.0
+    },
+    "decisions_correct": "20/20",
+    "payable_exact": "20/20",
+    "payable_mean_abs_error_inr": "0.00",
+    "payable_max_abs_error_inr": "0.00",
+    "clauses_correct": "20/20",
+    "reasons_correct": "20/20",
+    "fraud": {
+      "claims": 60,
+      "flags_labelled": 7,
+      "flags_raised": 7,
+      "flags_correct": 7,
+      "precision": 1.0,
+      "recall": 1.0,
+      "by_code": {
+        "duplicate_bill": {
+          "correct": 2,
+          "raised": 2,
+          "expected": 2
+        },
+        "impossible_dates": {
+          "correct": 1,
+          "raised": 1,
+          "expected": 1
+        },
+        "total_mismatch": {
+          "correct": 2,
+          "raised": 2,
+          "expected": 2
+        },
+        "name_age_mismatch": {
+          "correct": 2,
+          "raised": 2,
+          "expected": 2
+        }
+      }
+    },
+    "inr_per_claim": "0.43",
+    "usd_per_claim": "0.004858",
+    "inr_spent_this_run": "0.00",
+    "model_calls_per_claim": 4.82,
+    "stage_ms_mean": {
+      "normalise": 578,
+      "ocr": 765,
+      "classify": 3,
+      "extract": 184,
+      "resolve": 0,
+      "member": 0,
+      "fraud": 1,
+      "adjudicate": 0
+    }
+  },
+  {
+    "configuration": "extract=gemini:gemini-helium",
+    "claims": 60,
+    "gold_claims": 20,
+    "claims_failed": 0,
+    "field_f1": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "fields_correct": "100/100",
+    "field_accuracy": {
+      "patient_name": 1.0,
+      "admission_date": 1.0,
+      "discharge_date": 1.0,
+      "diagnosis": 1.0,
+      "total_billed": 1.0
+    },
+    "decisions_correct": "20/20",
+    "payable_exact": "20/20",
+    "payable_mean_abs_error_inr": "0.00",
+    "payable_max_abs_error_inr": "0.00",
+    "clauses_correct": "20/20",
+    "reasons_correct": "20/20",
+    "fraud": {
+      "claims": 60,
+      "flags_labelled": 7,
+      "flags_raised": 7,
+      "flags_correct": 7,
+      "precision": 1.0,
+      "recall": 1.0,
+      "by_code": {
+        "duplicate_bill": {
+          "correct": 2,
+          "raised": 2,
+          "expected": 2
+        },
+        "impossible_dates": {
+          "correct": 1,
+          "raised": 1,
+          "expected": 1
+        },
+        "total_mismatch": {
+          "correct": 2,
+          "raised": 2,
+          "expected": 2
+        },
+        "name_age_mismatch": {
+          "correct": 2,
+          "raised": 2,
+          "expected": 2
+        }
+      }
+    },
+    "inr_per_claim": "2.70",
+    "usd_per_claim": "0.030661",
+    "inr_spent_this_run": "0.00",
+    "model_calls_per_claim": 4.82,
+    "stage_ms_mean": {
+      "normalise": 570,
+      "ocr": 766,
+      "classify": 2,
+      "extract": 176,
+      "resolve": 0,
+      "member": 0,
+      "fraud": 1,
+      "adjudicate": 0
+    }
+  }
+]
