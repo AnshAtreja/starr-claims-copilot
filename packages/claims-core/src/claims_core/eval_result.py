@@ -1,9 +1,16 @@
-"""The eval hook's status and result payloads (contract kept exactly; ARCHITECTURE section 10)."""
+"""The eval hook's status and result payloads (contract kept exactly; ARCHITECTURE section 10).
+`claim_type` came with the client's change request (CR-001)."""
 
 from collections.abc import Sequence
 from decimal import Decimal
 
-from claims_core.contract import EVAL_RESULT_FIELDS, Decision, EvalStatus, FraudFlag
+from claims_core.contract import (
+    EVAL_RESULT_FIELDS,
+    ClaimType,
+    Decision,
+    EvalStatus,
+    FraudFlag,
+)
 from claims_core.resolve import ClaimFacts
 
 # Claim lifecycle status -> what the eval hook reports (ARCHITECTURE section 4).
@@ -30,7 +37,12 @@ def json_number(value: Decimal) -> int | float:
 
 
 def eval_result(
-    facts: ClaimFacts, *, decision: Decision, payable: Decimal, flags: Sequence[FraudFlag]
+    facts: ClaimFacts,
+    *,
+    decision: Decision,
+    payable: Decimal,
+    flags: Sequence[FraudFlag],
+    claim_type: ClaimType,
 ) -> dict[str, object]:
     fields: dict[str, object] = {name: facts.value(name) for name in EVAL_RESULT_FIELDS}
     total = facts.value("total_billed")
@@ -40,4 +52,5 @@ def eval_result(
         "payable_amount": json_number(payable),
         "fields": fields,
         "fraud_flags": [flag.value for flag in flags],
+        "claim_type": claim_type.value,
     }

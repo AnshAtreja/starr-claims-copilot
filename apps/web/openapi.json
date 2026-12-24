@@ -1123,6 +1123,15 @@
     "title": "ClaimField",
     "description": "One value for the claim, chosen among what its documents say."
    },
+   "ClaimType": {
+    "type": "string",
+    "enum": [
+     "inpatient",
+     "daycare"
+    ],
+    "title": "ClaimType",
+    "description": "What kind of claim it is, as the client's change request names them (CR-001)."
+   },
    "ClauseAnswer": {
     "properties": {
      "question": {
@@ -1563,6 +1572,10 @@
       },
       "type": "array",
       "title": "Fraud Flags"
+     },
+     "claim_type": {
+      "$ref": "#/components/schemas/ClaimType",
+      "default": "inpatient"
      }
     },
     "type": "object",

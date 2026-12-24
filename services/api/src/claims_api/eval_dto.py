@@ -4,7 +4,7 @@ a URL, a data: URI or bare base64 string, or an object with a URL or base64 cont
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
-from claims_core.contract import Decision, EvalStatus, FraudFlag
+from claims_core.contract import ClaimType, Decision, EvalStatus, FraudFlag
 
 
 class FileObject(BaseModel):
@@ -45,6 +45,9 @@ class EvalResult(BaseModel):
     payable_amount: int | float  # rupees
     fields: EvalFields
     fraud_flags: list[FraudFlag]
+    # Added by the client's change request CR-001. A result stored before it has no type, and there
+    # was only one then.
+    claim_type: ClaimType = ClaimType.INPATIENT
 
 
 class EvalClaimStatus(BaseModel):

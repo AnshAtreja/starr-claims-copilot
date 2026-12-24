@@ -61,7 +61,7 @@ async def _process(job: Job, ctx: WorkerContext, claim_id: UUID) -> None:
     assert run.outcome is not None, "the adjudicate stage always produces an outcome"
     result = eval_result(
         run.facts, decision=run.outcome.decision, payable=run.outcome.payable,
-        flags=flags(run.signals),
+        flags=flags(run.signals), claim_type=run.outcome.claim_type,
     )  # fmt: skip
     facts = facts_to_json(run.facts, {key: str(page_id) for key, page_id in store.page_ids.items()})
     async with ctx.pool.connection() as conn:

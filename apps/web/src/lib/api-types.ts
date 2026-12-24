@@ -408,6 +408,12 @@ export interface components {
             /** Candidates */
             candidates: components["schemas"]["FieldCandidate"][];
         };
+        /**
+         * ClaimType
+         * @description What kind of claim it is, as the client's change request names them (CR-001).
+         * @enum {string}
+         */
+        ClaimType: "inpatient" | "daycare";
         /** ClauseAnswer */
         ClauseAnswer: {
             question: components["schemas"]["Question"];
@@ -544,6 +550,8 @@ export interface components {
             fields: components["schemas"]["EvalFields"];
             /** Fraud Flags */
             fraud_flags: components["schemas"]["FraudFlag"][];
+            /** @default inpatient */
+            claim_type: components["schemas"]["ClaimType"];
         };
         /**
          * EvalStatus

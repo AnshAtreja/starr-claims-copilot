@@ -84,6 +84,14 @@ CARD = (
     "Sum Insured: 5,00,000",
 )
 LETTER = ("CITY CARE HOSPITAL", "Please rest for three days")  # no word that the rules know
+PAPERS = (BILL, SUMMARY, CARD, LETTER)
+IN_2027 = tuple(tuple(row.replace("2026", "2027") for row in paper) for paper in PAPERS)
+# In and out on one day, in a bed that costs more than the Rs 5,000 a day of clause 4.1
+SAME_DAY = tuple(
+    tuple(row.replace("12/11/", "10/11/").replace("@ 2,000/day x 2 4,000", "@ 6,000/day x 1 6,000")
+          .replace("Total 5,500", "Total 7,500") for row in paper)
+    for paper in IN_2027
+)  # fmt: skip
 EXPECTED_FIELDS = {
     "patient_name": "Ravi Kumar",
     "admission_date": "2026-11-10",
@@ -109,18 +117,15 @@ class StandInOcr:
 
     engine = "stand-in"
 
-    def __init__(self) -> None:
-        self.calls = 0
+    def __init__(self, papers: tuple[tuple[str, ...], ...] = PAPERS) -> None:
+        self.papers, self.calls = papers, 0
 
     def read(self, image: bytes) -> OcrPage:
         self.calls += 1
         with Image.open(io.BytesIO(image)) as page:
             width, height = page.size
-        rows = next(
-            text
-            for text, limit in ((BILL, 1100), (SUMMARY, 1300), (CARD, 1500), (LETTER, 1700))
-            if width < limit
-        )
+        limits = (1100, 1300, 1500, 1700)
+        rows = next(t for t, limit in zip(self.papers, limits, strict=True) if width < limit)
         words: list[OcrWord] = []
         for line, text in enumerate(rows):
             x, y = 60, 80 + line * 60
@@ -179,11 +184,8 @@ async def queue_claim(
     return claim_id
 
 
-def test_the_eval_hook_returns_ready_with_the_contract_shape(
-    database_url: str, db: PoolFactory, tmp_path: Path
-) -> None:
-    settings = settings_for(database_url, tmp_path)
-    body = {
+def to_the_hook(*, network: bool) -> dict[str, Any]:
+    return {
         "claim_id": "CLM-T1",
         "policy_number": "SH-12345",
         "files": [
@@ -191,8 +193,14 @@ def test_the_eval_hook_returns_ready_with_the_contract_shape(
             {"name": "discharge.pdf", "content": base64.b64encode(SUMMARY_PDF).decode()},
             {"name": "card.pdf", "content": base64.b64encode(CARD_PDF).decode()},
         ],
-        "network": True,
+        "network": network,
     }
+
+
+def test_the_eval_hook_returns_ready_with_the_contract_shape(
+    database_url: str, db: PoolFactory, tmp_path: Path
+) -> None:
+    settings, body = settings_for(database_url, tmp_path), to_the_hook(network=True)
     with TestClient(create_app(settings)) as client:
         accepted = client.post("/api/eval/claims", json=body)
         assert accepted.status_code == 200
@@ -214,7 +222,11 @@ def test_the_eval_hook_returns_ready_with_the_contract_shape(
     payload = status.json()
     assert set(payload) == {"status", "result"}
     assert payload["status"] == "ready"
-    assert set(payload["result"]) == {"decision", "payable_amount", "fields", "fraud_flags"}
+    # The brief's four, and the one that CR-001 added
+    assert set(payload["result"]) == {
+        "decision", "payable_amount", "fields", "fraud_flags", "claim_type",
+    }  # fmt: skip
+    assert payload["result"]["claim_type"] == "inpatient"
     assert payload["result"]["fields"] == EXPECTED_FIELDS
     # Smart plan, 1% of Rs 5,00,000 = Rs 5,000 a day; the Rs 2,000 room is within it
     assert payload["result"]["decision"] == "approve"
@@ -243,6 +255,51 @@ def test_the_eval_hook_returns_ready_with_the_contract_shape(
             assert draft["adjudication_id"] == str(row["id"])
 
     asyncio.run(stored())
+
+
+@pytest.mark.parametrize(
+    ("papers", "network", "expected"),
+    [
+        (IN_2027, True, ("approve", 5500, "inpatient")),
+        (IN_2027, False, ("partial", 4675, "inpatient")),  # less 15%
+        (SAME_DAY, True, ("approve", 7500, "daycare")),  # no room limit
+        (SAME_DAY, False, ("partial", 6375, "daycare")),
+        (PAPERS, False, ("approve", 5500, "inpatient")),  # admitted in 2026: as before
+    ],
+)
+def test_the_hook_follows_the_rules_of_the_admission_date(
+    database_url: str, db: PoolFactory, tmp_path: Path, papers: Any, network: bool,
+    expected: tuple[str, int, str],
+) -> None:  # fmt: skip
+    settings = settings_for(database_url, tmp_path)
+
+    async def work() -> None:
+        async with db() as pool:
+            await work_one_job(settings, pool, StandInOcr(papers))
+
+    with TestClient(create_app(settings)) as client:
+        accepted = client.post("/api/eval/claims", json=to_the_hook(network=network)).json()
+        asyncio.run(work())
+        result = client.get(urlsplit(accepted["status_url"]).path).json()["result"]
+    assert (result["decision"], result["payable_amount"], result["claim_type"]) == expected
+
+
+def test_a_result_from_before_there_were_claim_types_can_still_be_read(
+    database_url: str, db: PoolFactory, tmp_path: Path
+) -> None:
+    settings = settings_for(database_url, tmp_path)
+
+    async def finished_by_the_version_before() -> None:
+        async with db() as pool:
+            await work_one_job(settings, pool, StandInOcr())
+            async with pool.connection() as conn:
+                await conn.execute("update claims set result = result - 'claim_type'")
+
+    with TestClient(create_app(settings)) as client:
+        accepted = client.post("/api/eval/claims", json=to_the_hook(network=True)).json()
+        asyncio.run(finished_by_the_version_before())
+        result = client.get(urlsplit(accepted["status_url"]).path).json()["result"]
+    assert (result["claim_type"], result["payable_amount"]) == ("inpatient", 5500)
 
 
 def test_the_same_request_is_a_new_claim_later_and_another_try_after_a_failure(
