@@ -20,7 +20,7 @@ export function PageTabs({ pages, current, onTurn }: Props) {
   }, [current]);
 
   return (
-    <div ref={file} className="shrink-0 px-4 py-3">
+    <div ref={file} className="min-w-0">
       <Segmented label="Pages" value={current} options={options} onChange={onTurn} />
     </div>
   );

@@ -25,19 +25,9 @@ export function PageViewer({ claim }: { claim: DraftedClaim }) {
   if (!page) return <p className="p-6">This claim has no pages.</p>;
   return (
     <section aria-label="Papers" className="flex h-full flex-col">
-      <PageTabs pages={claim.pages} current={page.id} onTurn={turnTo} />
-      <div className="relative min-h-0 grow">
-        <div
-          ref={frame}
-          className="absolute inset-0 overflow-auto border-t bg-secondary p-3 sm:p-5"
-        >
-          <PageImage claim={claim} page={page} zoom={zoom} mark={mark} />
-        </div>
-        <div
-          role="group"
-          aria-label="Zoom"
-          className="absolute right-6 bottom-4 flex gap-1 rounded-lg border bg-popover p-1 shadow-md"
-        >
+      <div className="flex items-center justify-between gap-3 px-4 py-3">
+        <PageTabs pages={claim.pages} current={page.id} onTurn={turnTo} />
+        <div role="group" aria-label="Zoom" className="flex">
           <ZoomButton
             name="Zoom out"
             icon={ZoomOutIcon}
@@ -51,6 +41,12 @@ export function PageViewer({ claim }: { claim: DraftedClaim }) {
             onZoom={setZoom}
           />
         </div>
+      </div>
+      <div
+        ref={frame}
+        className="relative min-h-0 grow overflow-auto border-t bg-secondary p-3 sm:p-5"
+      >
+        <PageImage claim={claim} page={page} zoom={zoom} mark={mark} />
       </div>
       <PageInEnglish page={page} />
       {page.copy_of && (
@@ -86,7 +82,8 @@ function ZoomButton({ name, icon: Icon, to, onZoom }: ZoomButtonProps) {
 }
 
 /** Scrolls the frame, and only the frame, until the mark is in its middle. Of a mark that is wider
- * than the frame, the end shows: on a bill that is where the amount is. */
+ * than the frame, the end shows: on a bill that is where the amount is. The offsets are measured from
+ * the paper and from the frame, which are `relative` for that. */
 function centre(frame: HTMLElement, mark: HTMLElement) {
   const paper = mark.offsetParent as HTMLElement | null;
   const over = mark.offsetWidth - frame.clientWidth;
