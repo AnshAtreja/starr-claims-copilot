@@ -2,6 +2,34 @@
 
 Notable changes, newest first. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased: papers in Hindi
+
+### Added
+- Bills and discharge summaries in Hindi, also written by hand. Two models copy each page, and code compares the
+  two copies. Digits, months and dates are read by code. Every other word is checked with our own list of
+  hospital words, so a model's translation never decides alone what is paid (ADR-0017).
+- The workbench shows every value in English, with the words on the page under it. "This page in English" opens
+  the whole page line by line, and each line leads to its place on the paper.
+- Where the two models read an amount differently, the one that makes the bill add up is shown, with the mark
+  "Compare with the page". If they differ on one number of a page, all numbers on it have the mark.
+- If the two models do not agree on the total of a bill in Hindi, the claim is a question for an officer.
+- The fraud checks take a date, an amount or an age from a page in Hindi only if the two models read every number
+  of that page alike. On a page that is hard to read they can make the same mistake, and it must accuse nobody.
+- `LLM_ROUTE_READ_HINDI`: which model reads a page in Hindi the second time. A page in English costs what it did.
+- Migration `0011_hindi.sql`, which only adds to the database.
+- `make eval-hindi` tries seven made-up claims with 13 pages in Hindi, with this and without it. With real models
+  all seven end as they should. With `ARGS="--bad-photos"` the pages are bad phone photos: all seven decisions are
+  right, one amount of a claim that is a question is wrong, and no wrong value is shown as sure.
+
+### Changed
+- A value to look at now says "Compare with the page" instead of "Hard to read, please check". Often the page can
+  be read very well, and it is two papers that disagree. Lines of the bill can have the mark too.
+- A bill that adds up confirms its own reading only if OCR read its total too. On the claims pack OCR always did.
+
+### Fixed
+- A patient's name in Hindi no longer counts as another name than the same one in Latin letters on the ID card.
+  Before, a claim whose papers give the name in Hindi letters was flagged for it.
+
 ## Unreleased: ask about a claim
 
 ### Added

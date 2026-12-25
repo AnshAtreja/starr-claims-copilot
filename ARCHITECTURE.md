@@ -106,9 +106,9 @@ persists its output, so a retry resumes after the last completed stage. Pages ar
 concurrently inside a stage (bounded semaphore), every stage writes a `stage_runs` row (timings
 for the latency metrics), and every decision writes an audit event.
 
-Built by 22 Dec: 1-7 in Phase 1 (dedupe is done inside resolve), 8 and 10 in Phase 2 (the member
+Built by 22 Dec: 1-5 and 7 in Phase 1, 8 and 10 in Phase 2 (the member
 snapshot is saved with the adjudication it was used for), 9 in Phase 3, the core lookup of stage 8
-in Phase 4, uploads from the workbench in stage 1 in Phase 5. A retried claim
+in Phase 4, uploads from the workbench in stage 1 in Phase 5. Stage 6 came in Phase 8. A retried claim
 reloads its pages, OCR words, page types and readings from Postgres and runs only what is missing
 (`services/worker/src/claims_worker/checkpoint.py`). The worker extends its job lease with a
 heartbeat while a claim runs, and every lease carries a fencing token, so a worker that lost its
@@ -121,8 +121,8 @@ lease can no longer complete or fail the job.
 | 3 | ocr | Tesseract words with boxes, confidences and line numbers | - | `pages.ocr` | page hash + engine version |
 | 4 | classify | Keyword and layout rules → bill / discharge / prescription / ID / lab / other; LLM only when unsure; when none answers, the rules' best guess with a note for the officer | fallback | `pages.doc_type` | page hash + classifier version |
 | 5 | extract | Vision LLM with a per-type JSON schema; each value grounded to OCR boxes. Code, not a model, looks for the words "day care" on the discharge summary | yes | `extracted_fields`, `line_items` | model + prompt version + image hash |
-| 6 | dedupe | Duplicate pages inside the claim excluded from totals | - | `pages.duplicate_of` | deterministic |
-| 7 | resolve | One value per field across documents, with candidates, chosen source and reason | - | resolved facts | deterministic |
+| 6 | hindi | A page from which the model copied Hindi is read again by a second model. Code compares the two copies and checks their English with our own word list, so the later stages see English values (ADR-0017) | only for Hindi | the same rows, in English and as written; `pages.hindi_lines` | model + prompt version + image hash |
+| 7 | resolve | Duplicate pages set aside, then one value per field across documents, with candidates, chosen source and reason | - | `pages.duplicate_of`, resolved facts | deterministic |
 | 8 | member | The core's record of the policy: plan, sum insured, DOB, first policy start date; the ID card when the core does not answer. An unknown policy, or another person's, is a problem for an officer | - | `adjudications.member` | policy no |
 | 9 | fraud | Register the claim's bills and find them in earlier claims; four detectors → signals with evidence. Runs before the decision, which a signal turns into `query` | - | `bill_register`, `fraud_signals` | claim + the bill's position in it |
 | 10 | adjudicate | Bill lines → policy categories by the wording table, or by the LLM with a verified clause citation; rules engine → payable per line with steps and citations; draft decision. Whether the hospital is in the network: as the sender or an officer said, else as known for this hospital | fallback | `adjudications`, `adjudication_lines`, claim status `ready` | inputs hash + ruleset and wording versions |
@@ -157,9 +157,19 @@ lease can no longer complete or fail the job.
   0.60 (the OCR value is kept as the alternative); OCR only, OCR confidence x 0.8. A bill that
   fails a check (lines vs total, room rate x days, unreadable amount) is re-read on the
   `reread_page` route, and the re-read is kept only if it leaves fewer problems.
+- **Pages in Hindi (Phase 8, ADR-0017):** OCR reads no Hindi, so a second model takes its place as the second
+  reader. Both models copy the page as it stands. A value is sure (0.80) when both copied the same words and code
+  knows what they mean, else it is one to compare with the page (0.60). Code reads the digits and the months by
+  itself, spells names by their sound (as the ID card does, if that sounds the same), and checks every other word
+  against our own list, `rulesets/hindi-2026.1.yaml`: where the list knows a word, a model that says something
+  else is overruled. Where the two read an amount differently, the one that makes the bill add up is taken, and it
+  stays marked. If they differ on one number of a page, every number on it is marked, and the fraud checks use none
+  of them. If they do not agree on the bill's total, the claim is a question. Without a second model, all of the
+  page's Hindi is marked for the officer.
 - **What an officer is asked to check:** a value below 0.70 is pointed out in the workbench, with
   the page beside it. A bill whose lines add up to its printed total confirms its own reading, so
   the total billed is as sure as a value on which both readers agree, even if OCR misread a line.
+  OCR must have read that total too: a model can misread a line and the total to match (ADR-0017).
 
 ## 7. Adjudication
 
@@ -192,17 +202,17 @@ answer, or was not asked (the evals without `--core`), rules 2 and 3 record a no
 instead of guessing.
 
 **Decision:** `reject` when an eligibility rule fails (payable 0), whatever the rules left open
-about the rest of the claim, unless the documents themselves are in doubt; `query` when the documents
-are inconsistent (clause 7.4: lines do not add up to the total, discharge before admission, room
-line not rate × days, two copies of a bill differ), when the core system does not know the policy
-or has it under another person's name, or when something needs an officer (a line the
-rules could not place, a clause question not settled, an unreadable amount); the payable is
-still computed so the officer sees it. Otherwise `approve` when the payable is at least 95% of
-billed (calibrated on the gold set, set in the ruleset), else `partial`. A claim whose plan neither
-the core nor the ID card gives is `query` with nothing computed. Reasons follow the insurer's
-wording: why the claim is queried, then what set the amount ("Cataract sub-limit INR 30,000 (clause
-4.3); Co-pay 20% (clause 6.1)", or "Payable as per policy"). Between the two, a claim admitted from 2027
-says what type it is, and why.
+about the rest of the claim, unless the documents themselves are in doubt; `query` when the
+documents are inconsistent (clause 7.4: lines do not add up to the total, discharge before
+admission, room line not rate × days, two copies of a bill differ), when the core system does not
+know the policy or has it under another person's name, or when something needs an officer (a line
+the rules could not place, a clause question not settled, an unreadable amount, the total of a bill
+in Hindi that two readers did not read alike); the payable is still computed so the officer sees it.
+Otherwise `approve` when the payable is at least 95% of billed (calibrated on the gold set, set in
+the ruleset), else `partial`. A claim whose plan neither the core nor the ID card gives is `query`
+with nothing computed. Reasons follow the insurer's wording: why the claim is queried, then what set
+the amount ("Cataract sub-limit INR 30,000 (clause 4.3); Co-pay 20% (clause 6.1)", or "Payable as
+per policy"). Between the two, a claim admitted from 2027 says what type it is, and why.
 
 **Worked example (CLM003, Smart Health, sum insured ₹10,00,000):** the room is charged at
 ₹18,000/day for 6 days against a limit of 1% of sum insured = ₹10,000/day. Room ₹1,08,000 →
@@ -253,6 +263,8 @@ The hard part is telling an altered document from a misread one. CLM008's bill p
 lines worth ₹57,250: one digit, which a reader could also get wrong. So a signal is raised only
 when a misread cannot explain it (ADR-0009). Every page is read twice, by the vision model and by
 OCR; for amounts, dates and ages, no choice between the two readings may make the document right.
+A page in Hindi is read twice by models, and where it is hard to read they misread alike. So its
+numbers count only if both read every number on it the same (ADR-0017).
 
 | Signal | Raised when | Not raised when |
 |---|---|---|
@@ -387,6 +399,9 @@ cookie never leaves the site.
   A quote leads to its place on the page, and the clauses that the quoted working names can be opened under
   the answer. An answer changes nothing about the claim, and it is marked when the draft has been worked out
   again since.
+- **Papers in Hindi (Phase 8, ADR-0017):** a value read from Hindi stands in English with the words on the page
+  under it, on the claim and on every line of the bill. "This page in English" opens a translation of the whole
+  page, and each of its lines leads to its place on the paper.
 - **History:** the claim's audit trail in words, each entry checked against its hash. A supervisor
   can check the whole chain.
 - **Metrics:** section 14.
@@ -396,7 +411,7 @@ not, blue asks, amber warns. The words beside an icon always say the same. Scann
 both looks, and highlighter yellow means one thing: a value was read here. The controls are our own
 copies of shadcn/ui's (ADR-0012).
 
-The app decides nothing: amounts, reasons, flags and "hard to read" marks are shown as the API sent
+The app decides nothing: amounts, reasons, flags and "compare with the page" marks are shown as the API sent
 them. Its types are generated from the API's OpenAPI schema (`make web-types`), a test fails when
 the committed schema is out of date, and CI fails when the types are. Server state lives in TanStack
 Query, which asks again while something is still moving (a claim being read, a decision on its way
@@ -431,9 +446,9 @@ erDiagram
 |---|---|
 | `claims` | One row per claim: external id, policy no, source (upload, eval hook, seed), claim type, network flag and who said it, status, progress; the draft an officer works from (decision, payable, reasons, the adjudication behind it); who opened it for review, and when |
 | `claim_files` | Originals: name, source URL, SHA-256, MIME, size, storage key |
-| `pages` | Rendered pages: image key, size, SHA-256, OCR words with boxes (JSONB) and engine, doc type, classifier, reader, duplicate-of |
+| `pages` | Rendered pages: image key, size, SHA-256, OCR words with boxes (JSONB) and engine, doc type, classifier, reader, duplicate-of; for a page in Hindi, its lines with their English and boxes |
 | `extracted_fields` | Field values per page: raw and normalised value, confidence, method, box, LLM call id |
-| `line_items` | Bill lines: description, amount, category, category method and clause, confidence, box |
+| `line_items` | Bill lines: description, the words on the page when they are not English, amount, category, category method and clause, confidence, box |
 | `adjudications` | One row per distinct claim, inputs hash, ruleset version and wording version: member snapshot (plan, sum insured, age at admission, first policy start, each with its source), clause answers and how each was settled, billed, payable, decision, reasons, clauses, claim-level steps, findings |
 | `adjudication_lines` | Per line: page and position, description, category with its source and citation, billed, payable, ordered steps `{rule_id, clause_id, note, before, after}` |
 | `fraud_signals` | Per signal: code, detector version, reason, evidence (JSONB: label, value, page, field) |
@@ -534,6 +549,7 @@ whichever process starts first.
 |---|---|---|---|
 | Queue | Postgres `SKIP LOCKED` | Redis/RQ, Celery, Kafka, SQS | Enqueue in the same transaction as state; one less system; ample for this volume |
 | Extraction | Vision LLM + OCR grounding | OCR + regex; LLM only | Regex breaks on photos and handwriting; LLM-only gives no pixel-level provenance |
+| Pages in Hindi | Two models copy, code compares and translates with our own list | One model that gives English; OCR for Hindi | A translation would decide what is paid, and nobody could check it (ADR-0017) |
 | Model access | One gateway, a `provider:model` route per task | One vendor's SDK; a hosted router | Price is set by tier and residency by provider; fallbacks ride out outages; evals compare routes (ADR-0008) |
 | Adjudication | Deterministic engine, LLM for semantic mapping | LLM computes the amount | Money must be reproducible, testable and auditable |
 | Fraud signals | Rules over two independent readings; a signal only asks for an officer | A fraud score; asking a model "is this fraud?" | Explainable and reproducible; a misread digit accuses no one (ADR-0009) |
