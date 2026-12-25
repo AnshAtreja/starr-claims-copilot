@@ -80,6 +80,14 @@
   }
 }
 
+/* A claim's papers stand beside its working on a wide screen, and on a phone or tablet held sideways:
+ * there is no height to put one above the other. */
+@custom-variant beside {
+  @media (width >= 64rem), (width >= 40rem) and (orientation: landscape) {
+    @slot;
+  }
+}
+
 @layer base {
   /* As the computer is set, unless the officer has chosen (lib/theme.ts). */
   html {
@@ -98,11 +106,12 @@
     font-family: var(--font-sans);
     -webkit-text-size-adjust: 100%;
     --top-bar: 3.5rem;
-    --papers: 42dvh; /* of a claim, above its working when the window is narrow */
+    --papers: 42dvh; /* of a claim, where they stand above its working */
     scroll-padding-block: 6rem 10rem; /* what has the focus stays clear of the fixed bars */
     &:has([data-papers]) {
-      @media (width < 64rem) {
-        scroll-padding-top: calc(var(--papers) + 1rem);
+      scroll-padding-top: calc(var(--papers) + 1rem);
+      @variant beside {
+        scroll-padding-top: 6rem;
       }
     }
   }

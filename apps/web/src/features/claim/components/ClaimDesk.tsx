@@ -13,7 +13,8 @@ import { History } from "./History";
 import { HospitalNetwork } from "./HospitalNetwork";
 import { PageViewer } from "./PageViewer";
 
-/** The papers on the left, the working on the right, and the decision always at hand below it. */
+/** The papers on the left, the working on the right, and the decision always at hand below it. Where
+ * there is no room for both side by side, the papers stay in sight above the working. */
 export function ClaimDesk({ claim }: { claim: DraftedClaim }) {
   const form = useDecisionForm(claim);
   const firstPage = claim.pages.find((page) => page.doc_type === "bill") ?? claim.pages[0];
@@ -21,10 +22,10 @@ export function ClaimDesk({ claim }: { claim: DraftedClaim }) {
   const isAsking = claim.network === null && !claim.decision;
   return (
     <SpotlightProvider firstPage={firstPage?.id ?? null}>
-      <div className="lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <div className="beside:grid beside:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <div
           data-papers
-          className="sticky top-0 z-10 h-(--papers) border-b bg-background lg:top-(--top-bar) lg:h-[calc(100dvh-var(--top-bar))] lg:border-r lg:border-b-0"
+          className="sticky top-0 z-10 h-(--papers) border-b bg-background lg:top-(--top-bar) lg:h-[calc(100dvh-var(--top-bar))] beside:border-r beside:border-b-0 beside:max-lg:h-dvh"
         >
           <PageViewer claim={claim} />
         </div>
