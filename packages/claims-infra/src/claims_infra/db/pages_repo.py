@@ -12,7 +12,14 @@ from psycopg.types.json import Jsonb
 from claims_core.contract import DocType
 from claims_core.ocr import OcrPage
 from claims_core.readings import FieldReading, LineItem, Method, PageReading
-from claims_infra.db.codec import box_from_list, box_to_list, ocr_from_json, ocr_to_json
+from claims_infra.db.codec import (
+    box_from_list,
+    box_to_list,
+    lines_from_json,
+    lines_to_json,
+    ocr_from_json,
+    ocr_to_json,
+)
 
 type Conn = AsyncConnection[dict[str, Any]]
 
@@ -97,13 +104,16 @@ async def save_reading(
         for position, item in enumerate(reading.line_items):
             await conn.execute(
                 "insert into line_items (page_id, position, description, raw_amount, amount,"
-                " method, confidence, box, alternative)"
-                " values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                " method, confidence, box, alternative, written)"
+                " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (page_id, position, item.description, item.raw_amount, item.amount,
-                 item.method.value, item.confidence, box_to_list(item.box), item.alternative),
+                 item.method.value, item.confidence, box_to_list(item.box), item.alternative,
+                 item.written),
             )  # fmt: skip
+        lines = lines_to_json(reading.lines)
         await conn.execute(
-            "update pages set read_by = %s, notes = %s where id = %s", (read_by, notes, page_id)
+            "update pages set read_by = %s, notes = %s, hindi_lines = %s where id = %s",
+            (read_by, notes, Jsonb(lines) if lines else None, page_id),
         )
 
 
@@ -126,7 +136,7 @@ async def _stored(conn: Conn, row: dict[str, Any]) -> StoredPage:
     doc_type = DocType(row["doc_type"]) if row["doc_type"] else None
     reading = None
     if row["read_by"] and doc_type is not None:
-        reading = await _reading(conn, row["id"], row["page_key"], doc_type)
+        reading = await _reading(conn, row, doc_type)
     return StoredPage(
         id=row["id"], file_id=row["file_id"], page_index=row["page_index"],
         page_key=row["page_key"], image_key=row["image_key"], width=row["width"],
@@ -137,20 +147,21 @@ async def _stored(conn: Conn, row: dict[str, Any]) -> StoredPage:
     )  # fmt: skip
 
 
-async def _reading(conn: Conn, page_id: UUID, page_key: str, doc_type: DocType) -> PageReading:
-    cursor = await conn.execute("select * from extracted_fields where page_id = %s", (page_id,))
+async def _reading(conn: Conn, page: dict[str, Any], doc_type: DocType) -> PageReading:
+    cursor = await conn.execute("select * from extracted_fields where page_id = %s", (page["id"],))
     fields = {
         r["name"]: FieldReading(r["name"], r["raw"], r["value"], Method(r["method"]),
                                 r["confidence"], box_from_list(r["box"]), r["alternative"])
         for r in await cursor.fetchall()
     }  # fmt: skip
     cursor = await conn.execute(
-        "select * from line_items where page_id = %s order by position", (page_id,)
+        "select * from line_items where page_id = %s order by position", (page["id"],)
     )
     items = tuple(
         LineItem(r["description"], r["raw_amount"], Decimal(r["amount"]) if r["amount"] is not None
                  else None, Method(r["method"]), r["confidence"], box_from_list(r["box"]),
-                 r["alternative"])
+                 r["alternative"], r["written"])
         for r in await cursor.fetchall()
     )  # fmt: skip
-    return PageReading(page_key, doc_type, fields, items)
+    lines = lines_from_json(page["hindi_lines"])
+    return PageReading(page["page_key"], doc_type, fields, items, lines)

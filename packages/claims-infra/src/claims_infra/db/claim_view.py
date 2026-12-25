@@ -14,8 +14,8 @@ type Row = dict[str, Any]
 class ClaimRecord:
     claim: Row
     pages: list[Row]  # in the order received
-    fields: list[Row]  # where each printed field is
-    items: list[Row]  # where each bill line is
+    fields: list[Row]  # where each printed field is, and its words
+    items: list[Row]  # where each bill line is, how sure it is, and its words if not English
     adjudication: Row | None  # none: no ruleset applied, or not there yet
     lines: list[Row]
     signals: list[Row]
@@ -37,14 +37,20 @@ async def load_claim_record(conn: Conn, claim_id: UUID) -> ClaimRecord | None:
         await _all(
             conn,
             "select p.id, p.page_index, p.doc_type, p.width, p.height, p.duplicate_of, p.read_by,"
-            " p.notes, f.name as file from pages p join claim_files f on f.id = p.file_id"
+            " p.notes, p.hindi_lines, f.name as file"
+            " from pages p join claim_files f on f.id = p.file_id"
             " where p.claim_id = %s order by f.position, p.page_index",
             claim_id,
         ),
-        await _all(conn, f"select x.page_id, x.name, x.box from extracted_fields x {on_claim}",
-                   claim_id),
-        await _all(conn, f"select x.page_id, x.position, x.box from line_items x {on_claim}",
-                   claim_id),
+        await _all(
+            conn, f"select x.page_id, x.name, x.box, x.raw from extracted_fields x {on_claim}",
+            claim_id,
+        ),
+        await _all(
+            conn, "select x.page_id, x.position, x.box, x.written, x.confidence"
+            f" from line_items x {on_claim}",
+            claim_id,
+        ),
         await _one(conn, "select * from adjudications where id = %s", claim["adjudication_id"]),
         await _all(
             conn,

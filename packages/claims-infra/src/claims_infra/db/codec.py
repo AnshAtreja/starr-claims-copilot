@@ -1,8 +1,10 @@
 """Domain objects to and from the JSON stored in Postgres (OCR words, resolved facts)."""
 
+from collections.abc import Sequence
 from typing import Any
 
 from claims_core.ocr import Box, OcrPage, OcrWord
+from claims_core.readings import WrittenLine
 from claims_core.resolve import ClaimFacts
 
 
@@ -12,6 +14,21 @@ def box_to_list(box: Box | None) -> list[int] | None:
 
 def box_from_list(values: list[int] | None) -> Box | None:
     return Box(*values) if values else None
+
+
+def lines_to_json(lines: Sequence[WrittenLine]) -> list[dict[str, Any]] | None:
+    """The lines of a page in Hindi; None for any other page."""
+    return [
+        {"written": line.written, "english": line.english, "box": box_to_list(line.box)}
+        for line in lines
+    ] or None
+
+
+def lines_from_json(data: list[dict[str, Any]] | None) -> tuple[WrittenLine, ...]:
+    return tuple(
+        WrittenLine(line["written"], line["english"], box_from_list(line["box"]))
+        for line in data or ()
+    )
 
 
 def ocr_to_json(page: OcrPage) -> dict[str, Any]:
