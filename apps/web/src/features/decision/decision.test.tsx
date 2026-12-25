@@ -1,5 +1,5 @@
 import { screen, waitFor } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import type { Claim } from "@/features/claim/types";
 import { openApp } from "@/test/app";
 import {
@@ -171,4 +171,17 @@ test("a decision can be changed, and names the one it replaces", async () => {
     amount: null,
     replaces: "dec11111-1111-4111-8111-111111111111",
   });
+});
+
+test("a form that ends below the window's edge is moved up, so that its buttons show", async () => {
+  const { user } = open(CLAIM);
+  const other = await screen.findByRole("button", { name: "Decide otherwise" });
+  const scrollBy = vi.fn();
+  vi.stubGlobal("scrollBy", scrollBy);
+  const size = vi.spyOn(Element.prototype, "getBoundingClientRect");
+  onTestFinished(() => size.mockRestore());
+  size.mockReturnValue({ bottom: window.innerHeight + 240 } as DOMRect);
+  await user.click(other);
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible();
+  expect(scrollBy).toHaveBeenCalledExactlyOnceWith(0, 240);
 });

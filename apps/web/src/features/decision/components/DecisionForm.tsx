@@ -18,7 +18,14 @@ export function DecisionForm({ form }: { form: Form }) {
   const { choice, change, error } = form;
   const limit = useSession().data?.limit;
   const first = useRef<HTMLElement>(null);
-  useEffect(() => first.current?.focus(), []); // it has just opened, on the officer's request
+
+  // It has just opened, on the officer's request. On a phone it can be higher than what the papers
+  // leave free, and its buttons must not be below the edge.
+  useEffect(() => {
+    first.current?.focus();
+    const end = first.current?.closest("section")?.getBoundingClientRect().bottom ?? 0;
+    if (end > window.innerHeight) window.scrollBy(0, end - window.innerHeight);
+  }, []);
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
