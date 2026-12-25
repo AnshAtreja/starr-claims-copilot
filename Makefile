@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 .PHONY: help install lint fmt typecheck test check data seed claims up down logs api worker web web-check \
 	web-types user core-mock core-sync reconcile core-check submit images deploy live-secrets eval eval-live \
-	eval-wording eval-change eval-chat eval-hindi llm-check llm-smoke
+	eval-wording eval-change eval-chat eval-hindi eval-check llm-check llm-smoke
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -25,7 +25,7 @@ typecheck: ## mypy (strict)
 test: ## pytest
 	uv run pytest
 
-check: lint typecheck test web-check ## Everything CI runs
+check: lint typecheck test eval-check web-check ## Everything CI runs, but for the containers
 
 data: ## Put the claims pack in data/raw (FROM=<dir> copies a local copy instead of downloading)
 	uv run python scripts/fetch_claims_pack.py $(if $(FROM),--from $(FROM),)
@@ -80,7 +80,7 @@ core-check: ## Call the core that .env chooses and show its replies, masked (SUB
 submit: ## Send one pack claim to the local eval hook and wait (CLAIM=CLM001)
 	uv run python scripts/submit_claim.py $(CLAIM)
 
-eval: ## Run the evals and write a report to evals/reports/ (replays recorded model answers: free)
+eval: ## Score the claims pack and write a report to evals/reports/ (free: replays what models answered here)
 	uv run python -m claims_evals.run $(ARGS)
 
 images: ## Build the two images that infra/compose.yaml runs (docs/deployment/on-prem.md)
@@ -107,6 +107,9 @@ eval-chat: ## Ask the chat questions with known answers about made-up claims (re
 
 eval-hindi: ## Try made-up claims whose papers are in Hindi (replays: free)
 	uv run python -m claims_evals.hindi $(ARGS)
+
+eval-check: ## Make the reports on made-up claims again and compare them with the repo's (free, no key)
+	uv run python -m claims_evals.repeat
 
 llm-check: ## Check LLM keys, routes, prices and model ids (free calls only)
 	uv run python -m claims_infra.llm.check

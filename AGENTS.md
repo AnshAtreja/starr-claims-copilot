@@ -57,11 +57,12 @@ packages/claims-infra/   Adapters: Postgres, job queue, storage, OCR, LLM gatewa
 services/api/            FastAPI HTTP layer (thin): routes, auth, DTOs, eval hook
 services/worker/         Job runner: claim pipeline stages, core-sync outbox, reconciliation
 services/core-mock/      Mock of the insurer's SOAP core (sessions, 2-6 s latency, faults) for dev and tests
-evals/                   Eval runner, our fraud labels, committed reports
+rulesets/                The plans' rules by year, the policy's clauses, the word lists (versioned YAML)
+evals/                   Eval runners, our labels, recorded model answers about made-up claims, committed reports
 docs/                    Discovery, rollout, ADRs, change requests, runbooks
 infra/                   The images, the Compose file and script for a server, and the AWS set-up (infra/aws/)
 scripts/                 Developer scripts (data fetch, seeding)
-tests/architecture/      Import-boundary tests that enforce the rules below
+tests/                   End-to-end tests; tests/architecture/ enforces the import rules below
 ```
 
 Dependency direction (enforced by `tests/architecture/`):
@@ -170,6 +171,10 @@ from the OpenAPI schema.
   `make eval-wording` as well. After a change to the chat's prompt, its route, its check or the working it
   quotes, run `make eval-chat`. After a change to the prompt for Hindi, its route, the word list or the
   comparison of names, run `make eval-hindi`.
+- `make eval-check` (part of `make check`, and a job in CI) makes the reports on made-up claims again from the
+  answers in `evals/recorded/` and fails when one comes out different. So a change that touches them brings its
+  new answers and its new report in the same commit. Answers about the claims pack are never committed: they
+  repeat what its documents say.
 
 ## 8. Git and documentation
 
@@ -180,7 +185,7 @@ from the OpenAPI schema.
 - Never commit secrets, `.env` files, raw claim documents (`data/raw/`) or anything listed in
   `.git/info/exclude`.
 - **A push to `main` goes live** once CI has passed (ADR-0014). Run `make check` before it, and `make eval`
-  where section 7 asks for it: CI has no claims pack, so it cannot see a loss of accuracy.
+  where section 7 asks for it: CI has no claims pack, so it cannot see a loss of accuracy on it.
 - Update `CHANGELOG.md` for user-visible changes, `ARCHITECTURE.md` when components or the data
   model change, and add an ADR in `docs/adr/` for significant decisions.
 
@@ -197,7 +202,7 @@ from the OpenAPI schema.
 | Task | Command |
 |---|---|
 | Install everything (Python workspace, web app) | `make install` |
-| Lint, format check, types, tests, for Python and the web app | `make check` |
+| Lint, format check, types, tests and the reports on made-up claims, for Python and the web app | `make check` |
 | Auto-format | `make fmt` |
 | Get the claims pack into `data/raw/` | `make data` |
 | Run the stack | `make up` / `make down` |
@@ -206,6 +211,7 @@ from the OpenAPI schema.
 | Run the mock core, and the process that delivers decisions to the core | `make core-mock`, `make core-sync` |
 | Compare our decisions with the core's | `make reconcile` |
 | Evals on the claims pack; the adjudication models on made-up wording; change request CR-001, the chat and papers in Hindi on made-up claims | `make eval`; `make eval-wording`; `make eval-change`; `make eval-chat`; `make eval-hindi` |
+| Make the reports on made-up claims again and compare them with the repo's (free, no key) | `make eval-check` |
 | Build the containers for a server; score the live link | `make images`; `make eval-live URL=https://...` |
 | Put a version on the live link: push to `main`, or from a laptop | `git push`; `make deploy` |
 | Stop or start deploying at every push | `gh variable set DEPLOY_ON_PUSH --body false` (or `true`) |
