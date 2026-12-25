@@ -1,0 +1,1 @@
+{"json_text": "{\n  \"member_name\": \"Jatin Oberoi\",\n  \"policy_number\": \"TEST-NET-4\",\n  \"plan\": \"Starr Family Floater\",\n  \"dob\": \"1988-12-14\",\n  \"sum_insured\": \"Rs 500,000\"\n}", "usage": {"input_tokens": 1218, "output_tokens": 77, "cached_input_tokens": 0}, "latency_ms": 1646, "stop": "end"}

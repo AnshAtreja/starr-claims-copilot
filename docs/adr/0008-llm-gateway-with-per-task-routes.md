@@ -73,7 +73,9 @@ against tying the system to one vendor or one model:
 
 ## Consequences
 - Changing a vendor or a tier is a settings change. Evals replay recorded replies, so two
-  configurations can be compared on field F1, payable error, decision accuracy and ₹ per claim.
+  configurations can be compared on field F1, payable error, decision accuracy and ₹ per claim. Since
+  25 Dec the replies about made-up claims are in the repo (`evals/recorded/`), so anyone can make those
+  reports again without a key. Those about the claims pack are not: they repeat what its documents say.
 - Money, dates, limits, decisions and fraud checks never depend on the model (ADR-0001). A
   provider change can only change what was read, and that is exactly what the evals measure.
 - Citations stay provider-neutral: every quoted clause is checked against the local clause index.

@@ -1,0 +1,1 @@
+{"json_text": "{\n  \"member_name\": \"Dilip Wadhwa\",\n  \"policy_number\": \"TEST-DAY-2\",\n  \"plan\": \"Starr Smart Health\",\n  \"dob\": \"1974-08-23\",\n  \"sum_insured\": \"500,000\"\n}", "usage": {"input_tokens": 1218, "output_tokens": 75, "cached_input_tokens": 0}, "latency_ms": 1471, "stop": "end"}

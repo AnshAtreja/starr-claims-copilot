@@ -1,0 +1,1 @@
+{"json_text": "{\n  \"lines\": [\n    {\n      \"line\": 1,\n      \"category\": \"implants\",\n      \"item\": null,\n      \"clause_id\": \"4.2\",\n      \"quote\": \"implants\",\n      \"confidence\": 1.0\n    }\n  ]\n}", "usage": {"input_tokens": 414, "output_tokens": 72, "cached_input_tokens": 0}, "latency_ms": 1020, "stop": "end"}

@@ -21,9 +21,10 @@ from claims_core.adjudication import BillLine, ClauseAnswer, PricedLine, Questio
 from claims_core.citations import AnswerProposal, LineProposal, verify_answer, verify_line
 from claims_core.policy import Ruleset
 from claims_core.ports import ClauseInterpreter, LineCategoriser
-from claims_evals.budget import SpendGuard, parse_with_budget
-from claims_evals.configs import CallCollector, build_deps
-from claims_evals.dataset import ROOT, today
+from claims_evals.budget import SpendGuard
+from claims_evals.configs import MADE_UP_ANSWERS, CallCollector, build_deps
+from claims_evals.dataset import ROOT
+from claims_evals.options import REPORTS, parse, shown
 from claims_evals.report_wording import write_report
 from claims_evals.results import NOT_TRIED, OFFICER, Tried
 from claims_infra.errors import CacheMissError, LlmUnavailableError
@@ -31,7 +32,6 @@ from claims_infra.settings import Settings
 from claims_worker.context import Deps
 
 CASES = ROOT / "evals" / "labels" / "unfamiliar_wording.yaml"
-REPORTS = ROOT / "evals" / "reports"
 
 type Attempt = Callable[[], Awaitable[list[Tried]]]
 
@@ -147,23 +147,24 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--config", default="default", help="default, or e.g. categorise=<route>+interpret=<route>"
     )
-    return parse_with_budget(parser, argv)
+    return parse(parser, argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _arguments(argv)
     cases, settings, collector = load_cases(), Settings(), CallCollector()
     guard = SpendGuard(args.max_spend_inr / settings.usd_inr_rate if args.allow_spend else None)
-    deps = build_deps(args.config, settings, collector, allow_spend=args.allow_spend)
+    deps = build_deps(args.config, settings, collector, allow_spend=args.allow_spend,
+                      answers=MADE_UP_ANSWERS, on=args.date)  # fmt: skip
     tried = asyncio.run(run_cases(cases, deps, guard, collector))
     for one in tried:
         why = f" ({one.note})" if one.note else ""
         print(f"  {one.score:18s} {one.task}: {one.wording} -> {one.answer}{why}")
     inr = guard.spent_usd * settings.usd_inr_rate
     print(f"spent: ${guard.spent_usd:.4f} (₹{inr:.2f})")
-    path = write_report(tried, collector.calls, REPORTS, today(), cases.ruleset,
+    path = write_report(tried, collector.calls, args.out or REPORTS, args.date, cases.ruleset,
                         settings.usd_inr_rate)  # fmt: skip
-    print(f"report: {path.relative_to(ROOT)}")
+    print(f"report: {shown(path)}")
     return 0
 
 

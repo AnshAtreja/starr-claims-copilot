@@ -15,6 +15,7 @@ import argparse
 import asyncio
 import sys
 from contextlib import nullcontext
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -23,9 +24,10 @@ from claims_core.checks import ProblemCode
 from claims_core.contract import EVAL_RESULT_FIELDS
 from claims_core.decision import Outcome
 from claims_core.signals import flags
-from claims_evals.budget import SpendGuard, parse_with_budget
-from claims_evals.configs import OCR_ONLY, CallCollector, build_deps
-from claims_evals.dataset import ROOT, Gold, PackClaim, load_pack, today, verify_pack
+from claims_evals.budget import SpendGuard
+from claims_evals.configs import OCR_ONLY, PACK_ANSWERS, CallCollector, build_deps
+from claims_evals.dataset import ROOT, Gold, PackClaim, load_pack, verify_pack
+from claims_evals.options import REPORTS, parse, shown
 from claims_evals.report import write_report
 from claims_evals.results import ClaimOutcome, ConfigResult, Rejection
 from claims_evals.score import DecisionOutcome, FlagOutcome, score_claim
@@ -35,9 +37,13 @@ from claims_infra.settings import Settings
 from claims_worker.context import ClaimFile, ClaimRun, Deps
 from claims_worker.pipeline import run_pipeline
 
-REPORTS = ROOT / "evals" / "reports"
 # With --core, unless --out names another folder: the mock's records are no result to commit.
 CORE_REPORTS = ROOT / "data" / "work" / "evals"
+BOTH = [OCR_ONLY, "default"]  # what `make eval` compares unless --config says otherwise
+NO_ANSWERS = """\
+No model is scored: what the models answered about the claims pack is not in the repo, because it
+repeats what stands in the documents. To ask them with your own key, about ₹0.45 a claim:
+  make eval ARGS="--allow-spend --max-spend-inr 40\""""
 
 
 async def run_claim(claim: PackClaim, deps: Deps, collector: CallCollector) -> ClaimOutcome:
@@ -103,13 +109,16 @@ async def run_config(
     *,
     allow_spend: bool,
     ask_core: bool,
+    on: date,
 ) -> tuple[ConfigResult, bool]:
     """The results, and whether the spending cap stopped the run before every claim was done."""
     name = f"{config}, with the core" if ask_core else config
     collector = CallCollector()
     outcomes: list[ClaimOutcome] = []
     async with connect_core(settings) if ask_core else nullcontext() as core:
-        deps = build_deps(config, settings, collector, allow_spend=allow_spend, policies=core)
+        deps = build_deps(
+            config, settings, collector, allow_spend=allow_spend, policies=core, on=on
+        )
         for claim in claims:  # one claim at a time, so each claim's model calls are its own
             if not guard.can_afford_next():
                 print(f"  {name:28s} stopped before {claim.claim_id}: spending cap reached")
@@ -139,9 +148,20 @@ def pick_claims(claims: list[PackClaim], chosen: str) -> list[PackClaim]:
     return [claim for claim in claims if claim.claim_id in wanted]
 
 
-def command(configs: list[str] | None, claims: str, *, core: bool) -> str:
+def pick_configs(
+    chosen: list[str] | None, *, allow_spend: bool, answers: Path = PACK_ANSWERS
+) -> list[str]:
+    """Those that can run here: models need a budget, or the answers they gave earlier."""
+    configs = chosen or BOTH
+    if allow_spend or answers.is_dir() or configs == [OCR_ONLY]:
+        return configs
+    print(NO_ANSWERS)
+    return [config for config in configs if config == OCR_ONLY]
+
+
+def command(configs: list[str], claims: str, *, core: bool) -> str:
     """What to type for the same report: a shorter command would drop a configuration from it."""
-    options = [f"--config {config}" for config in configs or []]
+    options = [f"--config {config}" for config in configs if configs != BOTH]
     options += [f"--claims {claims}"] if claims != "pack" else []
     options += ["--core"] if core else []
     return f'make eval ARGS="{" ".join(options)}"' if options else "make eval"
@@ -160,10 +180,7 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--core", action="store_true", help="look every policy up in the core system"
     )
-    parser.add_argument(
-        "--out", type=Path, help="default: evals/reports, or data/work/evals with --core"
-    )
-    return parse_with_budget(parser, argv)
+    return parse(parser, argv)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -180,25 +197,26 @@ def main(argv: list[str] | None = None) -> int:
     guard = SpendGuard(args.max_spend_inr / settings.usd_inr_rate if args.allow_spend else None)
     claims = pick_claims(pack, args.claims)
     results, stopped = [], False
-    for config in args.config or [OCR_ONLY, "default"]:
-        result, cut_short = asyncio.run(
-            run_config(
-                config, claims, settings, guard, allow_spend=args.allow_spend, ask_core=args.core
-            )
-        )
+    configs = pick_configs(args.config, allow_spend=args.allow_spend)
+    if not configs:
+        return 2
+    for config in configs:
+        result, cut_short = asyncio.run(run_config(
+            config, claims, settings, guard, allow_spend=args.allow_spend, ask_core=args.core,
+            on=args.date,
+        ))  # fmt: skip
         results.append(result)
         stopped = stopped or cut_short
-    partial = stopped or args.claims != "pack"
-    out = args.out or (CORE_REPORTS if args.core else REPORTS)
     asked = "the mock core" if settings.core_use_mock else "the insurer's core system"
-    core = asked if args.core else None
     path = write_report(
-        results, out, today(), settings.usd_inr_rate, core=core, partial=partial,
-        command=command(args.config, args.claims, core=args.core),
+        results, args.out or (CORE_REPORTS if args.core else REPORTS), args.date,
+        settings.usd_inr_rate, core=asked if args.core else None,
+        partial=stopped or args.claims != "pack",
+        command=command(configs, args.claims, core=args.core),
     )  # fmt: skip
     inr = guard.spent_usd * settings.usd_inr_rate
     print(f"spent: ${guard.spent_usd:.4f} (₹{inr:.2f}){' - stopped at the cap' if stopped else ''}")
-    print(f"report: {path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}")
+    print(f"report: {shown(path)}")
     return 0
 
 

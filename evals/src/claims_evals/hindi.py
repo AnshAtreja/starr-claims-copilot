@@ -3,7 +3,7 @@
 No page of the claims pack is in Hindi, so `make eval` says only that everything else stays as it
 was. The claims in evals/labels/hindi.yaml say how much is read right and whether the claims end as
 they should. Each goes through the worker's own stages twice: without the stage for Hindi, and with
-it. Replies come from the cache unless --allow-spend is given.
+it. The models' answers come from evals/recorded/ unless --allow-spend is given.
 """
 
 import argparse
@@ -11,17 +11,16 @@ import asyncio
 import sys
 from collections.abc import Sequence
 
-from claims_evals.budget import SpendGuard, parse_with_budget
-from claims_evals.configs import CallCollector, build_deps
-from claims_evals.dataset import ROOT, today
+from claims_evals.budget import SpendGuard
+from claims_evals.configs import MADE_UP_ANSWERS, CallCollector, build_deps
 from claims_evals.hindi_cases import BadlyPhotographed, Case, Tried, load_cases
+from claims_evals.options import REPORTS, parse, shown
 from claims_evals.report_hindi import as_it_should_be, write_report
 from claims_infra.errors import LlmError
 from claims_infra.settings import Settings
 from claims_worker.context import ClaimRun, Deps
 from claims_worker.pipeline import STAGES, Stage, run_pipeline
 
-REPORTS = ROOT / "evals" / "reports"
 WITHOUT_HINDI = tuple((name, stage) for name, stage in STAGES if name != "hindi")
 
 
@@ -64,14 +63,15 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         "--bad-photos", action="store_true", help="the same pages, but hard to read (bad_photo.py)"
     )
     parser.add_argument("--claims", help="comma-separated ids, if not all of them")
-    return parse_with_budget(parser, argv)
+    return parse(parser, argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _arguments(argv)
     settings, collector = Settings(), CallCollector()
     guard = SpendGuard(args.max_spend_inr / settings.usd_inr_rate if args.allow_spend else None)
-    deps = build_deps(args.config, settings, collector, allow_spend=args.allow_spend)
+    deps = build_deps(args.config, settings, collector, allow_spend=args.allow_spend,
+                      answers=MADE_UP_ANSWERS, on=args.date)  # fmt: skip
     cases = load_cases(BadlyPhotographed if args.bad_photos else Case)
     if args.claims:
         cases = tuple(case for case in cases if case.id in args.claims.split(","))
@@ -83,8 +83,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{f'{got.decision} {got.payable}' if got else 'no answer'}"
         )
     print(f"spent: ₹{guard.spent_usd * settings.usd_inr_rate:.2f}")
-    path = write_report(tried, REPORTS, today(), args.config, settings.usd_inr_rate)
-    print(f"report: {path.relative_to(ROOT)}")
+    path = write_report(tried, args.out or REPORTS, args.date, args.config, settings.usd_inr_rate)
+    print(f"report: {shown(path)}")
     return 0
 
 

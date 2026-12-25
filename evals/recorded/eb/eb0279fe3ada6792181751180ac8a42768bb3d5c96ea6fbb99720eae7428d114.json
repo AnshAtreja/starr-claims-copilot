@@ -1,0 +1,1 @@
+{"json_text": "{\"applies\": false, \"item\": null, \"clause_id\": \"5.2\", \"quote\": \"Cosmetic treatment, self-inflicted injury and treatment outside India are excluded.\", \"confidence\": 0.85}", "usage": {"input_tokens": 595, "output_tokens": 1073, "cached_input_tokens": 0}, "latency_ms": 10568, "stop": "end"}

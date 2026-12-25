@@ -1,0 +1,1 @@
+{"json_text": "{\n  \"member_name\": \"Baldev Singh Gill\",\n  \"policy_number\": \"TEST-HI-7\",\n  \"plan\": \"Starr Family Floater\",\n  \"dob\": \"1966-10-25\",\n  \"sum_insured\": \"Rs 500,000\"\n}", "usage": {"input_tokens": 1218, "output_tokens": 77, "cached_input_tokens": 0}, "latency_ms": 2455, "stop": "end"}

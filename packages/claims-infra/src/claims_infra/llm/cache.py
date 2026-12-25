@@ -55,7 +55,7 @@ def cache_key(ref: ModelRef, request: LlmRequest, output_type: type[BaseModel]) 
 class FileReplyCache:
     """Recorded replies as JSON files on local disk: evals replay them for free and identically.
 
-    Lives under data/work/ (gitignored): replies hold what the model read from claim documents.
+    A reply repeats what the model read, so those about real papers belong where git ignores them.
     """
 
     def __init__(self, root: Path) -> None:

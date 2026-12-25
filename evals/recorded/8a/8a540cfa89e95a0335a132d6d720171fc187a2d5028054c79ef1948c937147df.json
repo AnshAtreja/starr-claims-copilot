@@ -1,0 +1,1 @@
+{"json_text": "{\"lines\": [{\"line\": 1, \"category\": \"doctor_visits\", \"item\": null, \"clause_id\": \"4.2\", \"quote\": \"doctor visit charges\", \"confidence\": 1.0}]}", "usage": {"input_tokens": 414, "output_tokens": 48, "cached_input_tokens": 0}, "latency_ms": 899, "stop": "end"}

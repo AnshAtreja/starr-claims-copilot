@@ -8,7 +8,10 @@ extract=<route>[+task=...]   default, with tasks re-routed, e.g.
 """
 
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
+
+from pydantic import SecretStr
 
 from claims_core.ports import PolicyDirectory
 from claims_evals.dataset import ROOT, today
@@ -16,6 +19,7 @@ from claims_infra.adjudication.categoriser import LlmLineCategoriser
 from claims_infra.adjudication.interpreter import LlmClauseInterpreter
 from claims_infra.bills import InMemoryBillRegister
 from claims_infra.documents.ocr import TesseractOcr
+from claims_infra.errors import LlmConfigError
 from claims_infra.extraction.hindi import LlmHindiReader
 from claims_infra.extraction.reader import LlmPageReader
 from claims_infra.llm.cache import FileReplyCache
@@ -25,7 +29,11 @@ from claims_infra.rulesets import load_rulebook
 from claims_infra.settings import LlmCacheMode, Settings
 from claims_worker.context import Deps
 
-CACHE_DIR = ROOT / "data" / "work" / "llm-cache"
+# What the models answered earlier, so that an eval can be repeated for nothing. Answers about the
+# claims pack repeat what stands in its documents, so they stay on this computer (git ignores
+# data/work/). Answers about made-up claims come with the repo.
+PACK_ANSWERS = ROOT / "data" / "work" / "llm-cache"
+MADE_UP_ANSWERS = ROOT / "evals" / "recorded"
 RULESETS = ROOT / "rulesets"
 OCR_ONLY = "ocr-only"
 TASKS = {
@@ -66,13 +74,20 @@ def gateway_for(
     collector: CallCollector,
     *,
     allow_spend: bool,
-    cache: Path = CACHE_DIR,
+    answers: Path = PACK_ANSWERS,
+    on: date | None = None,
 ) -> LlmGateway:
+    """`on` is the day whose prices count, if not today."""
     updates: dict[str, object] = dict(route_updates(config))
-    if not allow_spend:  # replay only: a miss is reported, not paid
-        updates["llm_cache_mode"] = LlmCacheMode.READ_ONLY
+    if not allow_spend:  # replay only: a miss is reported, not paid, so no key is needed either
+        updates |= {"llm_cache_mode": LlmCacheMode.READ_ONLY, "gemini_paid_tier": True,
+                    "gemini_api_key": SecretStr("replay")}  # fmt: skip
     configured = settings.model_copy(update=updates)
-    return build_gateway(configured, cache=FileReplyCache(cache), today=today(), sink=collector)
+    recorded = FileReplyCache(answers)
+    try:
+        return build_gateway(configured, cache=recorded, today=on or today(), sink=collector)
+    except LlmConfigError as exc:  # an eval is a command: it ends with what to set, not a traceback
+        raise SystemExit(f"LLM set-up problem: {exc}") from None
 
 
 def build_deps(
@@ -82,14 +97,17 @@ def build_deps(
     *,
     allow_spend: bool,
     policies: PolicyDirectory | None = None,
-    cache: Path = CACHE_DIR,
+    answers: Path = PACK_ANSWERS,
+    on: date | None = None,
 ) -> Deps:
     ocr = TesseractOcr()
     rulebook = load_rulebook(RULESETS)
     bills = InMemoryBillRegister()  # empty at the start of each configuration
     if config == OCR_ONLY:
         return Deps(ocr, None, rulebook, bills, policies=policies)
-    gateway = gateway_for(config, settings, collector, allow_spend=allow_spend, cache=cache)
+    gateway = gateway_for(
+        config, settings, collector, allow_spend=allow_spend, answers=answers, on=on
+    )
     return Deps(
         ocr,
         LlmPageReader(gateway),

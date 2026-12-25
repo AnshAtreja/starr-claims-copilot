@@ -1,0 +1,1 @@
+{"json_text": "{\"applies\": true, \"item\": \"accidents\", \"clause_id\": \"3.1\", \"quote\": \"This does not apply to accidents.\", \"confidence\": 0.95}", "usage": {"input_tokens": 604, "output_tokens": 483, "cached_input_tokens": 0}, "latency_ms": 5378, "stop": "end"}

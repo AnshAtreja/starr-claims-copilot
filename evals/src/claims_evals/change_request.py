@@ -14,10 +14,10 @@ from dataclasses import replace
 
 from claims_core.decision import Outcome
 from claims_core.policy import RuleBook
-from claims_evals.budget import SpendGuard, parse_with_budget
+from claims_evals.budget import SpendGuard
 from claims_evals.change_cases import Case, ChangeRequest, Tried, load_change
-from claims_evals.configs import OCR_ONLY, CallCollector, build_deps
-from claims_evals.dataset import ROOT, today
+from claims_evals.configs import MADE_UP_ANSWERS, OCR_ONLY, CallCollector, build_deps
+from claims_evals.options import REPORTS, parse, shown
 from claims_evals.papers import draw_claim
 from claims_evals.report_change import write_report
 from claims_infra.bills import InMemoryBillRegister
@@ -25,8 +25,6 @@ from claims_infra.errors import LlmError
 from claims_infra.settings import Settings
 from claims_worker.context import ClaimRun, Deps
 from claims_worker.pipeline import run_pipeline
-
-REPORTS = ROOT / "evals" / "reports"
 
 
 def without(book: RuleBook, versions: Collection[str]) -> RuleBook:
@@ -65,21 +63,22 @@ async def run_cases(
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--config", default=OCR_ONLY, help="ocr-only, or default for the models")
-    return parse_with_budget(parser, argv)
+    return parse(parser, argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _arguments(argv)
     change, settings, collector = load_change(), Settings(), CallCollector()
     guard = SpendGuard(args.max_spend_inr / settings.usd_inr_rate if args.allow_spend else None)
-    deps = build_deps(args.config, settings, collector, allow_spend=args.allow_spend)
+    deps = build_deps(args.config, settings, collector, allow_spend=args.allow_spend,
+                      answers=MADE_UP_ANSWERS, on=args.date)  # fmt: skip
     tried = asyncio.run(run_cases(change, deps, guard, collector))
     for one in tried:
         got = f"{one.after.decision} {one.after.payable}" if one.after else "no answer"
         print(f"  {one.case.id:8s} {'right' if one.right else 'WRONG'}: {got}")
     print(f"spent: ₹{guard.spent_usd * settings.usd_inr_rate:.2f}")
-    path = write_report(change, tried, REPORTS, today(), args.config)
-    print(f"report: {path.relative_to(ROOT)}")
+    path = write_report(change, tried, args.out or REPORTS, args.date, args.config)
+    print(f"report: {shown(path)}")
     return 0
 
 

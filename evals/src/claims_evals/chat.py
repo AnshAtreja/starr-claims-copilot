@@ -16,18 +16,22 @@ from claims_core.chat.sources import ClaimSources, gather
 from claims_core.chat.working import DraftRecord, Fact, describe
 from claims_core.member import PolicyRecord
 from claims_core.ports import ClaimChat
-from claims_evals.budget import SpendGuard, parse_with_budget
+from claims_evals.budget import SpendGuard
 from claims_evals.chat_cases import LABELS, Claim, Question, load_claims
-from claims_evals.configs import OCR_ONLY, CallCollector, build_deps, gateway_for
-from claims_evals.dataset import ROOT, today
+from claims_evals.configs import (
+    MADE_UP_ANSWERS,
+    OCR_ONLY,
+    CallCollector,
+    build_deps,
+    gateway_for,
+)
+from claims_evals.options import REPORTS, parse, shown
 from claims_evals.report_chat import Asked, write_report
 from claims_infra.chat.model import LlmClaimChat
 from claims_infra.errors import CacheMissError, LlmUnavailableError
 from claims_infra.settings import Settings
 from claims_worker.context import ClaimRun, Deps
 from claims_worker.pipeline import run_pipeline
-
-REPORTS = ROOT / "evals" / "reports"
 
 
 class MadeUpPolicies:
@@ -108,7 +112,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     sets = sorted(file.stem for file in LABELS.glob("chat*.yaml"))
     parser.add_argument("--questions", default="chat", choices=sets, help="a file of evals/labels")
     parser.add_argument("--config", default="default", help="default, or chat=<route>")
-    return parse_with_budget(parser, argv)
+    return parse(parser, argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -118,14 +122,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     deps = build_deps(
         OCR_ONLY, settings, collector, allow_spend=False, policies=MadeUpPolicies(claims)
     )
-    gateway = gateway_for(args.config, settings, collector, allow_spend=args.allow_spend)
+    gateway = gateway_for(args.config, settings, collector, allow_spend=args.allow_spend,
+                          answers=MADE_UP_ANSWERS, on=args.date)  # fmt: skip
     asked = asyncio.run(ask_all(claims, deps, LlmClaimChat(gateway), guard, collector))
     for one in asked:
         print(f"  {one.claim_id} {one.score:10s} {one.question.ask}")
     print(f"spent: ₹{guard.spent_usd * settings.usd_inr_rate:.2f}")
     rate = settings.usd_inr_rate
-    path = write_report(asked, REPORTS, today(), args.questions, args.config, rate)
-    print(f"report: {path.relative_to(ROOT)}")
+    path = write_report(asked, args.out or REPORTS, args.date, args.questions, args.config, rate)
+    print(f"report: {shown(path)}")
     return 0
 
 
