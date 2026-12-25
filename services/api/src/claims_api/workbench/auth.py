@@ -6,6 +6,7 @@ officer (ADR-0011).
 """
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
 from typing import Annotated
@@ -25,6 +26,9 @@ COOKIE = "starr_session"
 LIFETIME = timedelta(hours=10)  # a working day
 # Checked when the name is unknown, so the answer takes as long as for a wrong password.
 _NOBODY = hash_password("nobody")
+# A check is slow on purpose. It holds no database connection and has threads of its own, or others
+# would wait for their claims while everybody signs in at nine o'clock.
+_CHECKS = ThreadPoolExecutor(2, "password")
 
 
 class Credentials(BaseModel):
@@ -62,12 +66,14 @@ async def start(body: Credentials, response: Response, runtime: RuntimeDep) -> M
         raise HTTPException(429, "Too many wrong passwords. Try again in five minutes.")
     async with runtime.pool.connection() as conn:
         found = await find_user(conn, name)
-        user, stored = found if found else (None, _NOBODY)
-        right = await asyncio.to_thread(verify_password, body.password, stored)
-        if user is None or not right:
-            runtime.throttle.failed(name)
-            log.warning("sign_in_refused", user_id=str(user.id) if user else None)
-            raise HTTPException(401, "Wrong username or password")
+    user, stored = found if found else (None, _NOBODY)
+    loop = asyncio.get_running_loop()
+    right = await loop.run_in_executor(_CHECKS, verify_password, body.password, stored)
+    if user is None or not right:
+        runtime.throttle.failed(name)
+        log.warning("sign_in_refused", user_id=str(user.id) if user else None)
+        raise HTTPException(401, "Wrong username or password")
+    async with runtime.pool.connection() as conn:
         token = await sign_in(conn, user, lifetime=LIFETIME)
     response.set_cookie(
         COOKIE, token, max_age=int(LIFETIME.total_seconds()), path="/api", httponly=True,

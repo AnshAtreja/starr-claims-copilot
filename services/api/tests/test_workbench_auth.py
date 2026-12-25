@@ -1,10 +1,12 @@
 """Nothing about a claim is visible, and nothing can be done to one, without signing in."""
 
+import threading
 from typing import Any
 from uuid import uuid4
 
 from claims_api.workbench import auth
 from claims_api.workbench.throttle import ATTEMPTS, WINDOW_S, Throttle
+from claims_infra.passwords import verify_password
 
 OPEN_ROUTES = {("/healthz", "get"), ("/api/session", "post")}
 
@@ -72,6 +74,20 @@ def test_a_blocked_name_waits_even_with_the_right_password(workbench: Any) -> No
         workbench.client.app.state.runtime.throttle.failed("asha")
     body = {"username": "asha", "password": "starr-officer-1"}
     assert workbench.client.post("/api/session", json=body).status_code == 429
+
+
+def test_a_password_check_takes_nothing_others_wait_for(workbench: Any, monkeypatch: Any) -> None:
+    pool, seen = workbench.client.app.state.runtime.pool, []
+
+    def watched(password: str, stored: str) -> bool:
+        connections = pool.get_stats()
+        seen.append(connections["pool_size"] - connections["pool_available"])
+        seen.append(threading.current_thread().name.partition("_")[0])
+        return verify_password(password, stored)
+
+    monkeypatch.setattr(auth, "verify_password", watched)
+    workbench.sign_in()
+    assert seen == [0, "password"]  # no connection, and not a thread that reads claims' pages
 
 
 def test_demo_accounts_exist_only_when_asked_for(settings: Any, db: Any) -> None:
