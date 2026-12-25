@@ -1,11 +1,13 @@
 """Page rendering, deskew and OCR on images generated here: no claim documents involved."""
 
 import shutil
+import weakref
 from io import BytesIO
 
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
+from claims_infra.documents import render
 from claims_infra.documents.deskew import skew_angle
 from claims_infra.documents.render import render_file, sniff_media_type
 from claims_infra.errors import DocumentError
@@ -45,6 +47,23 @@ def test_a_pdf_renders_one_png_per_page_deterministically() -> None:
     assert len(first) == 1
     assert first[0].png.startswith(b"\x89PNG")
     assert first[0].sha256 == again[0].sha256  # same bytes in, same page key out
+
+
+def test_a_long_pdf_never_has_two_drawn_pages_in_memory(monkeypatch: pytest.MonkeyPatch) -> None:
+    first, *others = (Image.new("RGB", (width, 200), "white") for width in (180, 216, 252))
+    buffer = BytesIO()
+    first.save(buffer, format="PDF", resolution=72, save_all=True, append_images=others)
+    fit, drawn, at_once = render._fit, list[weakref.ref[Image.Image]](), list[int]()
+
+    def watched(image: Image.Image) -> Image.Image:
+        drawn.append(weakref.ref(image))
+        at_once.append(sum(page() is not None for page in drawn))
+        return fit(image)
+
+    monkeypatch.setattr(render, "_fit", watched)
+    pages = render_file(buffer.getvalue())
+    assert at_once == [1, 1, 1]
+    assert [(page.index, page.width) for page in pages] == [(0, 500), (1, 600), (2, 700)]
 
 
 @pytest.mark.parametrize("tilt", [-4.0, 1.0, 3.0])

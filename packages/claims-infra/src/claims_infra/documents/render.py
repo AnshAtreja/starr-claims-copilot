@@ -22,7 +22,7 @@ MAX_PAGES_PER_FILE = 60
 Image.MAX_IMAGE_PIXELS = 60_000_000  # refuse decompression bombs
 
 # PDFium is not thread-safe: two threads inside it at once crash the process (seen as SIGSEGV).
-# Reading a PDF is fast, so it is serialised; the slow steps (deskew, OCR) still run in parallel.
+# Drawing a page is fast, so it is serialised; the slow steps (deskew, OCR) still run in parallel.
 PDFIUM_LOCK = threading.Lock()
 
 MEDIA_TYPES = {b"%PDF": "application/pdf", b"\xff\xd8\xff": "image/jpeg", b"\x89PNG": "image/png"}
@@ -45,27 +45,34 @@ def sniff_media_type(data: bytes) -> str | None:
 def render_file(data: bytes) -> list[RenderedPage]:
     media_type = sniff_media_type(data)
     if media_type == "application/pdf":
-        images = _pdf_pages(data)
-    elif media_type is not None:
-        images = [_photo(data)]
-    else:
-        raise DocumentError("unsupported file type: only PDF, JPEG and PNG are accepted")
-    return [_page(index, image) for index, image in enumerate(images)]
+        return _pdf_pages(data)
+    if media_type is not None:
+        return [_page(0, _photo(data))]
+    raise DocumentError("unsupported file type: only PDF, JPEG and PNG are accepted")
 
 
-def _pdf_pages(data: bytes) -> list[Image.Image]:
+def _pdf_pages(data: bytes) -> list[RenderedPage]:
+    """Each page is finished before the next is drawn. Drawn, a page takes 14 MB of memory, and
+    finished about one. With all of them drawn first, forty pages needed more than a worker has."""
     with PDFIUM_LOCK:
         try:
             pdf = pdfium.PdfDocument(data)
         except pdfium.PdfiumError as exc:
             raise DocumentError(f"unreadable PDF: {exc}") from exc
-        try:
-            if len(pdf) > MAX_PAGES_PER_FILE:
-                raise DocumentError(f"PDF has {len(pdf)} pages; the limit is {MAX_PAGES_PER_FILE}")
-            pages = [pdf[i].render(scale=RENDER_DPI / 72).to_pil() for i in range(len(pdf))]
-        finally:
+        count = len(pdf)
+    try:
+        if count > MAX_PAGES_PER_FILE:
+            raise DocumentError(f"PDF has {count} pages; the limit is {MAX_PAGES_PER_FILE}")
+        return [_page(index, _fit(_draw(pdf, index))) for index in range(count)]
+    finally:
+        with PDFIUM_LOCK:
             pdf.close()
-    return [_fit(page) for page in pages]
+
+
+def _draw(pdf: pdfium.PdfDocument, index: int) -> Image.Image:
+    with PDFIUM_LOCK:
+        image: Image.Image = pdf[index].render(scale=RENDER_DPI / 72).to_pil()
+    return image
 
 
 def _photo(data: bytes) -> Image.Image:
