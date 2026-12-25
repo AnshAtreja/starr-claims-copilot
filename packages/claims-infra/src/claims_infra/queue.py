@@ -9,6 +9,8 @@
   lease was taken over can no longer change the job (a fencing token).
 - Failures retry with exponential backoff and full jitter; after max attempts the job is dead
   (dead letter) and stays in the table for an operator to inspect and re-queue.
+- An attempt counts from its start, so one that takes its worker down counts too. A job that has
+  used up its attempts this way is handed out once more, only to be given up (`Job.spent`).
 """
 
 import random
@@ -32,6 +34,11 @@ class Job:
     attempts: int  # including the current one
     max_attempts: int
     lease: str  # this lease's token
+
+    @property
+    def spent(self) -> bool:
+        """Its worker died during the last attempt it had. Do not run it: give it up."""
+        return self.attempts > self.max_attempts
 
 
 async def enqueue(

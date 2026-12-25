@@ -16,7 +16,7 @@ from pathlib import Path
 import structlog
 from structlog.contextvars import bind_contextvars
 
-from claims_infra.errors import DocumentError, LlmConfigError, ResidencyError
+from claims_infra.errors import DocumentError, LlmConfigError, ResidencyError, WorkerLostError
 from claims_infra.logs import configure_logging
 from claims_infra.queue import Job, JobQueue
 from claims_infra.settings import Settings
@@ -89,6 +89,8 @@ async def _run(job: Job, queue: JobQueue, work: Work, give_up: GiveUp, limit_s: 
     limit = asyncio.timeout(limit_s)
     try:
         async with limit:
+            if job.spent:
+                raise WorkerLostError(f"the worker stopped in the last of {job.max_attempts} tries")
             await work(job)
         await queue.complete(job)
         log.info("job_done")

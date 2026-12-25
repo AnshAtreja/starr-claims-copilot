@@ -44,6 +44,13 @@ class DocumentError(InfraError):
     """
 
 
+class WorkerLostError(InfraError):
+    """A job's worker died, or was killed, before the last attempt was over. What does that every
+    time, such as a claim that needs too much memory, is not tried again by itself."""
+
+    retryable = False
+
+
 class NotDecidableError(InfraError):
     """The claim is unknown, still being processed, or failed: there is no draft to decide on."""
 

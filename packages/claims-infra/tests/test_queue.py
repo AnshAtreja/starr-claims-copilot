@@ -116,6 +116,27 @@ def test_an_expired_lease_is_taken_over_and_the_old_holder_is_fenced_off(db: Poo
     asyncio.run(scenario())
 
 
+def test_a_job_that_takes_its_worker_down_every_time_is_not_tried_for_ever(db: PoolFactory) -> None:
+    async def scenario() -> None:
+        async with db() as pool:
+            await add(pool, max_attempts=2)
+            handed_out = []
+            for _ in range(3):  # nobody says how the attempt ended: the worker is gone
+                job = await queue(pool).lease()
+                assert job is not None
+                handed_out.append((job.attempts, job.spent))
+                async with pool.connection() as conn:
+                    await conn.execute("update jobs set lease_expires_at = now() - interval '1 s'")
+            assert handed_out == [(1, False), (2, False), (3, True)]
+            last = await queue(pool).lease()
+            assert last is not None
+            assert await queue(pool).fail(last, "worker lost", retryable=True)  # to give it up
+            assert (await status_of(pool, last.id))["status"] == "dead"
+            assert await queue(pool).lease() is None
+
+    asyncio.run(scenario())
+
+
 def test_a_worker_leases_only_the_kinds_of_job_it_takes(db: PoolFactory) -> None:
     async def scenario() -> None:
         async with db() as pool:

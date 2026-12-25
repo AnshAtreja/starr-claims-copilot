@@ -30,7 +30,7 @@ from claims_core.ocr import Box, OcrPage, OcrWord
 from claims_core.ports import PageReader, PolicyDirectory
 from claims_core.reconcile import Verdict
 from claims_core.review import Kind
-from claims_infra.db.audit import verify_chain
+from claims_infra.db.audit import claim_events, verify_chain
 from claims_infra.db.bills_repo import PostgresBillRegister
 from claims_infra.db.claims_repo import (
     PROCESS_CLAIM,
@@ -38,6 +38,7 @@ from claims_infra.db.claims_repo import (
     NewFile,
     create_claim,
     get_claim,
+    retry_claim,
 )
 from claims_infra.db.decisions_repo import PUSH_DECISION, NewDecision, record_decision
 from claims_infra.db.hospitals_repo import PostgresHospitalDirectory
@@ -45,14 +46,15 @@ from claims_infra.db.pages_repo import load_pages
 from claims_infra.db.pool import Pool
 from claims_infra.db.questions_repo import ANSWER_QUESTION
 from claims_infra.errors import LlmUnavailableError
-from claims_infra.queue import JobQueue
+from claims_infra.queue import Job, JobQueue
 from claims_infra.rulesets import load_rulebook
 from claims_infra.settings import Settings
 from claims_infra.storage import LocalStorage
 from claims_worker.calls import ClaimCallSink
 from claims_worker.chat import answer_question, serve_questions
 from claims_worker.context import Deps
-from claims_worker.process import WorkerContext, process_claim
+from claims_worker.jobs import serve
+from claims_worker.process import WorkerContext, mark_failed, process_claim
 from claims_worker.push import SyncContext, push_decision
 from claims_worker.reconcile import reconcile
 
@@ -412,6 +414,48 @@ def test_a_retried_claim_resumes_from_its_last_checkpoint(
             letter = next(p for p in pages if p.page_key == "letter.pdf#1")
             assert letter.classified_by == "guess"
             assert "could not be recognised" in letter.notes[0]  # told before the crash, and kept
+
+    asyncio.run(scenario())
+
+
+def test_a_claim_that_takes_its_worker_down_every_time_is_given_up_until_a_person_asks(
+    database_url: str, db: PoolFactory, tmp_path: Path
+) -> None:
+    settings = settings_for(database_url, tmp_path)
+
+    async def scenario() -> None:
+        async with db() as pool:
+            storage = LocalStorage(tmp_path)
+            claim_id = await queue_claim(pool, storage, "CLM-T3", {"bill.pdf": BILL_PDF}, key="k")
+            queue = JobQueue(pool, [PROCESS_CLAIM], owner="test")
+            for _ in range(5):  # the worker takes the claim and is never heard of again
+                assert await queue.lease() is not None
+                async with pool.connection() as conn:
+                    await conn.execute("update jobs set lease_expires_at = now() - interval '1 s'")
+
+            stop = asyncio.Event()
+
+            async def run(job: Job) -> None:
+                raise AssertionError("it would only take this worker down as well")
+
+            async def give_up(job: Job, error: str) -> None:
+                await mark_failed(job, error, WorkerContext(pool, *[None] * 5))  # type: ignore[arg-type]
+                stop.set()
+
+            work = serve(queue, run, give_up, at_once=1, poll_s=0.01, stop=stop)
+            await asyncio.wait_for(work, timeout=5)
+            async with pool.connection() as conn:
+                claim = await get_claim(conn, claim_id)
+                assert claim is not None
+                assert claim.status == "failed"
+                assert claim.error == "WorkerLostError: the worker stopped in the last of 5 tries"
+                assert (await claim_events(conn, claim_id))[-1].event_type == "processing_failed"
+                await retry_claim(conn, claim_id, actor="user:asha")  # the cause has been mended
+            await work_one_job(settings, pool, StandInOcr())
+            async with pool.connection() as conn:
+                claim = await get_claim(conn, claim_id)
+            assert claim is not None
+            assert claim.status == "ready"
 
     asyncio.run(scenario())
 
