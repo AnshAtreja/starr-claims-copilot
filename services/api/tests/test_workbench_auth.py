@@ -1,6 +1,8 @@
 """Nothing about a claim is visible, and nothing can be done to one, without signing in."""
 
 import threading
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from uuid import uuid4
 
@@ -74,6 +76,18 @@ def test_a_blocked_name_waits_even_with_the_right_password(workbench: Any) -> No
         workbench.client.app.state.runtime.throttle.failed("asha")
     body = {"username": "asha", "password": "starr-officer-1"}
     assert workbench.client.post("/api/session", json=body).status_code == 429
+
+
+def test_guesses_that_come_all_at_once_are_counted_too(workbench: Any, monkeypatch: Any) -> None:
+    monkeypatch.setattr(auth, "verify_password", lambda password, stored: False)
+
+    def guess(n: int) -> int:
+        body = {"username": "asha", "password": f"guess {n}"}
+        return int(workbench.client.post("/api/session", json=body).status_code)
+
+    with ThreadPoolExecutor(30) as at_once:
+        answers = Counter(at_once.map(guess, range(30)))
+    assert answers == {401: ATTEMPTS, 429: 30 - ATTEMPTS}
 
 
 def test_a_password_check_takes_nothing_others_wait_for(workbench: Any, monkeypatch: Any) -> None:

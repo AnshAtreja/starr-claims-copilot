@@ -62,13 +62,13 @@ router = APIRouter(prefix="/api/session", tags=["session"])
 @router.post("")
 async def start(body: Credentials, response: Response, runtime: RuntimeDep) -> Me:
     name = body.username.strip().lower()
-    if runtime.throttle.blocked(name):
-        raise HTTPException(429, "Too many wrong passwords. Try again in five minutes.")
+    _refuse_if_blocked(name, runtime)
     async with runtime.pool.connection() as conn:
         found = await find_user(conn, name)
     user, stored = found if found else (None, _NOBODY)
     loop = asyncio.get_running_loop()
     right = await loop.run_in_executor(_CHECKS, verify_password, body.password, stored)
+    _refuse_if_blocked(name, runtime)  # of guesses that come all at once, none was blocked before
     if user is None or not right:
         runtime.throttle.failed(name)
         log.warning("sign_in_refused", user_id=str(user.id) if user else None)
@@ -95,6 +95,11 @@ async def end(user: CurrentUser, request: Request, runtime: RuntimeDep) -> Respo
     response = Response(status_code=204, headers={"Clear-Site-Data": '"cache"'})
     response.delete_cookie(COOKIE, path="/api")
     return response
+
+
+def _refuse_if_blocked(name: str, runtime: Runtime) -> None:
+    if runtime.throttle.blocked(name):
+        raise HTTPException(429, "Too many wrong passwords. Try again in five minutes.")
 
 
 def _me(user: User, runtime: Runtime) -> Me:
