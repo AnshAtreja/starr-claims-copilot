@@ -1,6 +1,7 @@
 import { ChartColumnIcon, FilePlusIcon, InboxIcon, LogOutIcon } from "lucide-react";
 import { NavLink } from "react-router";
 import { Button } from "@/components/ui/button";
+import { Brand } from "@/components/Brand";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { type Me, useSignOut } from "@/features/session/api/session";
 
@@ -20,9 +21,7 @@ export function TopBar({ me }: { me: Me }) {
       >
         Skip to the page
       </a>
-      <p className="flex items-center gap-2 text-lg font-semibold">
-        <img src="/icon.svg" alt="" className="size-7" /> Starr Health claims
-      </p>
+      <Brand />
       <nav aria-label="Main" className="order-last flex w-full gap-1 sm:order-none sm:w-auto">
         {PLACES.map(({ to, name, Icon, colour }) => (
           <NavLink

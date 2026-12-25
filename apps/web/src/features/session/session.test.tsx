@@ -23,6 +23,32 @@ test("a wrong password is refused, and the right one leads to the page that was 
   expect(server.sent("POST").at(-1)?.body).toEqual({ username: "asha", password: "a guess" });
 });
 
+test("a password can be read while it is typed, and is hidden again when it is sent", async () => {
+  pretendServer({
+    "GET /api/session": nobody,
+    "POST /api/session": refuse(401, "Wrong username or password"),
+  });
+  const { user } = openApp("/");
+  const password = await screen.findByLabelText("Password");
+  const show = screen.getByRole("button", { name: "Show password" });
+  await user.type(password, "a gues");
+  expect(password).toHaveAttribute("type", "password");
+
+  await user.click(show);
+  expect(show).toHaveAttribute("aria-pressed", "true");
+  expect(password).toHaveAttribute("type", "text");
+  expect(password).toHaveAttribute("spellcheck", "false"); // some send what they check away
+  await user.click(show);
+  expect(password).toHaveAttribute("type", "password");
+
+  await user.click(show);
+  await user.type(screen.getByLabelText("Username"), "asha");
+  await user.type(password, "s{Enter}");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Wrong username or password");
+  expect(password).toHaveValue("a guess");
+  expect(password).toHaveAttribute("type", "password");
+});
+
 test("signing out shows the sign-in form and leaves nothing of the queue behind", async () => {
   pretendServer({
     "GET /api/session": ASHA,
