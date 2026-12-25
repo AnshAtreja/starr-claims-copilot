@@ -10,14 +10,13 @@ import asyncio
 import sys
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from decimal import Decimal
 
 from claims_core.chat.answer import Answer, prove
 from claims_core.chat.sources import ClaimSources, gather
 from claims_core.chat.working import DraftRecord, Fact, describe
 from claims_core.member import PolicyRecord
 from claims_core.ports import ClaimChat
-from claims_evals.budget import SpendGuard
+from claims_evals.budget import SpendGuard, parse_with_budget
 from claims_evals.chat_cases import LABELS, Claim, Question, load_claims
 from claims_evals.configs import OCR_ONLY, CallCollector, build_deps, gateway_for
 from claims_evals.dataset import ROOT, today
@@ -109,16 +108,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     sets = sorted(file.stem for file in LABELS.glob("chat*.yaml"))
     parser.add_argument("--questions", default="chat", choices=sets, help="a file of evals/labels")
     parser.add_argument("--config", default="default", help="default, or chat=<route>")
-    parser.add_argument(
-        "--allow-spend", action="store_true", help="call models for unrecorded replies"
-    )
-    parser.add_argument(
-        "--max-spend-inr", type=Decimal, help="required with --allow-spend: the run's budget in ₹"
-    )
-    args = parser.parse_args(argv)
-    if args.allow_spend and args.max_spend_inr is None:
-        parser.error("--allow-spend needs --max-spend-inr: a paid run always has a budget")
-    return args
+    return parse_with_budget(parser, argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

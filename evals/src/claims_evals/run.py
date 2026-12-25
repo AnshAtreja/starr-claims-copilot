@@ -23,7 +23,7 @@ from claims_core.checks import ProblemCode
 from claims_core.contract import EVAL_RESULT_FIELDS
 from claims_core.decision import Outcome
 from claims_core.signals import flags
-from claims_evals.budget import SpendGuard
+from claims_evals.budget import SpendGuard, parse_with_budget
 from claims_evals.configs import OCR_ONLY, CallCollector, build_deps
 from claims_evals.dataset import ROOT, Gold, PackClaim, load_pack, today, verify_pack
 from claims_evals.report import write_report
@@ -158,21 +158,12 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
         help="pack (all 60, the default), gold (the 20 the client labelled) or comma-separated ids",
     )
     parser.add_argument(
-        "--allow-spend", action="store_true", help="call models for unrecorded replies"
-    )
-    parser.add_argument(
-        "--max-spend-inr", type=Decimal, help="required with --allow-spend: the run's budget in ₹"
-    )
-    parser.add_argument(
         "--core", action="store_true", help="look every policy up in the core system"
     )
     parser.add_argument(
         "--out", type=Path, help="default: evals/reports, or data/work/evals with --core"
     )
-    args = parser.parse_args(argv)
-    if args.allow_spend and args.max_spend_inr is None:
-        parser.error("--allow-spend needs --max-spend-inr: a paid run always has a budget")
-    return args
+    return parse_with_budget(parser, argv)
 
 
 def main(argv: list[str] | None = None) -> int:

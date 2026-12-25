@@ -16,6 +16,7 @@ from claims_infra.adjudication.categoriser import LlmLineCategoriser
 from claims_infra.adjudication.interpreter import LlmClauseInterpreter
 from claims_infra.bills import InMemoryBillRegister
 from claims_infra.documents.ocr import TesseractOcr
+from claims_infra.extraction.hindi import LlmHindiReader
 from claims_infra.extraction.reader import LlmPageReader
 from claims_infra.llm.cache import FileReplyCache
 from claims_infra.llm.factory import build_gateway
@@ -29,7 +30,8 @@ RULESETS = ROOT / "rulesets"
 OCR_ONLY = "ocr-only"
 TASKS = {
     "classify": "classify_page", "extract": "extract_page", "reread": "reread_page",
-    "categorise": "categorise_lines", "interpret": "interpret_clause", "chat": "chat",
+    "hindi": "read_hindi", "categorise": "categorise_lines", "interpret": "interpret_clause",
+    "chat": "chat",
 }  # fmt: skip
 
 
@@ -96,4 +98,5 @@ def build_deps(
         categoriser=LlmLineCategoriser(gateway),
         interpreter=LlmClauseInterpreter(gateway),
         policies=policies,
+        hindi=LlmHindiReader(gateway),
     )

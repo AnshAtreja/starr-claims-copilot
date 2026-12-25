@@ -1,0 +1,320 @@
+# Made-up claims whose papers are in Hindi, with what they say and what should come of them (ADR-0017).
+# No person, doctor, hospital or bill here is real, and nothing comes from the claims pack, which has
+# no page in Hindi.
+#
+# How the answers were made: on 25 Dec 2026, by hand, from the policy clauses, before any model had
+# seen a page. `worked_out` is the working. The fields are what the papers say, in English.
+#
+#   written     the page in Hindi, line by line, "|" between its columns
+#   instead     what the page says where it differs from the ID card or from its own lines
+#   diagnosis   words that must be in the value: "cataract, left eye" needs both, "a or b" one of them
+#               (procedure and the lines of the bill in the same way)
+#
+# The pictures in evals/labels/hindi/ were drawn once from `written`, on a computer that has fonts for
+# Hindi: letters bent one by one, uneven ink, paper and light like in a phone photo. Real handwriting
+# is harder. To measure that, copy the lines of a page by hand, photograph it, put the photo in the
+# place of its picture and run `make eval-hindi` with --allow-spend: the answers stay the same.
+
+claims:
+  - id: HI-1
+    tries: Cataract of one eye, gloves on the bill, a form filled in by hand
+    plan: smart
+    patient: Meena Rawat
+    born: 1970-03-09
+    sum_insured: 500000
+    hospital: Alok Netralaya, Ujjain
+    admitted: 2026-10-19
+    discharged: 2026-10-20
+    diagnosis: cataract, left eye
+    procedure: cataract, operation or surgery, lens or iol
+    bill:
+      - [operation theatre or ot, 13500]
+      - [surgeon, 21000]
+      - [lens or iol, 16800]
+      - [medicines or medicine, 4200]
+      - [gloves, 450]
+    written:
+      bill:
+        - आलोक नेत्रालय, उज्जैन
+        - अंतिम बिल
+        - "बिल नं.: 418 | दिनांक: 20/10/2026"
+        - "रोगी का नाम: मीना रावत | उम्र: 56 | लिंग: महिला"
+        - "पॉलिसी नं.: TEST-HI-1"
+        - "भर्ती: 19/10/2026 | छुट्टी: 20/10/2026"
+        - विवरण | राशि (रु.)
+        - ऑपरेशन थिएटर शुल्क | 13,500
+        - सर्जन की फीस | 21,000
+        - लेंस (IOL) | 16,800
+        - दवाई | 4,200
+        - दस्ताने | 450
+        - कुल | 55,950
+      summary:
+        - आलोक नेत्रालय, उज्जैन
+        - डिस्चार्ज सारांश
+        - "रोगी का नाम: मीना रावत | उम्र: 56 | लिंग: महिला"
+        - "आई.पी. नं.: 2207"
+        - "भर्ती की तारीख: 19/10/2026"
+        - "छुट्टी की तारीख: 20/10/2026"
+        - "निदान: बाईं आँख का मोतियाबिंद"
+        - "प्रक्रिया: मोतियाबिंद का ऑपरेशन, लेंस लगाया"
+        - "डॉक्टर: डॉ. राकेश तिवारी"
+    expect: {decision: partial, payable: 40000}
+    worked_out: 55,950 billed less 450 for gloves (5.1) is 55,500, cut to 40,000 for one eye (4.3).
+
+  - id: HI-2
+    tries: Hindi digits, the month in words, a room above the limit, all by hand
+    plan: family
+    patient: Imran Qureshi
+    born: 1992-06-15
+    sum_insured: 500000
+    hospital: Sanjeevani Hospital, Raipur
+    admitted: 2026-09-03
+    discharged: 2026-09-07
+    diagnosis: dengue
+    procedure: medicines or medicine or medication or drugs
+    room: {type: Private room, rate: 8000, days: 4}
+    bill:
+      - [room, 32000]
+      - [nursing, 4800]
+      - [doctor, 6000]
+      - [blood, 5650]
+      - [medicines or medicine, 12350]
+      - [documentation or documents or document, 300]
+    written:
+      bill:
+        - संजीवनी अस्पताल, रायपुर
+        - "बिल नं. ७३१ | दिनांक ७ सितंबर २०२६"
+        - "मरीज़: इमरान कुरैशी | उम्र ३४ | पुरुष"
+        - पॉलिसी नं. TEST-HI-2
+        - भर्ती ३ सितंबर २०२६ | छुट्टी ७ सितंबर २०२६
+        - प्राइवेट कमरा ८,००० प्रतिदिन, ४ दिन
+        - कमरे का किराया | ३२,०००
+        - नर्सिंग शुल्क | ४,८००
+        - डॉक्टर विज़िट | ६,०००
+        - खून की जाँच | ५,६५०
+        - दवाएँ | १२,३५०
+        - दस्तावेज़ शुल्क | ३००
+        - कुल | ६१,१००
+      summary:
+        - संजीवनी अस्पताल, रायपुर
+        - छुट्टी का पर्चा (डिस्चार्ज समरी)
+        - "नाम: इमरान कुरैशी | उम्र ३४ | पुरुष"
+        - भर्ती ३ सितंबर २०२६
+        - छुट्टी ७ सितंबर २०२६
+        - "बीमारी: डेंगू बुखार, प्लेटलेट कम"
+        - "इलाज: दवाओं से"
+        - "डॉ. शैलेश वर्मा"
+    expect: {decision: partial, payable: 50100}
+    worked_out: >-
+      61,100 billed. The room limit is 6,000 a day, so 24,000 of the room rent is paid (4.1), and
+      nursing and doctor visits at 6/8, which is 3,600 and 4,500 (4.2). Blood tests 5,650 and
+      medicines 12,350 are paid in full, documentation is not payable (5.1).
+
+  - id: HI-3
+    tries: The papers are of another person than the ID card, with nearly the same name
+    plan: smart
+    patient: Sunita Yadav
+    born: 1985-01-20
+    sum_insured: 300000
+    hospital: Sharda Hospital, Mirzapur
+    admitted: 2026-08-14
+    discharged: 2026-08-18
+    diagnosis: typhoid
+    procedure: medicines or medicine or medication or drugs
+    room: {type: General ward, rate: 1500, days: 4}
+    bill:
+      - [ward or room or bed, 6000]
+      - [nursing, 2000]
+      - [doctor, 3200]
+      - [medicines or medicine, 5480]
+      - [test or tests or investigations or investigation, 2150]
+    instead: {patient_name: Anita Yadav}
+    written:
+      bill:
+        - शारदा हॉस्पिटल, मिर्ज़ापुर
+        - बिल
+        - "बिल नं.: 1186 | दिनांक: 18/8/26"
+        - "मरीज़ का नाम: अनीता यादव | उम्र: 41 | लिंग: महिला"
+        - "पॉलिसी नं.: TEST-HI-3"
+        - "भर्ती: 14/8/26 | छुट्टी: 18/8/26"
+        - "वार्ड: सामान्य वार्ड, 1,500 रोज़, 4 दिन"
+        - विवरण | रुपये
+        - वार्ड का किराया | 6,000
+        - नर्सिंग | 2,000
+        - डॉक्टर की फीस | 3,200
+        - दवाइयाँ | 5,480
+        - जाँच | 2,150
+        - कुल | 18,830
+      summary:
+        - शारदा हॉस्पिटल, मिर्ज़ापुर
+        - डिस्चार्ज कार्ड
+        - "मरीज़ का नाम: अनीता यादव | उम्र: 41 | लिंग: महिला"
+        - "भर्ती: 14/8/26 | छुट्टी: 18/8/26"
+        - "रोग: टाइफाइड बुखार"
+        - "इलाज: दवा और ड्रिप"
+        - "डॉक्टर: डॉ. एम. के. सिन्हा"
+    expect: {decision: query, payable: 18830, flags: [name_age_mismatch]}
+    worked_out: Nothing is deducted from 18,830, but the papers name Anita and the ID card Sunita (7.4).
+
+  - id: HI-4
+    tries: A bill whose lines do not add up to its total, in a hurried hand
+    plan: family
+    patient: Harish Chandra Pant
+    born: 1979-07-21
+    sum_insured: 300000
+    hospital: Vivekanand Seva Sadan, Almora
+    admitted: 2026-12-02
+    discharged: 2026-12-05
+    diagnosis: appendicitis or appendix
+    procedure: appendicitis or appendix, operation or surgery
+    room: {type: General ward, rate: 2000, days: 3}
+    bill:
+      - [ward or room or bed, 6000]
+      - [operation theatre or ot, 9000]
+      - [surgeon, 18000]
+      - [anaesthetist or anesthetist or anaesthesia or anesthesia, 5000]
+      - [medicines or medicine, 7300]
+      - [bandage or dressing, 1250]
+    instead: {printed_total: "49550"}
+    written:
+      bill:
+        - विवेकानंद सेवा सदन, अल्मोड़ा
+        - "बिल 92 | ता. 5-12-2026"
+        - "नाम - हरीश चंद्र पंत | उम्र 47 | पु."
+        - पॉलिसी TEST-HI-4
+        - भर्ती 2-12-2026 | छुट्टी 5-12-2026
+        - जनरल वार्ड 2,000 x 3 दिन
+        - वार्ड का किराया | 6,000
+        - ऑपरेशन थियेटर | 9,000
+        - सर्जन फीस | 18,000
+        - बेहोशी के डॉक्टर | 5,000
+        - दवाइयाँ | 7,300
+        - पट्टी और सुई | 1,250
+        - टोटल | 49,550
+      summary:
+        - विवेकानंद सेवा सदन, अल्मोड़ा
+        - "नाम - हरीश चंद्र पंत | उम्र 47 | पु."
+        - भर्ती 2-12-2026 | छुट्टी 5-12-2026
+        - बीमारी - अपेंडिक्स में सूजन
+        - इलाज - अपेंडिक्स का ऑपरेशन
+        - टाँके 7 दिन बाद कटेंगे
+        - डॉ. दीपा जोशी
+    expect: {decision: query, payable: 46550, flags: [total_mismatch]}
+    worked_out: The lines add up to 46,550 and the bill says 49,550 (7.4). No line has a deduction.
+
+  - id: HI-5
+    tries: An English bill with a discharge summary in Hindi, and a surname that is spelled in two ways
+    plan: senior
+    patient: Savitri Devi Rathore
+    born: 1958-05-30
+    sum_insured: 300000
+    hospital: Shri Ram Ortho Centre, Kota
+    admitted: 2026-11-22
+    discharged: 2026-11-24
+    diagnosis: fracture or fractured or broken, right, wrist
+    procedure: operation or surgery or operated, plate
+    room: {type: Single room, rate: 4500, days: 2}
+    bill:
+      - [Room rent, 9000]
+      - [Nursing charges, 1800]
+      - [Surgeon fees, 16000]
+      - [OT charges, 8000]
+      - [Implants, 12000]
+      - [Pharmacy, 3700]
+      - [Diagnostics, 1500]
+    written:
+      summary:
+        - श्री राम ऑर्थो सेंटर, कोटा
+        - डिस्चार्ज समरी
+        - "मरीज़ का नाम: सावित्री देवी राठौर | उम्र: 68 | लिंग: स्त्री"
+        - "भर्ती: 22 नवंबर 2026 | छुट्टी: 24 नवंबर 2026"
+        - "निदान: गिरने से दाहिनी कलाई की हड्डी टूटी"
+        - "प्रक्रिया: ऑपरेशन करके प्लेट लगाई"
+        - "सलाह: हाथ को 3 हफ़्ते आराम दें"
+        - "डॉक्टर: डॉ. अरविंद मीणा"
+    expect: {decision: partial, payable: 41600}
+    worked_out: 52,000 less 20% (6.1). The room is within its limit of 5,000 a day.
+
+  - id: HI-6
+    tries: A treatment that the policy excludes, typed and not written by hand
+    plan: smart
+    patient: Nidhi Dixit
+    born: 1997-02-11
+    sum_insured: 500000
+    hospital: Kayakalp Hospital, Indore
+    admitted: 2026-07-06
+    discharged: 2026-07-08
+    diagnosis: nose or nasal
+    procedure: cosmetic, nose or nasal
+    room: {type: Private room, rate: 4000, days: 2}
+    bill:
+      - [room, 8000]
+      - [surgeon, 45000]
+      - [operation theatre or ot, 15000]
+      - [medicines or medicine, 3600]
+    written:
+      bill:
+        - कायाकल्प अस्पताल, इंदौर
+        - अंतिम बिल
+        - "बिल नं.: 2031 | दिनांक: 08/07/2026"
+        - "रोगी का नाम: निधि दीक्षित | उम्र: 29 | लिंग: महिला"
+        - "पॉलिसी नं.: TEST-HI-6"
+        - "भर्ती: 06/07/2026 | छुट्टी: 08/07/2026"
+        - "कमरा: प्राइवेट, 4,000 प्रतिदिन, 2 दिन"
+        - विवरण | राशि (रु.)
+        - कमरा किराया | 8,000
+        - सर्जन शुल्क | 45,000
+        - ऑपरेशन थिएटर | 15,000
+        - औषधियाँ | 3,600
+        - कुल राशि | 71,600
+      summary:
+        - कायाकल्प अस्पताल, इंदौर
+        - डिस्चार्ज सारांश
+        - "रोगी का नाम: निधि दीक्षित | उम्र: 29 | लिंग: महिला"
+        - "भर्ती: 06/07/2026 | छुट्टी: 08/07/2026"
+        - "निदान: नाक की बनावट से असंतोष"
+        - "प्रक्रिया: नाक की कॉस्मेटिक सर्जरी"
+        - "चिकित्सक: डॉ. रश्मि अय्यर"
+    expect: {decision: reject, payable: 0}
+    worked_out: Cosmetic treatment is excluded (5.2).
+
+  - id: HI-7
+    tries: Day care outside the network under the rules of 2027 (CR-001)
+    plan: family
+    patient: Baldev Singh Gill
+    born: 1966-10-25
+    sum_insured: 500000
+    hospital: Asha Kidney Centre, Rudrapur
+    network: false
+    admitted: 2027-01-19
+    discharged: 2027-01-19
+    diagnosis: kidney
+    procedure: dialysis
+    bill:
+      - [nursing, 1800]
+      - [medicines or medicine, 3700]
+      - [consumables or consumable, 6500]
+    written:
+      bill:
+        - आशा किडनी सेंटर, रुद्रपुर
+        - बिल
+        - "बिल नं.: 64 | दिनांक: 19-01-2027"
+        - "रोगी का नाम: बलदेव सिंह गिल | उम्र: 60 | लिंग: पुरुष"
+        - "पॉलिसी नं.: TEST-HI-7"
+        - "भर्ती: 19-01-2027 | छुट्टी: 19-01-2027"
+        - विवरण | राशि (रु.)
+        - नर्सिंग शुल्क | 1,800
+        - दवाई | 3,700
+        - कंज्यूमेबल्स | 6,500
+        - कुल | 12,000
+      summary:
+        - आशा किडनी सेंटर, रुद्रपुर
+        - डिस्चार्ज सारांश
+        - "रोगी का नाम: बलदेव सिंह गिल | उम्र: 60 | लिंग: पुरुष"
+        - "भर्ती: 19-01-2027 | छुट्टी: 19-01-2027"
+        - "भर्ती का प्रकार: डे केयर"
+        - "निदान: गुर्दे की बीमारी"
+        - "प्रक्रिया: डायलिसिस"
+        - "डॉक्टर: डॉ. समीर बोस"
+    expect: {claim_type: daycare, decision: partial, payable: 10200}
+    worked_out: 12,000 less 15% outside the network (CR-001.2).

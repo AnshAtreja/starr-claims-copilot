@@ -11,7 +11,6 @@ import argparse
 import asyncio
 import sys
 from collections.abc import Awaitable, Callable, Sequence
-from decimal import Decimal
 from functools import partial
 from pathlib import Path
 
@@ -22,7 +21,7 @@ from claims_core.adjudication import BillLine, ClauseAnswer, PricedLine, Questio
 from claims_core.citations import AnswerProposal, LineProposal, verify_answer, verify_line
 from claims_core.policy import Ruleset
 from claims_core.ports import ClauseInterpreter, LineCategoriser
-from claims_evals.budget import SpendGuard
+from claims_evals.budget import SpendGuard, parse_with_budget
 from claims_evals.configs import CallCollector, build_deps
 from claims_evals.dataset import ROOT, today
 from claims_evals.report_wording import write_report
@@ -148,16 +147,7 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--config", default="default", help="default, or e.g. categorise=<route>+interpret=<route>"
     )
-    parser.add_argument(
-        "--allow-spend", action="store_true", help="call models for unrecorded replies"
-    )
-    parser.add_argument(
-        "--max-spend-inr", type=Decimal, help="required with --allow-spend: the run's budget in ₹"
-    )
-    args = parser.parse_args(argv)
-    if args.allow_spend and args.max_spend_inr is None:
-        parser.error("--allow-spend needs --max-spend-inr: a paid run always has a budget")
-    return args
+    return parse_with_budget(parser, argv)
 
 
 def main(argv: list[str] | None = None) -> int:

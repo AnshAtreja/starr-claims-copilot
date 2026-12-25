@@ -11,11 +11,10 @@ import asyncio
 import sys
 from collections.abc import Collection, Sequence
 from dataclasses import replace
-from decimal import Decimal
 
 from claims_core.decision import Outcome
 from claims_core.policy import RuleBook
-from claims_evals.budget import SpendGuard
+from claims_evals.budget import SpendGuard, parse_with_budget
 from claims_evals.change_cases import Case, ChangeRequest, Tried, load_change
 from claims_evals.configs import OCR_ONLY, CallCollector, build_deps
 from claims_evals.dataset import ROOT, today
@@ -66,16 +65,7 @@ async def run_cases(
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--config", default=OCR_ONLY, help="ocr-only, or default for the models")
-    parser.add_argument(
-        "--allow-spend", action="store_true", help="call models for unrecorded replies"
-    )
-    parser.add_argument(
-        "--max-spend-inr", type=Decimal, help="required with --allow-spend: the run's budget in ₹"
-    )
-    args = parser.parse_args(argv)
-    if args.allow_spend and args.max_spend_inr is None:
-        parser.error("--allow-spend needs --max-spend-inr: a paid run always has a budget")
-    return args
+    return parse_with_budget(parser, argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

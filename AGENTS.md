@@ -168,7 +168,8 @@ from the OpenAPI schema.
   updated report under `evals/reports/`. The claims pack needs few answers from the adjudication
   models, so after a change to their prompts, their routes or the citation check, run
   `make eval-wording` as well. After a change to the chat's prompt, its route, its check or the working it
-  quotes, run `make eval-chat`.
+  quotes, run `make eval-chat`. After a change to the prompt for Hindi, its route, the word list or the
+  comparison of names, run `make eval-hindi`.
 
 ## 8. Git and documentation
 
@@ -204,7 +205,7 @@ from the OpenAPI schema.
 | Run the workbench; bring its API types up to date after a change of the API | `make web`; `make web-types` |
 | Run the mock core, and the process that delivers decisions to the core | `make core-mock`, `make core-sync` |
 | Compare our decisions with the core's | `make reconcile` |
-| Evals on the claims pack; the adjudication models on made-up wording; change request CR-001 and the chat on made-up claims | `make eval`; `make eval-wording`; `make eval-change`; `make eval-chat` |
+| Evals on the claims pack; the adjudication models on made-up wording; change request CR-001, the chat and papers in Hindi on made-up claims | `make eval`; `make eval-wording`; `make eval-change`; `make eval-chat`; `make eval-hindi` |
 | Build the containers for a server; score the live link | `make images`; `make eval-live URL=https://...` |
 | Put a version on the live link: push to `main`, or from a laptop | `git push`; `make deploy` |
 | Stop or start deploying at every push | `gh variable set DEPLOY_ON_PUSH --body false` (or `true`) |
