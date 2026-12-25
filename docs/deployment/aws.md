@@ -13,7 +13,7 @@ Everything is described by `infra/aws/stack.yaml` and made by CloudFormation as 
 | Part | What it is for |
 |---|---|
 | One t4g.small server, Amazon Linux 2023 | Runs `infra/compose.yaml`, like an insurer's own server |
-| A data disk of 18 GB, encrypted | Database, documents, nightly dumps, the web server's certificate. It outlives the server |
+| A data disk of 18 GB, encrypted | Database, documents, nightly dumps, the web server's certificate. It outlives the server, and it holds about 500 claims of 25 pages |
 | A fixed address and a firewall | Web traffic only (ports 80 and 443). No SSH |
 | Two image registries | The versions of the application; the last five are kept |
 | Four small roles | One job each: set up, deploy, run, copy the disk. No access keys |
@@ -89,6 +89,8 @@ Tried on the live server on 23 Dec, with nobody helping:
 | The whole server is replaced (`live.py replace`) | A new server with the same data, address and certificate; the link was away for 3 minutes |
 | The database has to go back to its last backup (`run restore`) | Exactly the state of the backup, in 12 seconds |
 | The core system is down when an officer decides (tried on the same containers on a laptop) | The decision is saved at once and was delivered 51 seconds after the core came back |
+| A claim kills the worker every time (tried on a laptop on 26 Dec) | Given up after five tries: the workbench says that it could not be read. The next claim is read as usual |
+| The disk is nearly full (tried on a laptop on 26 Dec, with a disk of 300 MB) | New claims are refused with the reason, and a claim that waited stayed in the queue. It was read 3 seconds after there was room again |
 
 The first round was worse, and three things were changed because of it: a cut-off claim waited five minutes, a
 frozen API was away for four and a half, and a worker that crashed at every start passed for a running one.

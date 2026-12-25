@@ -181,7 +181,8 @@ Phase 7 hardens a running system instead of deploying for the first time.
   recorded answers about made-up claims are in the repo now, so anyone can make those reports again, and CI does it
   at every push (`make eval-check`). No test had sent a claim as links, the way the brief describes it; one does
   now, with a redirect, a broken download and two files of the same name. And the documents described the system of
-  some days ago. The history was searched for secrets and has none.
+  some days ago. The history was searched for secrets and has none. On 26 Dec the system was tried at the client's
+  full volume, with a year of claims and 400 officers at once. Seven things did not hold and are fixed (ADR-0018).
 
 ## Cut list (if we fall behind, cut from the top)
 

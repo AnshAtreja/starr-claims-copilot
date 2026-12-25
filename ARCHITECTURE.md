@@ -110,12 +110,13 @@ for the latency metrics), and every decision writes an audit event.
 A retried claim reloads its pages, OCR words, page types and readings from Postgres and runs only what
 is missing (`services/worker/src/claims_worker/checkpoint.py`). The worker extends its job lease with a
 heartbeat while a claim runs, and every lease carries a fencing token, so a worker that lost its
-lease can no longer complete or fail the job.
+lease can no longer complete or fail the job. A try counts even if the worker dies in it: after five, the
+claim is given up, and an officer can have it read again (ADR-0018).
 
 | # | Stage | What it does | LLM | Output | Idempotency key |
 |---|---|---|---|---|---|
 | 1 | intake | Accept uploads or download URLs (SSRF-safe), store originals content-addressed | - | `claim_files` | file SHA-256 |
-| 2 | normalise | Split PDFs into pages, render PNG at fixed DPI, fix EXIF rotation and tilt | - | `pages` | file hash + page index |
+| 2 | normalise | Draw PDFs page by page, so a long one needs no more memory; PNG at fixed DPI, fix EXIF rotation and tilt | - | `pages` | file hash + page index |
 | 3 | ocr | Tesseract words with boxes, confidences and line numbers | - | `pages.ocr` | page hash + engine version |
 | 4 | classify | Keyword and layout rules → bill / discharge / prescription / ID / lab / other; LLM only when unsure; when none answers, the rules' best guess with a note for the officer | fallback | `pages.doc_type` | page hash + classifier version |
 | 5 | extract | Vision LLM with a per-type JSON schema; each value grounded to OCR boxes. Code, not a model, looks for the words "day care" on the discharge summary | yes | `extracted_fields`, `line_items` | model + prompt version + image hash |
@@ -470,6 +471,9 @@ The tables are made by plain SQL files in `packages/claims-infra/src/claims_infr
 after what it brought. Whichever process starts first applies the missing ones, each once, under an advisory
 lock. A retried claim writes the same `adjudications` row again; a new ruleset version adds one beside it.
 
+Claims and decisions are kept, so these tables only grow. The queue, the list of decided claims and the metrics
+therefore read only what they show: each order has its index, and a test counts the rows that are read (ADR-0018).
+
 ## 13. Security, privacy and residency
 
 - **Hosting:** one server in AWS Mumbai (ap-south-1); database, documents, backups and disk copies stay
@@ -540,9 +544,14 @@ lock. A retried claim writes the same `adjudications` row again; a new ruleset v
   answers, and AWS restarts a server that hangs. One step of a claim cannot block the queue: a page
   gets 60 seconds of OCR, a download two minutes, a model 45 seconds, a whole claim 45 minutes. An officer's
   question gets two minutes.
-- Scale: 40,000 claims a month is about 2,000 per working day, single-digit claims per minute at
-  peak. One VM covers the pilot; API and workers are stateless and scale out, and the
-  `SKIP LOCKED` queue lets workers be added without coordination.
+- Limits protect the server from what arrives: a request may bring 100 MB, a file 15 MB and 60 pages. With less than
+  2 GB free on the disk (`STORAGE_KEEP_FREE_MB`) no claim is taken in, because the database is on the same disk.
+- **Scale (ADR-0018):** one server covers the pilot. The code was tried with a year of claims at the full 40,000 a
+  month and with 400 officers at once. What grows with the volume is the reading and the documents: about 970 hours
+  and 1.4 TB a month for claims with 25 pages. More workers can be added on this server, because the `SKIP LOCKED`
+  queue gives each claim to one of them. A second server needs the documents in object storage first, since they are
+  files on this server's disk. A second API process needs the count of wrong passwords in the database, since it is
+  in the first one's memory. Each of these has one place in the code.
 
 ## 16. Key trade-offs
 
@@ -562,6 +571,7 @@ lock. A retried claim writes the same `adjudications` row again; a new ruleset v
 | Sign-in | Sessions in Postgres, an `HttpOnly` cookie | JWT; a hosted identity provider | Can be ended at once; no script can read it; no extra service for five officers (ADR-0011) |
 | Releases | Every push to `main`, after all tests | A button; AWS CodePipeline; the server fetches versions itself | The tests already run on GitHub; what is live is always a tested commit (ADR-0014) |
 | Deployment | One server + Compose | Kubernetes, ECS | Mumbai residency, the same on-prem, cost, operable by a small team (ADR-0013) |
+| Growth | One server made to carry the volume; the next steps named, not built | Object storage, RDS and several servers now; Kafka | Tried at the client's volume: details gave out, not the design (ADR-0018) |
 | Database | PostgreSQL on the same server | Amazon RDS | Costs nothing more and is the same on-prem; RDS is the step for production in the cloud (ADR-0013) |
 | Secrets | Parameter Store, read into memory | Secrets Manager; an `.env` file on the server | Free, encrypted, in no disk copy; each part sees only its own (ADR-0013) |
 | Rules | Versioned YAML + code | Hard-coded; a rules product (Drools) | Fast change requests, reproducible history, small rule surface |

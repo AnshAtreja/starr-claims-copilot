@@ -5,7 +5,9 @@ person who installs and looks after it. It takes about ten minutes.
 
 ## What you need
 
-- A Linux server with 2 processor cores, 4 GB of memory and 30 GB of disk. 2 GB is enough for a trial.
+- A Linux server with 2 processor cores and 4 GB of memory. 2 GB is enough for a trial.
+- Disk for the documents: a page takes about 1.4 MB. 150 claims a day with 25 pages each take 5 GB a day, so
+  120 GB hold a pilot of a month. 30 GB are enough for a trial.
 - Docker Engine 25 or newer with the Compose plugin.
 - The address of the core system, with a user name and password for the copilot.
 - A host name for the workbench, for example `claims.example.in`.
@@ -84,6 +86,10 @@ what has to be settled first for real claims.
   at it. Docker starts a part that stops again. A part that runs but no longer answers shows as
   `unhealthy` in `./starr status`; to have such a part restarted too, run this every minute (cron):
   `docker ps -q --filter health=unhealthy | xargs -r docker restart -t 10`.
+- **Watch the free disk space** with your monitoring. With less than 2 GB free the copilot takes no new claims, so
+  that the database, which is on the same disk, does not stop. An upload is then refused with the reason,
+  `./starr logs worker` says `disk_nearly_full_jobs_wait`, and officers can go on deciding. Make room or enlarge the
+  disk, and the claims that wait are read by themselves. `STORAGE_KEEP_FREE_MB` in `settings.env` changes the limit.
 - **Every night at 01:30** the copilot compares the last week's decisions with the core and logs what
   differs.
 - **Accounts:** there is no admin screen. Whoever may run commands on the server may add people, and

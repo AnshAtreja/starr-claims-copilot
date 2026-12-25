@@ -39,3 +39,5 @@ causes them. Pushes to the core use a transactional outbox on the same principle
   (ADR-0010). Each worker process leases only its own kinds of job.
 - Failures that cannot pass on a retry (a corrupt file, an invalid LLM configuration, a residency
   breach, an HTTP 404) are dead-lettered at once; others retry up to five times.
+- Since 26 Dec a try counts even if its worker died and could not report it. Before, a job that took
+  its worker down came back for ever (ADR-0018).

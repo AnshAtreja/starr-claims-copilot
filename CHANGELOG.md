@@ -2,6 +2,26 @@
 
 Notable changes, newest first. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## 26 Dec 2026: the client's full volume
+
+Tried with a year of claims at 40,000 a month, 400 officers at once, long scans, killed workers and a full disk
+(ADR-0018). Nothing changes in the paths, the fields and the values of the test hook.
+
+### Fixed
+- The queue, the list of decided claims and the metrics stay quick however many claims there are. After a month at
+  full volume the queue took 6 seconds, and after a year about 2 minutes. Now it takes some milliseconds.
+- A long PDF needs no more memory than a short one. With 40 pages a worker needed more than it may use.
+- A claim that takes its worker down every time is given up after five tries, like any other claim that fails, and an
+  officer can have it read again. Before, it was tried for ever.
+- When many people sign in at the same moment, nobody else has to wait for a claim or a page.
+- Wrong passwords that are sent all at once are counted as well. Before, a hundred guesses at once were all checked.
+
+### Added
+- With less than 2 GB free on the disk (`STORAGE_KEEP_FREE_MB`) no new claims are taken in, because the database is on
+  the same disk. An upload and the test hook then answer 503 and say why. Claims that wait stay in the queue, and
+  officers can go on deciding.
+- Migration `0012_a_year_of_claims.sql`, which only changes indexes.
+
 ## 25 Dec 2026: the workbench on every screen
 
 Nothing changes in the API or in the test hook.
