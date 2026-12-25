@@ -31,9 +31,9 @@ Phase 7 hardens a running system instead of deploying for the first time.
 | 3. Fraud signals | Catch the four planted fraud patterns, with evidence | M4 | Done 22 Dec |
 | 4. Core integration | Push decisions safely to the legacy SOAP core | M6 | Done 22 Dec |
 | 5. Workbench and audit | Officers can trust a number, decide and be accountable | M5, G2 | Done 22 Dec |
-| 6. Change request | Ship the client's mid-week change safely | M7 | Done 24 Dec |
+| 6. Change request | Ship the client's mid-week change safely | M7 | Done 24 Dec, live 25 Dec |
 | 7. Deploy and harden | The live link survives evaluation unattended | G1, live link | Done 23 Dec |
-| 8. Bonus | Extra points once the core is solid | Bonus | Chat built 24 Dec, measured 25 Dec; handwriting open |
+| 8. Bonus | Extra points once the core is solid | Bonus | Done 25 Dec |
 | 9. Submission | Hand in a complete, public, explainable repo | Checklist | Planned |
 
 ## Phase details
@@ -131,7 +131,7 @@ Phase 7 hardens a running system instead of deploying for the first time.
   changelog.
 - **Exit criteria:** change-request evals green; `CHANGELOG.md` and
   `docs/change-requests/CR-001.md` written.
-- **Status (done 24 Dec):** three new rulesets beside the old ones and two new rule modules; choosing the
+- **Status (done 24 Dec, live 25 Dec):** three new rulesets beside the old ones and two new rule modules; choosing the
   rules by admission date was there already (ADR-0006). 13 made-up claims: 13 of 13 decisions, amounts and
   claim types, against 8 and 5 of 13 without the new rulesets. All 60 claims of the pack come out exactly
   as before. Added on the way: an officer is asked about a hospital once (ADR-0015).
@@ -167,8 +167,8 @@ Phase 7 hardens a running system instead of deploying for the first time.
   every test run, read by scripted models that copy the pages without a mistake, and one test goes all the way
   from the test hook to the workbench. Read by Gemini (`make eval-hindi`), all seven end as they should. As
   bad phone photos they get the right decisions too, one with a wrong amount that an officer is asked about: 8 of
-  134 values are wrong, all marked. The pages are drawn, so how well a real hand is read is still open. Neither of
-  the two is on the live link yet.
+  134 values are wrong, all marked. The pages are drawn, so how well a real hand is read is still open. Both are
+  on the live link since 25 Dec.
 
 ### Phase 9: Submission
 

@@ -2,7 +2,7 @@
 
 Notable changes, newest first. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
-## Unreleased: papers in Hindi
+## 25 Dec 2026: papers in Hindi
 
 ### Added
 - Bills and discharge summaries in Hindi, also written by hand. Two models copy each page, and code compares the
@@ -30,7 +30,7 @@ Notable changes, newest first. Format based on [Keep a Changelog](https://keepac
 - A patient's name in Hindi no longer counts as another name than the same one in Latin letters on the ID card.
   Before, a claim whose papers give the name in Hindi letters was flagged for it.
 
-## Unreleased: ask about a claim
+## 25 Dec 2026: ask about a claim
 
 ### Added
 - Officers can ask about a claim: which medicines were prescribed, why the draft does not pay in full. The
@@ -51,11 +51,12 @@ Notable changes, newest first. Format based on [Keep a Changelog](https://keepac
 ### Fixed
 - In a narrow window, a control on the claim page that gets the focus no longer hides behind the papers.
 
-## 24 Dec 2026: change request CR-001
+## 25 Dec 2026: change request CR-001
 
-For claims admitted on or after 1 Jan 2027, when Starr Health's new policy year starts. Claims admitted
-before that keep today's rules and get the same answers as before. The client's words, our questions and
-how it went live are in [`docs/change-requests/CR-001.md`](docs/change-requests/CR-001.md).
+Asked for and built on 24 Dec, shipped on 25 Dec 2026. For claims admitted on or after 1 Jan 2027, when
+Starr Health's new policy year starts. Claims admitted before that keep today's rules and get the same
+answers as before. The client's words, our questions and how it went live are in
+[`docs/change-requests/CR-001.md`](docs/change-requests/CR-001.md).
 
 ### Added
 - Day-care claims. A claim is one when its discharge summary says "day care" or "day-care", or when the
