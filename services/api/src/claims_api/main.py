@@ -38,7 +38,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await migrate(conn)
             if resolved.seed_demo_users:
                 await seed_demo_users(pool)
-            storage = LocalStorage(Path(resolved.storage_local_root))
+            storage = LocalStorage(
+                Path(resolved.storage_local_root), keep_free_mb=resolved.storage_keep_free_mb
+            )
             app.state.runtime = Runtime(resolved, pool, storage, rulebook)
             yield
         finally:

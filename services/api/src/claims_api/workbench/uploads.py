@@ -8,7 +8,7 @@ import structlog
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, StringConstraints
 
-from claims_api.files import FileRefError, store_new_file
+from claims_api.files import FileRefError, check_room, store_new_file
 from claims_api.runtime import Runtime, RuntimeDep
 from claims_api.workbench.auth import CurrentUser
 from claims_infra.db.claims_repo import NewClaim, NewFile, create_claim
@@ -36,6 +36,7 @@ async def upload(
     files: Annotated[list[UploadFile], File(min_length=1)],
     network: Annotated[bool | None, Form()] = None,
 ) -> Uploaded:
+    check_room(runtime.storage)
     try:
         stored = await _store(files, runtime)
     except FileRefError as exc:

@@ -25,6 +25,7 @@ log = structlog.get_logger()
 
 type Work = Callable[[Job], Awaitable[None]]
 type GiveUp = Callable[[Job, str], Awaitable[None]]  # the job, and its last error
+type HasRoom = Callable[[], bool]  # on the disk, for what a job writes
 
 _NEVER_RETRY = (DocumentError, LlmConfigError, ResidencyError)  # the same input fails the same way
 
@@ -56,15 +57,20 @@ async def serve(
     poll_s: float,
     stop: asyncio.Event,
     limit_s: float = JOB_LIMIT_S,
+    has_room: HasRoom = lambda: True,
 ) -> None:
     """Until `stop` is set; then the jobs in hand are finished. `give_up` runs when a job has
-    failed for good."""
-    slots = asyncio.Semaphore(at_once)
+    failed for good. While `has_room` says no, jobs wait in the queue."""
+    slots, had_room = asyncio.Semaphore(at_once), True
     async with asyncio.TaskGroup() as group:
         life = group.create_task(_show_life())
         while not stop.is_set():
             await slots.acquire()
-            job = await queue.lease()
+            room = has_room()
+            if room != had_room:  # said once, not at every look
+                log.warning("disk_has_room_again" if room else "disk_nearly_full_jobs_wait")
+            had_room = room
+            job = await queue.lease() if room else None
             if job is None:
                 slots.release()
                 with suppress(TimeoutError):

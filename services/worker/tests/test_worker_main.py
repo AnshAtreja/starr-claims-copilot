@@ -126,6 +126,25 @@ def test_a_job_that_hangs_is_cut_off_and_tried_again() -> None:
     assert failures == [("TimeoutError: cut off after 0.02 s", True)] * 2
 
 
+def test_jobs_wait_in_the_queue_while_the_disk_is_nearly_full() -> None:
+    queue, waiting = TwoJobs(), list[int]()
+
+    def has_room() -> bool:
+        waiting.append(len(queue.waiting))
+        return len(waiting) > 3  # somebody has made room
+
+    async def work(job: Job) -> None:
+        stop.set()
+
+    async def scenario() -> None:
+        await serve(queue, work, None, at_once=1, poll_s=0.01, stop=stop, has_room=has_room)  # type: ignore[arg-type]
+
+    stop = asyncio.Event()
+    asyncio.run(asyncio.wait_for(scenario(), timeout=5))
+    assert waiting[:4] == [2, 2, 2, 2]
+    assert len(queue.waiting) < 2
+
+
 def test_a_process_that_answers_shows_it_and_one_that_cannot_reach_its_queue_does_not_stay(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

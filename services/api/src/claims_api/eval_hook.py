@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from claims_api.eval_dto import EvalClaimAccepted, EvalClaimRequest, EvalClaimStatus, EvalResult
 from claims_api.eval_files import request_key, to_new_files
-from claims_api.files import FileRefError
+from claims_api.files import FileRefError, check_room
 from claims_api.runtime import RuntimeDep
 from claims_core.contract import EvalStatus
 from claims_core.eval_result import eval_status
@@ -40,6 +40,7 @@ async def submit_claim(body: EvalClaimRequest, runtime: RuntimeDep) -> EvalClaim
     200). The same request sent again soon returns the same status URL, and a claim that had failed
     is then tried again."""
     settings = runtime.settings
+    check_room(runtime.storage)
     if len(body.files) > settings.claim_max_files:
         raise HTTPException(422, f"at most {settings.claim_max_files} files per claim")
     max_bytes = settings.claim_max_file_mb * 1024 * 1024

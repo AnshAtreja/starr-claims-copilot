@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://starr:starr@localhost:15432/starr"
 
     storage_local_root: str = "./storage"  # claim files and page images
+    # With less than this free on that disk, no claim is taken in and those that wait are not begun.
+    storage_keep_free_mb: int = Field(default=2048, ge=0)
 
     # LLM routes (ADR-0008): which provider:model answers each task. The first entry is the
     # primary; further comma-separated entries are fallbacks, tried in order. Defaults: Gemini

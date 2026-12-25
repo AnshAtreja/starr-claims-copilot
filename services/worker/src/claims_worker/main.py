@@ -60,7 +60,9 @@ async def run_worker(settings: Settings, stop: asyncio.Event) -> None:
             sink = ClaimCallSink()
             gateway = _gateway(settings, pool, sink)
             deps = _deps(settings, pool, rulebook, gateway, core)
-            storage = LocalStorage(Path(settings.storage_local_root))
+            storage = LocalStorage(
+                Path(settings.storage_local_root), keep_free_mb=settings.storage_keep_free_mb
+            )
             ctx = WorkerContext(pool, storage, downloads, deps, sink, settings)
             answers = LlmClaimChat(gateway) if gateway else None
             log.info("worker_started", concurrency=at_once, mock_core=settings.core_use_mock)
@@ -76,6 +78,7 @@ async def _serve_claims(ctx: WorkerContext, stop: asyncio.Event) -> None:
         JobQueue(ctx.pool, [PROCESS_CLAIM], owner=owner_name()),
         partial(process_claim, ctx=ctx), partial(mark_failed, ctx=ctx),
         at_once=ctx.settings.worker_concurrency, poll_s=ctx.settings.worker_poll_seconds, stop=stop,
+        has_room=ctx.storage.has_room,
     )  # fmt: skip
 
 

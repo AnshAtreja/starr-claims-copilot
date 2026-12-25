@@ -107,6 +107,21 @@ def test_files_the_copilot_cannot_read_are_refused(
     assert workbench.rows("select 1 from claims") == []
 
 
+def test_no_claim_is_taken_in_while_the_disk_is_nearly_full(settings: Any, request: Any) -> None:
+    settings.eval_hook_enabled = True
+    settings.storage_keep_free_mb = 10**9  # no disk has as much
+    workbench = request.getfixturevalue("workbench")
+    workbench.sign_in()
+    by_link = {"claim_id": "CLM-T1", "policy_number": "P", "files": ["https://files.test/a.pdf"]}
+    for refused in (
+        upload(workbench, ("bill.pdf", SCAN)),
+        workbench.client.post("/api/eval/claims", json=by_link),
+    ):
+        assert refused.status_code == 503
+        assert "disk is nearly full" in refused.json()["detail"]
+    assert workbench.rows("select 1 from claims") == []
+
+
 def test_what_does_not_exist_is_404(workbench: Any) -> None:
     workbench.sign_in()
     claim_id = workbench.claim()

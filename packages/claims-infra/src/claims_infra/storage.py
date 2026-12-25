@@ -7,6 +7,7 @@ download can never create a second copy. Local disk today; the same interface fi
 import asyncio
 import hashlib
 import re
+import shutil
 from pathlib import Path
 
 from claims_infra.errors import InfraError
@@ -19,8 +20,14 @@ class StorageError(InfraError):
 
 
 class LocalStorage:
-    def __init__(self, root: Path) -> None:
-        self._root = root
+    def __init__(self, root: Path, *, keep_free_mb: int = 0) -> None:
+        self._root, self._keep_free = root, keep_free_mb * 1024 * 1024
+
+    def has_room(self) -> bool:
+        """Ask before starting on another claim. The database is on the same disk as a rule, and it
+        stops when that is full: so there are no new claims, but officers can go on deciding."""
+        self._root.mkdir(parents=True, exist_ok=True)
+        return shutil.disk_usage(self._root).free >= self._keep_free
 
     async def put(self, data: bytes, *, prefix: str, suffix: str = "") -> str:
         digest = hashlib.sha256(data).hexdigest()
