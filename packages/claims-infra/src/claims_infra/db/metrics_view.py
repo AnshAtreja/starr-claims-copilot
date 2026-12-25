@@ -16,17 +16,14 @@ from claims_core.review import Kind
 
 type Conn = AsyncConnection[dict[str, Any]]
 
-_FIRST = """
+_DECIDED = """
 with first as (
-    select distinct on (d.claim_id) d.kind, d.decided_at,
-           extract(epoch from d.decided_at - c.created_at) as turnaround,
+    select d.kind, extract(epoch from d.decided_at - c.created_at) as turnaround,
            extract(epoch from d.decided_at - c.review_started_at) as handling
       from decisions d join claims c on c.id = d.claim_id
-     order by d.claim_id, d.decided_at)
-"""
-_DECIDED = (
-    _FIRST
-    + """
+     where d.decided_at > now() - make_interval(days => %(days)s)
+       and not exists (select 1 from decisions earlier where earlier.claim_id = d.claim_id
+                          and (earlier.decided_at, earlier.id) < (d.decided_at, d.id)))
 select count(*) as decided,
        percentile_cont(0.5) within group (order by turnaround) as turnaround,
        percentile_cont(0.9) within group (order by turnaround) as slowest,
@@ -34,9 +31,8 @@ select count(*) as decided,
        count(*) filter (where kind = 'accepted') as accepted,
        count(*) filter (where kind = 'settled') as settled,
        count(*) filter (where kind = 'overridden') as overridden
-  from first where decided_at > now() - make_interval(days => %(days)s)
+  from first
 """
-)
 _RECEIVED = """
 select count(*) as received,
        count(*) filter (where draft_decision is not null) as drafted,
@@ -70,14 +66,16 @@ select reason_code, count(*) as decisions from decisions
  group by reason_code order by count(*) desc, reason_code
 """
 _DAILY = """
-select day::date as day,
-       (select count(*) from claims c
-         where (c.created_at at time zone 'Asia/Kolkata')::date = day::date) as received,
-       (select count(distinct d.claim_id) from decisions d
-         where (d.decided_at at time zone 'Asia/Kolkata')::date = day::date) as decided
-  from generate_series((now() at time zone 'Asia/Kolkata')::date - (%(days)s::int - 1),
-                       (now() at time zone 'Asia/Kolkata')::date, interval '1 day') day
- order by day
+with days as (
+    select day, day::timestamp at time zone 'Asia/Kolkata' as begins,
+           (day + 1)::timestamp at time zone 'Asia/Kolkata' as ends
+      from (select (now() at time zone 'Asia/Kolkata')::date - back as day
+              from generate_series(0, %(days)s::int - 1) back) in_india)
+select day,
+       (select count(*) from claims where created_at >= begins and created_at < ends) as received,
+       (select count(distinct claim_id) from decisions
+         where decided_at >= begins and decided_at < ends) as decided
+  from days order by day
 """
 
 

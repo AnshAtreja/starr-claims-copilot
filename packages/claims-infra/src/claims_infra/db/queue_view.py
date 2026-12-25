@@ -1,10 +1,14 @@
-"""The officers' work list: which claims wait for a decision, are on their way, or are decided."""
+"""The officers' work list: which claims wait for a decision, are on their way, or are decided.
+
+A list picks the claims of its page first and looks up the rest for those alone, so it takes as long
+after a year of claims as on the first day.
+"""
 
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Any
+from typing import Any, LiteralString
 from uuid import UUID
 
 from psycopg import AsyncConnection
@@ -28,8 +32,13 @@ STATUSES = {
 _ORDER = {
     View.OPEN: " order by c.created_at, c.id",  # whoever has waited longest comes first
     View.PROCESSING: " order by (c.status = 'failed') desc, c.created_at, c.id",
-    View.DECIDED: " order by d.decided_at desc nulls last, c.id",
+    View.DECIDED: " order by d.decided_at desc, c.id",
 }
+_LAST_DECISION = """
+  join decisions d on d.claim_id = c.id and not exists (
+       select 1 from decisions later where later.claim_id = d.claim_id
+          and (later.decided_at, later.id) > (d.decided_at, d.id))
+"""
 
 _ROWS = """
 select c.id, c.external_id, c.policy_number, c.claim_type, c.status, c.progress, c.stage, c.error,
@@ -38,18 +47,13 @@ select c.id, c.external_id, c.policy_number, c.claim_type, c.status, c.progress,
        coalesce(a.billed, (c.facts #>> '{fields,total_billed,value}')::numeric) as billed,
        array(select distinct s.code from fraud_signals s where s.claim_id = c.id
               order by s.code) as flags,
-       r.name as reviewer, d.decision, d.payable, d.decided_at, u.name as decided_by,
-       count(*) over () as total
-  from claims c
+       r.name as reviewer, d.decision, d.payable, d.decided_at, u.name as decided_by
+  from page join claims c using (id)
   left join adjudications a on a.id = c.adjudication_id
   left join users r on r.id = c.reviewer_id
   left join lateral (select * from decisions where claim_id = c.id
-                      order by decided_at desc limit 1) d on true
+                      order by decided_at desc, id desc limit 1) d on true
   left join users u on d.actor = 'user:' || u.id
- where c.status = any(%(statuses)s)
-   and (%(draft)s::text is null or c.draft_decision = %(draft)s)
-   and (not %(flagged)s or exists (select 1 from fraud_signals s where s.claim_id = c.id))
-   and position(lower(%(search)s) in lower(c.external_id)) > 0
 """
 
 
@@ -88,14 +92,36 @@ async def list_claims(
     conn: Conn, wanted: QueueFilter, *, limit: int, offset: int
 ) -> tuple[list[QueueRow], int]:
     """One page of claims, and how many match in all."""
-    cursor = await conn.execute(
-        _ROWS + _ORDER[wanted.view] + " limit %(limit)s offset %(offset)s",
-        {"statuses": STATUSES[wanted.view], "draft": wanted.draft, "flagged": wanted.flagged,
-         "search": wanted.search.strip(), "limit": limit, "offset": offset},
-    )  # fmt: skip
-    rows = await cursor.fetchall()
-    total = rows[0]["total"] if rows else 0
-    return [QueueRow(**{k: v for k, v in row.items() if k != "total"}) for row in rows], total
+    values = {
+        "statuses": STATUSES[wanted.view], "draft": wanted.draft, "search": wanted.search.strip(),
+        "limit": limit, "offset": offset,
+    }  # fmt: skip
+    found = "from claims c where c.status = any(%(statuses)s)"
+    if wanted.draft:
+        found += " and c.draft_decision = %(draft)s"
+    if wanted.flagged:
+        found += " and exists (select 1 from fraud_signals s where s.claim_id = c.id)"
+    if values["search"]:
+        found += " and position(lower(%(search)s) in lower(c.external_id)) > 0"
+    cursor = await conn.execute(_page(wanted.view, found, bool(values["search"])), values)
+    rows = [QueueRow(**row) for row in await cursor.fetchall()]
+    counted = await (await conn.execute(f"select count(*) as total {found}", values)).fetchone()
+    assert counted is not None, "a count is always one row"
+    return rows, counted["total"]
+
+
+def _page(view: View, found: LiteralString, searched: bool) -> LiteralString:
+    """The claims of the page, and then all about them. `materialized` makes Postgres find what
+    matches before it sorts. It cannot know that few claims do, and would look for them through a
+    year of claims in the order of the list. That is right only where most of them match: in the
+    list of what was decided, too long to sort, of which the latest are wanted."""
+    decided, order = view is View.DECIDED, _ORDER[view]
+    first = "" if decided and not searched else "materialized"
+    return (
+        f"with found as {first} (select c.id, c.status, c.created_at {found}),"
+        f" page as (select c.id from found c {_LAST_DECISION if decided else ''} {order}"
+        f"          limit %(limit)s offset %(offset)s) {_ROWS} {order}"
+    )
 
 
 async def count_claims(conn: Conn) -> dict[View, int]:

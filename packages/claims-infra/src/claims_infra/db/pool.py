@@ -1,4 +1,4 @@
-"""Connection pool. Every query uses parameters; none is built by string formatting."""
+"""Connection pool. A value goes into a query as a parameter, never by string formatting."""
 
 from typing import Any
 

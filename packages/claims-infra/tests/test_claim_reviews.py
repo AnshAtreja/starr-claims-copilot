@@ -23,6 +23,7 @@ from claims_infra.db.claims_repo import (
 )
 from claims_infra.db.decisions_repo import NewDecision, record_decision
 from claims_infra.db.drafts_repo import lock_draft
+from claims_infra.db.metrics_view import measure
 from claims_infra.db.queue_view import QueueFilter, View, count_claims, list_claims
 from claims_infra.db.users_repo import User, add_user, find_user
 from claims_infra.errors import NotDecidableError, NotFailedError
@@ -138,6 +139,85 @@ def test_the_queue_is_searched_filtered_and_cut_into_pages(db) -> None:
             assert await found(QueueFilter(search="%")) == ([], 0)  # not a wildcard
             assert await found(QueueFilter(draft=Decision.QUERY)) == (["CLM-T1", "CLM-T3"], 3)
             assert await found(QueueFilter(flagged=True)) == ([], 0)
+
+    asyncio.run(scenario())
+
+
+def test_decided_claims_are_listed_once_with_their_last_decision_the_latest_first(db) -> None:
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as conn:
+            asha = (await person(conn, "asha")).actor
+
+            async def decide(claim_id: UUID, payable: int, days_ago: int) -> None:
+                made = await record_decision(conn, NewDecision(
+                    claim_id, asha, Decision.PARTIAL, Decimal(payable), "r", Kind.OVERRIDDEN,
+                ))  # fmt: skip
+                await conn.execute(
+                    "update decisions set decided_at = now() - make_interval(days => %s)"
+                    " where id = %s", (days_ago, made),
+                )  # fmt: skip
+
+            first, second = await drafted(conn, "CLM-T1"), await drafted(conn, "CLM-T2")
+            copy = await drafted(conn, "CLM-T2")  # sent again: the core knows the two as one claim
+            await decide(first, 100, days_ago=9)
+            await decide(second, 200, days_ago=8)
+            await decide(copy, 300, days_ago=7)  # replaces the decision on the claim it copies
+            await decide(first, 400, days_ago=6)  # a change of mind
+
+            async def found(wanted: QueueFilter, offset: int = 0) -> tuple[list[Any], int]:
+                rows, total = await list_claims(conn, wanted, limit=2, offset=offset)
+                return [(row.id, row.payable) for row in rows], total
+
+            decided = QueueFilter(View.DECIDED)
+            assert await found(decided) == ([(first, 400), (copy, 300)], 3)
+            assert await found(decided, offset=2) == ([(second, 200)], 3)
+            assert await found(decided, offset=4) == ([], 3)
+            assert await found(QueueFilter(View.DECIDED, search="t2")) == (
+                [(copy, 300), (second, 200)], 2,
+            )  # fmt: skip
+
+    asyncio.run(scenario())
+
+
+def test_old_decisions_are_not_read_to_show_a_page_or_a_week(db) -> None:
+    """Counted in rows and not in time, which depends on the computer."""
+
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as conn:
+            await conn.execute(
+                "with made as ("
+                " insert into claims (id, external_id, policy_number, source, idempotency_key,"
+                "                     status, created_at)"
+                " select gen_random_uuid(), 'CLM-' || n, 'STH1', 'seed', n, 'synced',"
+                "        now() - n * interval '1 hour' from generate_series(1, 4000) n returning *)"
+                " insert into decisions (id, claim_id, external_id, actor, decision, payable,"
+                "                        reason, kind, decided_at)"
+                " select gen_random_uuid(), id, external_id, 'user:x', 'approve', 100, 'r',"
+                "        'accepted', created_at from made"
+            )
+            await conn.execute("analyze claims, decisions")
+            await conn.commit()
+
+            async def rows_read() -> int:
+                """Of the decisions, by this transaction so far."""
+                cursor = await conn.execute(
+                    "select seq_tup_read + idx_tup_fetch as rows from pg_stat_xact_user_tables"
+                    " where relname = 'decisions'"
+                )
+                row = await cursor.fetchone()
+                assert row is not None
+                return int(row["rows"])
+
+            rows, total = await list_claims(conn, QueueFilter(View.DECIDED), limit=50, offset=0)
+            assert ([row.external_id for row in rows], total) == (
+                [f"CLM-{n}" for n in range(1, 51)], 4000,
+            )  # fmt: skip
+            for_a_page = await rows_read()
+            assert for_a_page < 1000
+            found = await measure(conn, days=7, target_days=4)
+            assert (found.received, found.decided, len(found.daily)) == (167, 167, 7)
+            # Postgres may read a table as small as this one whole, but not once for every day.
+            assert await rows_read() - for_a_page < 3 * 4000
 
     asyncio.run(scenario())
 
