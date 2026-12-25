@@ -1,5 +1,5 @@
 import { ChevronDownIcon } from "lucide-react";
-import { ClauseText } from "@/features/claim/components/ClauseText";
+import { ClauseText } from "@/components/ClauseText";
 import type { DraftedClaim } from "@/features/claim/types";
 
 interface Props {

@@ -1,8 +1,8 @@
 import { BookOpenTextIcon } from "lucide-react";
+import { ClauseText } from "@/components/ClauseText";
 import { Section } from "@/components/Section";
 import { sentence } from "@/lib/format";
 import type { Adjudication } from "../types";
-import { ClauseText } from "./ClauseText";
 
 const QUESTIONS: Record<Adjudication["answers"][number]["question"], string> = {
   listed_condition: "Is it a condition with a waiting period?",

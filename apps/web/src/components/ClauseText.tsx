@@ -19,7 +19,7 @@ export function ClauseText({ id, text, quote }: Props) {
         ) : (
           <>
             {text.slice(0, at)}
-            <mark className="rounded-sm bg-mark px-0.5 text-ink">
+            <mark className="rounded-sm bg-mark box-decoration-clone px-0.5 text-ink">
               {text.slice(at, at + quote.length)}
             </mark>
             {text.slice(at + quote.length)}

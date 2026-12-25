@@ -1,6 +1,6 @@
 import { EyeIcon } from "lucide-react";
+import { ClauseText } from "@/components/ClauseText";
 import { IconText } from "@/components/IconText";
-import { ClauseText } from "@/features/claim/components/ClauseText";
 import { SourceLink } from "@/features/claim/components/SourceLink";
 import { nameOf } from "@/features/claim/pages";
 import type { DraftedClaim } from "@/features/claim/types";

@@ -1,8 +1,8 @@
 import { ChevronDownIcon } from "lucide-react";
+import { ClauseText } from "@/components/ClauseText";
 import { rupees } from "@/lib/format";
 import { type Decision, ruleName } from "@/lib/words";
 import type { Adjudication } from "../types";
-import { ClauseText } from "./ClauseText";
 
 const LAST_LINE: Record<Decision, string> = {
   approve: "To pay",

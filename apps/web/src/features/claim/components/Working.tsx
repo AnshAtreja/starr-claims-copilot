@@ -1,7 +1,7 @@
+import { ClauseText } from "@/components/ClauseText";
 import { fromCode, rupees, sentence } from "@/lib/format";
 import { ruleName } from "@/lib/words";
 import type { Line } from "../types";
-import { ClauseText } from "./ClauseText";
 
 interface Props {
   line: Line;
