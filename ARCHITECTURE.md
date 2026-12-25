@@ -405,8 +405,13 @@ cookie never leaves the site.
 
 It is black and white, in a light or a dark look, and its icons have the colour: green pays, red does
 not, blue asks, amber warns. The words beside an icon always say the same. Scanned pages stay white in
-both looks, and highlighter yellow means one thing: a value was read here. The controls are our own
-copies of shadcn/ui's (ADR-0012).
+both looks, and highlighter yellow means one thing: a value was read here. The look is the computer's
+until the officer presses the button that changes it. The controls are our own copies of shadcn/ui's
+(ADR-0012).
+
+The same pages serve a phone and a wide screen. Where the columns of the queue do not fit, each claim
+stands on a few lines instead; where the papers and the working do not fit side by side, they stand one
+above the other.
 
 The app decides nothing: amounts, reasons, flags and "compare with the page" marks are shown as the API sent
 them. Its types are generated from the API's OpenAPI schema (`make web-types`), a test fails when

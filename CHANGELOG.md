@@ -2,6 +2,25 @@
 
 Notable changes, newest first. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## 25 Dec 2026: the workbench on every screen
+
+Nothing changes in the API or in the test hook.
+
+### Added
+- The password can be shown on the sign-in page. It is hidden again when it is sent.
+- One button changes between the light and the dark look, in the top bar and on the sign-in page. Before, the choice
+  was in a menu behind a small icon.
+
+### Changed
+- The sign-in page has the name and the look at the top and the form in the middle, on a phone as on a wide screen.
+  The bill beside the form shows only where there is room for both.
+- Where the columns of the queue do not fit (phone, tablet, half a screen), each claim stands on a few lines with
+  everything in view. Before, the table had to be moved sideways to see the amount and the flags.
+- On a phone held sideways the papers stand beside the working, as on a laptop.
+- The zoom buttons stand above the page and no longer cover a part of it.
+- The form for another decision moves into view when it opens at the lower edge of the screen.
+- The browser loads 168 kB of code instead of 207 kB (compressed), because the menu is gone.
+
 ## 25 Dec 2026: evals that anyone can repeat
 
 Nothing changes for officers or in the test hook.
