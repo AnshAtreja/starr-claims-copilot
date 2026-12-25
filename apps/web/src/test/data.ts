@@ -12,13 +12,22 @@ export const ASHA: Schemas["Me"] = {
 const BILL = "0b111111-1111-4111-8111-111111111111";
 const CARD = "0ca11111-1111-4111-8111-111111111111";
 
-const page = { number: 1, width: 1000, height: 1400, copy_of: null, read_by: null, notes: [] };
+const page = {
+  number: 1,
+  width: 1000,
+  height: 1400,
+  copy_of: null,
+  read_by: null,
+  notes: [],
+  lines: [],
+};
 const roomRent = { page_id: BILL, box: { x0: 106, y0: 706, x1: 894, y1: 734 } };
 const cardName = { page_id: CARD, box: { x0: 206, y0: 146, x1: 394, y1: 174 } };
 
 export const FIELD: Claim["fields"][number] = {
   name: "patient_name",
   value: "Ravi Kumar",
+  written: null,
   confidence: 0.95,
   needs_a_look: false,
   reason: "from the ID card; bill agrees",
@@ -51,6 +60,8 @@ export const ADJUDICATION: NonNullable<Claim["adjudication"]> = {
     {
       position: 1,
       description: "Room rent",
+      written: null,
+      needs_a_look: false,
       category: "room_rent",
       item: null,
       category_source: "rules",

@@ -13,6 +13,7 @@ const STAGES = [
   ["ocr", "Find the text"],
   ["classify", "Tell the documents apart"],
   ["extract", "Read the documents"],
+  ["hindi", "Put pages in Hindi into English"],
   ["resolve", "Compare them with each other"],
   ["member", "Look up the policy"],
   ["fraud", "Look for signs of fraud"],

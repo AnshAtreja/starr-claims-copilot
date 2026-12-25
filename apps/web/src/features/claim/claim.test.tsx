@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { openApp } from "@/test/app";
 import { ADJUDICATION, ASHA, CLAIM, DRAFT, decided, FIELD, NO_CHAT } from "@/test/data";
 import { done, pretendServer, refuse } from "@/test/server";
-import type { Claim } from "./types";
+import type { Claim, Page } from "./types";
 
 const PATH = `/api/claims/${CLAIM.id}`;
 
@@ -49,12 +49,40 @@ test("a place on the paper leads back to its value", async () => {
   expect(screen.getByTestId("mark")).toBeInTheDocument();
 });
 
-test("a value that was hard to read says so, and one that was not found too", async () => {
+test("a value to compare with the page says so, and one that was not found too", async () => {
   const age = { ...FIELD, name: "age", value: null, source: null, reason: "not on any page" };
   open({ ...CLAIM, fields: [{ ...FIELD, needs_a_look: true }, age] });
   const papers = within(await screen.findByRole("region", { name: "What the papers say" }));
-  expect(papers.getByText("Hard to read, please check")).toBeVisible();
+  expect(papers.getByText("Compare with the page")).toBeVisible();
   expect(papers.getByText("Not found")).toBeVisible();
+});
+
+test("a page in Hindi can be read in English, and each line leads to its place", async () => {
+  const [bill, card] = CLAIM.pages as [Page, Page];
+  const source = { page_id: bill.id, box: { x0: 106, y0: 846, x1: 894, y1: 874 } };
+  const lines = [{ written: "दस्ताने 500", english: "Gloves 500", source }];
+  const { user } = open({ ...CLAIM, pages: [{ ...bill, lines }, card] });
+  await user.click(await screen.findByText("This page in English"));
+  expect(screen.getByText("दस्ताने 500")).toHaveAttribute("lang", "hi");
+  await user.click(screen.getByRole("button", { name: "Gloves 500" }));
+  expect(screen.getByTestId("mark")).toHaveStyle({ left: "10%", top: "60%" });
+  await user.click(screen.getByRole("button", { name: "ID card" }));
+  expect(screen.queryByText("This page in English")).not.toBeInTheDocument();
+});
+
+test("a value and a bill line in Hindi show the words they were read from", async () => {
+  const inHindi = { written: "कमरा किराया", needs_a_look: true };
+  const lines = ADJUDICATION.lines.map((line) => ({ ...line, ...inHindi }));
+  open({
+    ...CLAIM,
+    fields: [{ ...FIELD, written: "रवि कुमार" }],
+    adjudication: { ...ADJUDICATION, lines },
+  });
+  const papers = within(await screen.findByRole("region", { name: "What the papers say" }));
+  expect(papers.getByText("रवि कुमार")).toBeVisible();
+  const bill = within(screen.getByRole("region", { name: "The bill, line by line" }));
+  expect(bill.getByText("कमरा किराया")).toBeVisible();
+  expect(bill.getByText("Compare with the page")).toBeVisible();
 });
 
 test("what is not sure about a page stands next to the amount, once", async () => {

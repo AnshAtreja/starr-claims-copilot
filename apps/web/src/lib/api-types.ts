@@ -473,6 +473,8 @@ export interface components {
             name: string;
             /** Value */
             value: string | null;
+            /** Written */
+            written: string | null;
             /** Confidence */
             confidence: number;
             /** Needs A Look */
@@ -708,6 +710,10 @@ export interface components {
             position: number;
             /** Description */
             description: string;
+            /** Written */
+            written: string | null;
+            /** Needs A Look */
+            needs_a_look: boolean;
             category: components["schemas"]["LineCategory"] | null;
             /** Item */
             item: string | null;
@@ -790,6 +796,19 @@ export interface components {
             read_by: string | null;
             /** Notes */
             notes: string[];
+            /** Lines */
+            lines: components["schemas"]["PageLine"][];
+        };
+        /**
+         * PageLine
+         * @description One line of a page in Hindi: its words, and what a model says they are in English.
+         */
+        PageLine: {
+            /** Written */
+            written: string;
+            /** English */
+            english: string;
+            source: components["schemas"]["Source"];
         };
         /** PilotMetrics */
         PilotMetrics: {

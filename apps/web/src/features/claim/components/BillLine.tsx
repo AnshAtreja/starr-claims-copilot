@@ -1,9 +1,11 @@
 import { cn } from "cn";
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
+import { InHindi } from "@/components/InHindi";
 import { rupees, sentence } from "@/lib/format";
 import { useSpotlight } from "../hooks/spotlight";
 import type { Line } from "../types";
+import { CompareWithPage } from "./CompareWithPage";
 import { Working } from "./Working";
 
 interface Props {
@@ -49,6 +51,8 @@ export function BillLine({ line, clauses }: Props) {
               className={cn("size-4 opacity-60 transition-transform", isOpen && "rotate-180")}
             />
           </button>
+          {line.written && <InHindi>{line.written}</InHindi>}
+          {line.needs_a_look && <CompareWithPage />}
           {!inWorking && (
             <p className="text-muted-foreground">
               {reasons.join(". ") ||

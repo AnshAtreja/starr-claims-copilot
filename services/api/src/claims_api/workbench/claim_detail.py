@@ -18,34 +18,43 @@ from claims_api.workbench.claim_dto import (
     Line,
     Member,
     Page,
+    PageLine,
     RecordedDecision,
     Source,
     Step,
 )
 from claims_core.deductions import deductions
+from claims_core.hindi.script import is_hindi
 from claims_core.merge import NEEDS_A_LOOK_BELOW
 from claims_core.policy import RuleBook
 from claims_infra.db.adjudication_codec import steps_from
 from claims_infra.db.claim_view import ClaimRecord, Row
 
 
-class Places:
-    """Where each printed field and bill line is."""
+class AsRead:
+    """Each printed field and bill line as it was read: where it is, and its words in Hindi."""
 
     def __init__(self, record: ClaimRecord) -> None:
-        self._fields = {(row["page_id"], row["name"]): row["box"] for row in record.fields}
-        self._lines = {(row["page_id"], row["position"]): row["box"] for row in record.items}
+        self._fields = {(row["page_id"], row["name"]): row for row in record.fields}
+        self._lines = {(row["page_id"], row["position"]): row for row in record.items}
 
     def field(self, page_id: str | None, name: str | None) -> Source | None:
         if page_id is None:
             return None
         page = UUID(page_id)
-        return Source(page_id=page, box=_box(self._fields.get((page, name))))
+        return Source(page_id=page, box=_box(self._fields.get((page, name), {}).get("box")))
 
-    def line(self, page_id: UUID | None, position: int) -> Source | None:
-        if page_id is None:
-            return None
-        return Source(page_id=page_id, box=_box(self._lines.get((page_id, position))))
+    def hindi(self, page_id: str | None, name: str | None) -> str | None:
+        raw = self._fields.get((UUID(page_id), name), {}).get("raw") if page_id else None
+        return raw if raw and is_hindi(raw) else None
+
+    def line(self, page_id: UUID | None, position: int) -> dict[str, Any]:
+        row = self._lines.get((page_id, position), {})
+        return {
+            "source": Source(page_id=page_id, box=_box(row.get("box"))) if page_id else None,
+            "written": row.get("written"),
+            "needs_a_look": row.get("confidence", 1) < NEEDS_A_LOOK_BELOW,
+        }
 
 
 def _box(corners: list[int] | None) -> Box | None:
@@ -56,7 +65,7 @@ def _box(corners: list[int] | None) -> Box | None:
 
 
 def claim_detail(record: ClaimRecord, rulebook: RuleBook) -> ClaimDetail:
-    claim, places = record.claim, Places(record)
+    claim, read = record.claim, AsRead(record)
     fields: dict[str, Any] = (claim["facts"] or {}).get("fields", {})
     return ClaimDetail(
         **{name: claim[name] for name in (
@@ -65,36 +74,43 @@ def claim_detail(record: ClaimRecord, rulebook: RuleBook) -> ClaimDetail:
         )},
         received_at=claim["created_at"],
         pages=[_page(row) for row in record.pages],
-        fields=[_field(name, value, places) for name, value in fields.items()],
-        flags=[_flag(row, places) for row in record.signals],
+        fields=[_field(name, value, read) for name, value in fields.items()],
+        flags=[_flag(row, read) for row in record.signals],
         draft=_draft(claim),
-        adjudication=_adjudication(record, places, rulebook),
+        adjudication=_adjudication(record, read, rulebook),
         decision=_decision(record.decision, claim["id"]),
     )  # fmt: skip
 
 
 def _page(row: Row) -> Page:
-    return Page(**row, number=row["page_index"] + 1, copy_of=row["duplicate_of"])
+    lines = [
+        PageLine(written=line["written"], english=line["english"],
+                 source=Source(page_id=row["id"], box=_box(line["box"])))
+        for line in row["hindi_lines"] or ()
+    ]  # fmt: skip
+    return Page(**row, number=row["page_index"] + 1, copy_of=row["duplicate_of"], lines=lines)
 
 
-def _field(name: str, value: dict[str, Any], places: Places) -> ClaimField:
+def _field(name: str, value: dict[str, Any], read: AsRead) -> ClaimField:
     candidates = [
         FieldCandidate(value=c["value"], doc_type=c["doc_type"], confidence=c["confidence"],
                        source=source)
         for c in value["candidates"]
-        if (source := places.field(c["page_id"], c.get("source"))) is not None
+        if (source := read.field(c["page_id"], c.get("source"))) is not None
     ]  # fmt: skip
     found, confidence = value["value"] is not None, value["confidence"]
+    place = value["page_id"], value.get("source")
     return ClaimField(
         name=name, value=value["value"], confidence=confidence, reason=value["reason"],
         needs_a_look=found and confidence < NEEDS_A_LOOK_BELOW,
-        source=places.field(value["page_id"], value.get("source")), candidates=candidates,
+        written=read.hindi(*place) if found else None,
+        source=read.field(*place), candidates=candidates,
     )  # fmt: skip
 
 
-def _flag(row: Row, places: Places) -> FlagRaised:
+def _flag(row: Row, read: AsRead) -> FlagRaised:
     evidence = [
-        Evidence(label=e["label"], value=e["value"], source=places.field(e["page_id"], e["field"]))
+        Evidence(label=e["label"], value=e["value"], source=read.field(e["page_id"], e["field"]))
         for e in row["evidence"]
     ]
     return FlagRaised(code=row["code"], reason=row["reason"], evidence=evidence)
@@ -107,7 +123,7 @@ def _draft(claim: Row) -> DraftView | None:
                      reasons=claim["draft_reasons"])  # fmt: skip
 
 
-def _adjudication(record: ClaimRecord, places: Places, rulebook: RuleBook) -> Adjudication | None:
+def _adjudication(record: ClaimRecord, read: AsRead, rulebook: RuleBook) -> Adjudication | None:
     row = record.adjudication
     if row is None:
         return None
@@ -123,7 +139,7 @@ def _adjudication(record: ClaimRecord, places: Places, rulebook: RuleBook) -> Ad
         payable=row["payable"],
         deductions=[DeductionView.model_validate(d) for d in taken_off],
         lines=[
-            Line(**line, source=places.line(line["page_id"], line["line_position"]))
+            Line(**line, **read.line(line["page_id"], line["line_position"]))
             for line in record.lines
         ],
         steps=[Step(**step) for step in row["steps"]],

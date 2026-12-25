@@ -5,6 +5,7 @@ import { IconText } from "@/components/IconText";
 import { useSpotlight } from "../hooks/spotlight";
 import type { DraftedClaim } from "../types";
 import { PageImage } from "./PageImage";
+import { PageInEnglish } from "./PageInEnglish";
 import { PageTabs } from "./PageTabs";
 
 const ZOOMS = [1, 1.5, 2, 3];
@@ -51,6 +52,7 @@ export function PageViewer({ claim }: { claim: DraftedClaim }) {
           />
         </div>
       </div>
+      <PageInEnglish page={page} />
       {page.copy_of && (
         <p className="border-t px-4 py-3">
           <IconText icon={CopyIcon} colour="text-amber">

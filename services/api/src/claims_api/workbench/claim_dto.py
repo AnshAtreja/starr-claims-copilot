@@ -33,6 +33,14 @@ class Source(BaseModel):
     box: Box | None
 
 
+class PageLine(BaseModel):
+    """One line of a page in Hindi: its words, and what a model says they are in English."""
+
+    written: str
+    english: str
+    source: Source
+
+
 class Page(BaseModel):
     id: UUID
     file: str
@@ -43,6 +51,7 @@ class Page(BaseModel):
     copy_of: UUID | None  # the page this one repeats; a copy is not counted
     read_by: str | None
     notes: list[str]
+    lines: list[PageLine]  # empty unless the page is in Hindi
 
 
 class FieldCandidate(BaseModel):
@@ -57,6 +66,7 @@ class ClaimField(BaseModel):
 
     name: str
     value: str | None
+    written: str | None  # the words on the page, when they are in Hindi
     confidence: float
     needs_a_look: bool  # the reading is not sure enough to be taken without looking at the page
     reason: str
@@ -94,6 +104,8 @@ class Step(BaseModel):
 class Line(BaseModel):
     position: int
     description: str
+    written: str | None  # the words on the bill, when they are in Hindi
+    needs_a_look: bool  # its words or its amount were hard to read
     category: LineCategory | None  # null: nobody could place it, so an officer decides
     item: str | None
     category_source: str

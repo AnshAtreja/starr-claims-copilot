@@ -1,10 +1,12 @@
-import { CircleAlertIcon, ScanTextIcon, TriangleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, ScanTextIcon } from "lucide-react";
 import { IconText } from "@/components/IconText";
+import { InHindi } from "@/components/InHindi";
 import { Section } from "@/components/Section";
 import { sentence } from "@/lib/format";
 import { pageName } from "@/lib/words";
 import { fieldLabel, fieldValue, inReadingOrder } from "../fields";
 import type { ClaimField } from "../types";
+import { CompareWithPage } from "./CompareWithPage";
 import { SourceLink } from "./SourceLink";
 
 export function ClaimDetails({ fields }: { fields: ClaimField[] }) {
@@ -20,7 +22,7 @@ export function ClaimDetails({ fields }: { fields: ClaimField[] }) {
 }
 
 function Detail({ field }: { field: ClaimField }) {
-  const { name, value, needs_a_look, reason, source, candidates } = field;
+  const { name, value, written, needs_a_look, reason, source, candidates } = field;
   const label = fieldLabel(name);
   const disagree = new Set(candidates.map((candidate) => candidate.value)).size > 1;
   return (
@@ -38,11 +40,10 @@ function Detail({ field }: { field: ClaimField }) {
         )}
         {needs_a_look && (
           <span className="ml-3">
-            <IconText icon={TriangleAlertIcon} colour="text-amber">
-              Hard to read, please check
-            </IconText>
+            <CompareWithPage />
           </span>
         )}
+        {written && <InHindi>{written}</InHindi>}
         <p className="text-muted-foreground">{sentence(reason)}</p>
         {disagree && (
           <ul className="mt-1 grid gap-0.5">

@@ -1331,6 +1331,17 @@
       ],
       "title": "Value"
      },
+     "written": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Written"
+     },
      "confidence": {
       "type": "number",
       "title": "Confidence"
@@ -1365,6 +1376,7 @@
     "required": [
      "name",
      "value",
+     "written",
      "confidence",
      "needs_a_look",
      "reason",
@@ -2068,6 +2080,21 @@
       "type": "string",
       "title": "Description"
      },
+     "written": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Written"
+     },
+     "needs_a_look": {
+      "type": "boolean",
+      "title": "Needs A Look"
+     },
      "category": {
       "anyOf": [
        {
@@ -2144,6 +2171,8 @@
     "required": [
      "position",
      "description",
+     "written",
+     "needs_a_look",
      "category",
      "item",
      "category_source",
@@ -2377,6 +2406,13 @@
       },
       "type": "array",
       "title": "Notes"
+     },
+     "lines": {
+      "items": {
+       "$ref": "#/components/schemas/PageLine"
+      },
+      "type": "array",
+      "title": "Lines"
      }
     },
     "type": "object",
@@ -2389,9 +2425,33 @@
      "height",
      "copy_of",
      "read_by",
-     "notes"
+     "notes",
+     "lines"
     ],
     "title": "Page"
+   },
+   "PageLine": {
+    "properties": {
+     "written": {
+      "type": "string",
+      "title": "Written"
+     },
+     "english": {
+      "type": "string",
+      "title": "English"
+     },
+     "source": {
+      "$ref": "#/components/schemas/Source"
+     }
+    },
+    "type": "object",
+    "required": [
+     "written",
+     "english",
+     "source"
+    ],
+    "title": "PageLine",
+    "description": "One line of a page in Hindi: its words, and what a model says they are in English."
    },
    "PilotMetrics": {
     "properties": {
