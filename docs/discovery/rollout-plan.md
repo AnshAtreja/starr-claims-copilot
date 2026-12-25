@@ -10,7 +10,7 @@ in [`../build-plan.md`](../build-plan.md).)
 |---|---|---|---|---|
 | 0. Discovery and integration | Week 1 | Show us how they work today (shadowing, timed) | Runs on 200 historical claims with known outcomes; connects to core UAT | Baseline metrics measured; rulesets signed off by the head of claims; core UAT pushes work end to end |
 | 1. Shadow | Weeks 2-3 | Decide as usual, in the old tools | Processes the same live claims in parallel; no writes to core | Decision agreement ≥ 90%; payable within ₹1 on ≥ 90% of agreed claims; no residency or security findings |
-| 2. Assisted | Weeks 4-6 | Work in the workbench; every decision is theirs; overrides need a reason | Pre-fills fields, lines, citations and flags; pushes officer decisions to core | Handling time down ≥ 40%; override rate falling week on week; fraud flag precision ≥ 70% |
+| 2. Assisted | Weeks 4-6 | Work in the workbench; every decision is theirs; overrides need a reason | Pre-fills fields, lines, citations and flags; pushes officer decisions to core | Handling time down ≥ 40%; decision agreement ≥ 95%; override rate falling week on week; fraud flag precision ≥ 70% |
 | 3. Narrow straight-through | Week 7+ | Review a 10% random QA sample | Auto-decides only clean, high-confidence claims under ₹50,000 with no flags | QA error rate below the human baseline for 2 consecutive weeks; supervisor sign-off |
 
 Five officers is enough to see variance between people without risking the claims queue. We
@@ -22,7 +22,7 @@ ones.
 | Metric | Baseline | Pilot target | Source |
 |---|---|---|---|
 | Turnaround (last document received → decision) | 4 days (brief) | Median under 1 working day for pilot claims | Claim timestamps |
-| Officer handling time per claim | Measured in week 1 | −50% by the end of stage 2 | Metrics page: from opening a claim to deciding it |
+| Officer handling time per claim | Measured in week 1 | −50% by the end of stage 2; at least −40% to go on to stage 3 | Metrics page: from opening a claim to deciding it |
 | Decision agreement (copilot draft vs final decision) | n/a | ≥ 90% in shadow, ≥ 95% to enter stage 3 | `decisions` table |
 | Payable accuracy | n/a | Within ₹1 on ≥ 90% of claims where the decision agrees | Evals + officer outcomes |
 | Field accuracy (F1) | n/a | ≥ 0.95 printed documents, ≥ 0.85 handwriting | Evals |
