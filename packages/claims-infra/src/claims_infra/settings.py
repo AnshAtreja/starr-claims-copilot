@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     llm_route_classify_page: str = "gemini:gemini-3.5-flash-lite,gemini:gemini-helium"
     llm_route_extract_page: str = "gemini:gemini-3.5-flash-lite,gemini:gemini-helium"
     llm_route_reread_page: str = "gemini:gemini-4-neon,gemini:gemini-helium"
+    llm_route_read_hindi: str = "gemini:gemini-helium,gemini:gemini-4-neon"
     llm_route_categorise_lines: str = "gemini:gemini-3.5-flash-lite,gemini:gemini-helium"
     llm_route_interpret_clause: str = "gemini:gemini-4-neon,gemini:gemini-helium"
     llm_route_chat: str = "gemini:gemini-helium,gemini:gemini-3.5-flash-lite"
@@ -72,7 +73,7 @@ class Settings(BaseSettings):
 
     ocr_languages: str = "eng"
 
-    rulesets_dir: str = "./rulesets"  # plan rulesets and the wording table, read at start-up
+    rulesets_dir: str = "./rulesets"  # plan rulesets, wording table, Hindi words; read at start-up
 
     core_use_mock: bool = True
     core_soap_url: str = "https://d1zpa9eaxy19y4.cloudfront.net/core"

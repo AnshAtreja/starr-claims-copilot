@@ -69,6 +69,7 @@ def routes_from_settings(settings: Settings) -> RouteTable:
         LlmTask.CLASSIFY_PAGE: settings.llm_route_classify_page,
         LlmTask.EXTRACT_PAGE: settings.llm_route_extract_page,
         LlmTask.REREAD_PAGE: settings.llm_route_reread_page,
+        LlmTask.READ_HINDI: settings.llm_route_read_hindi,
         LlmTask.CATEGORISE_LINES: settings.llm_route_categorise_lines,
         LlmTask.INTERPRET_CLAUSE: settings.llm_route_interpret_clause,
         LlmTask.CHAT: settings.llm_route_chat,

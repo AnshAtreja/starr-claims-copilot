@@ -14,6 +14,7 @@ class LlmTask(StrEnum):
     CLASSIFY_PAGE = "classify_page"  # page type, only when the OCR keyword rules are unsure
     EXTRACT_PAGE = "extract_page"  # read one page into its document type's schema
     REREAD_PAGE = "reread_page"  # second reading of a page that failed a deterministic check
+    READ_HINDI = "read_hindi"  # second reading of a page in Hindi, with its English (bonus)
     CATEGORISE_LINES = "categorise_lines"  # unfamiliar bill wording -> policy category
     INTERPRET_CLAUSE = "interpret_clause"  # clause reading with a quote that code verifies
     CHAT = "chat"  # an officer's questions about one claim (bonus)
