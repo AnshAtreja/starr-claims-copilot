@@ -22,23 +22,23 @@ export function TopBar({ me }: { me: Me }) {
         Skip to the page
       </a>
       <Brand />
-      <nav aria-label="Main" className="order-last flex w-full gap-1 sm:order-none sm:w-auto">
+      <nav aria-label="Main" className="flex gap-1 max-md:order-last max-md:w-full">
         {PLACES.map(({ to, name, Icon, colour }) => (
           <NavLink
             key={to}
             to={to}
             end
-            className="flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+            className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground sm:px-3"
           >
             <Icon aria-hidden className={`size-4 ${colour}`} /> {name}
           </NavLink>
         ))}
       </nav>
       <div className="ml-auto flex items-center gap-1">
-        <p className="mr-2 text-sm font-medium max-sm:hidden">{me.name}</p>
+        <p className="mr-2 text-sm font-medium max-md:hidden">{me.name}</p>
         <ThemeSwitch />
         <Button variant="ghost" busy={signOut.isPending} onClick={() => signOut.mutate()}>
-          <LogOutIcon aria-hidden /> <span className="max-sm:sr-only">Sign out</span>
+          <LogOutIcon aria-hidden /> <span className="max-lg:sr-only">Sign out</span>
         </Button>
       </div>
     </header>

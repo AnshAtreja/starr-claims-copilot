@@ -34,8 +34,8 @@ export function Daily({ days }: { days: Metrics["daily"] }) {
 
 function Count(bar: { value: number; of: number; colour: string }) {
   return (
-    <td className="py-1.5 pl-1">
-      <span className="grid grid-cols-[2.5rem_1fr] items-center gap-2 pr-4">
+    <td className="py-1.5">
+      <span className="grid items-center gap-x-2 gap-y-1 pr-4 sm:grid-cols-[2.5rem_1fr]">
         <span className="money">{bar.value}</span>
         <Bar {...bar} />
       </span>

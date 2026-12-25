@@ -23,7 +23,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
         <Toggle
           key={option.value}
           value={option.value}
-          className="flex h-8 shrink-0 items-center gap-1 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm dark:aria-pressed:bg-input/40"
+          className="flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm sm:px-3 dark:aria-pressed:bg-input/40"
         >
           {option.name}
         </Toggle>

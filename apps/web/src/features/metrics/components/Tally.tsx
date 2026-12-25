@@ -16,7 +16,7 @@ export function Tally({ rows, empty }: Props) {
           <dt>{name}</dt>
           <dd className="grid grid-cols-[1fr_2.5rem] items-center gap-3">
             <Bar value={count} of={most} />
-            <span className="money col-start-2 font-medium">{count}</span>
+            <span className="money col-start-2 text-right font-medium">{count}</span>
           </dd>
         </div>
       ))}
