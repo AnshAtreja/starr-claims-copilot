@@ -39,16 +39,21 @@ export function moment(at: string): string {
 
 /** 95 seconds is "2 min"; the two largest units are enough. */
 export function duration(seconds: number): string {
-  if (seconds < 60) return `${Math.max(1, Math.round(seconds))} s`;
+  if (seconds < 60) return withUnit(Math.max(1, Math.round(seconds)), "s");
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return withUnit(minutes, "min");
   const [hours, days] = [Math.floor(minutes / 60), Math.floor(minutes / 1440)];
-  if (days === 0) return pair(`${hours} h`, minutes % 60, "min");
-  return pair(days === 1 ? "1 day" : `${days} days`, hours % 24, "h");
+  if (days === 0) return pair(withUnit(hours, "h"), minutes % 60, "min");
+  return pair(withUnit(days, days === 1 ? "day" : "days"), hours % 24, "h");
 }
 
 function pair(large: string, small: number, unit: string): string {
-  return small ? `${large} ${small} ${unit}` : large;
+  return small ? `${large} ${withUnit(small, unit)}` : large;
+}
+
+/** No line ends between a number and its unit. */
+function withUnit(number: number, unit: string): string {
+  return `${number}\u00a0${unit}`;
 }
 
 export function secondsSince(at: string, now = Date.now()): number {

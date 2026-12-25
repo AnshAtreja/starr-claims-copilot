@@ -21,7 +21,11 @@ test.each([
   [86_400, "1 day"],
   [4 * 86_400 + 3 * 3600, "4 days 3 h"],
 ])("%d seconds is %s", (seconds, words) => {
-  expect(duration(seconds)).toBe(words);
+  expect(duration(seconds).replaceAll("\u00a0", " ")).toBe(words);
+});
+
+test("a duration can go on in the next line, but not between a number and its unit", () => {
+  expect(duration(4 * 86_400 + 3 * 3600)).toBe("4\u00a0days 3\u00a0h");
 });
 
 test("a note from the rules reads as a sentence", () => {

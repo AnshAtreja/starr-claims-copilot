@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { openApp } from "@/test/app";
 import { ASHA, CLAIM, queueOf, TOTAL_FLAG } from "@/test/data";
 import { pretendServer } from "@/test/server";
+import { COLUMNS, LINES } from "./components/columns";
 
 const OTHER = { ...CLAIM, id: "c1a22222-2222-4222-8222-222222222222", external_id: "CLM-T2" };
 const QUEUE = queueOf({ ...CLAIM, flags: [TOTAL_FLAG] }, OTHER);
@@ -38,3 +39,17 @@ test("what is looked for is in the address and is asked of the server", async ()
   await waitFor(() => expect(server.calls.at(-1)?.query.get("search")).toBe("T1"));
   expect(server.calls.at(-1)?.query.get("page")).toBe("1");
 });
+
+// A column that is missing there would push the others out of their places on a phone or a tablet.
+test.each(["open", "processing", "decided"] as const)(
+  "each column of the %s view has its place where there is no room for columns",
+  (view) => {
+    const [phone, tablet] = LINES[view]
+      .split(" md:")
+      .map((lines) => lines.match(/[a-z]+(?=[_'])/g));
+    for (const { area, className = "" } of COLUMNS[view]) {
+      if (!className.includes("sr-only")) expect(phone).toContain(area);
+      if (!className.includes("max-columns:sr-only")) expect(tablet).toContain(area);
+    }
+  },
+);

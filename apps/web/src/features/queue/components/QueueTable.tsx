@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import type { KeyboardEvent } from "react";
 import { Link } from "react-router";
 import {
@@ -9,7 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { QueueItem, View } from "../api/queue";
-import { COLUMNS } from "./columns";
+import { COLUMNS, LINES } from "./columns";
 
 const CAPTIONS: Record<View, string> = {
   open: "Claims waiting for a decision, the longest wait first",
@@ -17,12 +18,13 @@ const CAPTIONS: Record<View, string> = {
   decided: "Decided claims, the latest first",
 };
 
+/** A claim is a row, or a few lines where the window is too narrow for all the columns. */
 export function QueueTable({ view, items }: { view: View; items: QueueItem[] }) {
   const columns = COLUMNS[view];
   return (
-    <Table>
+    <Table className="max-columns:block">
       <caption className="sr-only">{CAPTIONS[view]}</caption>
-      <TableHeader className="bg-muted">
+      <TableHeader className="bg-muted max-columns:sr-only">
         <TableRow className="hover:bg-transparent">
           <TableHead className="pr-4 pl-6 text-muted-foreground">Claim</TableHead>
           {columns.map(({ head, money }) => (
@@ -35,10 +37,20 @@ export function QueueTable({ view, items }: { view: View; items: QueueItem[] }) 
           ))}
         </TableRow>
       </TableHeader>
-      <TableBody>
+      <TableBody className="max-columns:block">
         {items.map((item) => (
-          <TableRow key={item.id} className="relative">
-            <TableHead scope="row" className="h-12 pr-4 pl-6 font-semibold">
+          <TableRow
+            key={item.id}
+            className={cn(
+              "relative max-columns:grid max-columns:grid-cols-[minmax(5.5rem,auto)_1fr_auto] max-columns:gap-x-3 max-columns:px-4 max-columns:py-3 md:max-columns:grid-cols-[9rem_12rem_1fr_auto]",
+              LINES[view],
+            )}
+          >
+            <TableHead
+              scope="row"
+              style={{ gridArea: "claim" }}
+              className="h-12 pr-4 pl-6 font-semibold max-columns:h-auto max-columns:px-0 max-columns:py-0.5 max-columns:whitespace-normal max-columns:wrap-anywhere"
+            >
               <Link
                 to={`/claims/${item.id}`}
                 data-claim
@@ -48,8 +60,16 @@ export function QueueTable({ view, items }: { view: View; items: QueueItem[] }) 
                 {item.external_id}
               </Link>
             </TableHead>
-            {columns.map(({ head, cell, money }) => (
-              <TableCell key={head} className={`pr-4 ${money ? "money text-right" : ""}`}>
+            {columns.map(({ head, area, cell, money, className }) => (
+              <TableCell
+                key={head}
+                style={{ gridArea: area }}
+                className={cn(
+                  "pr-4 max-columns:px-0 max-columns:py-0.5 max-columns:whitespace-normal max-columns:empty:p-0",
+                  money && "money text-right max-columns:font-semibold",
+                  className,
+                )}
+              >
                 {cell(item)}
               </TableCell>
             ))}

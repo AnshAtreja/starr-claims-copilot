@@ -23,8 +23,8 @@ export function QueueFilters({ filter, onChange }: Props) {
 
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-      <form role="search" onSubmit={submit} className="flex gap-2">
-        <span className="relative">
+      <form role="search" onSubmit={submit} className="flex gap-2 max-sm:w-full">
+        <span className="relative max-sm:grow">
           <Input
             type="search"
             aria-label="Claim id"
@@ -34,7 +34,7 @@ export function QueueFilters({ filter, onChange }: Props) {
               setSearch(event.target.value);
               if (!event.target.value) onChange({ search: "" });
             }}
-            className="w-40 pl-8"
+            className="pl-8 sm:w-40"
           />
           <SearchIcon
             aria-hidden

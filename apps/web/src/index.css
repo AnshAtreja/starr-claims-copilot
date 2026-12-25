@@ -53,6 +53,8 @@
   --text-sm: 0.9375rem;
   --text-sm--line-height: 1.45;
 
+  --breakpoint-columns: 73rem; /* as a table the queue needs this much; below it, a claim is a few lines */
+
   --radius-sm: 0.5rem;
   --radius-md: 0.625rem;
   --radius-lg: 0.75rem;
