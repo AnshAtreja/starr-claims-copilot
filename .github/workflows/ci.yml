@@ -47,6 +47,21 @@ jobs:
       - name: Tests
         run: uv run pytest
 
+  evals: # the reports on made-up claims, made again from recorded answers: no key, no cost
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - name: Install Tesseract OCR
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr
+      - name: Install
+        run: uv sync --all-packages --locked
+      - name: Every report comes out as it is in the repo
+        run: make eval-check
+
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -86,7 +101,7 @@ jobs:
           curl --fail --silent --show-error http://localhost/healthz
 
   deploy: # what was pushed to main goes live, once everything above has passed (ADR-0014)
-    needs: [python, web, containers]
+    needs: [python, evals, web, containers]
     # The variable is set in the repository's settings, so deploying can be switched off without a push.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ON_PUSH == 'true'
     runs-on: ubuntu-24.04-arm # the same kind of processor as the server's

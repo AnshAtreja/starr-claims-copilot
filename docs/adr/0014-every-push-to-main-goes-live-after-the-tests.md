@@ -9,10 +9,10 @@ commit or test first. What ran there could be something that is not on GitHub at
 the scope in the middle of the week needs small releases that are quick and safe.
 
 ## Decision
-1. **A push to `main` runs all tests, and then goes live** (`.github/workflows/ci.yml`). Three jobs run side
-   by side: the Python tests, the web tests, and the whole system started from its containers as on a new
-   server. The job `deploy` starts when all three have passed. A pull request runs the tests and never
-   deploys.
+1. **A push to `main` runs all tests, and then goes live** (`.github/workflows/ci.yml`). Four jobs run side
+   by side: the Python tests, the web tests, the whole system started from its containers as on a new server,
+   and, since 25 Dec, the evals on made-up claims, whose reports must come out as they are in the repo. The job
+   `deploy` starts when all four have passed. A pull request runs the tests and never deploys.
 2. **GitHub runs `make deploy`, the same command as on a laptop.** It builds the images on the same kind of
    processor as the server's, uploads them, switches the server over, and undoes a version that does not
    come up. The laptop stays the second way, for a day when GitHub is down.
@@ -32,8 +32,9 @@ the scope in the middle of the week needs small releases that are quick and safe
   progress is taken up again.
 - Whoever can push to `main` can run code on the server, and with it reach the server's secrets. Today that is
   the owner alone. With a second developer, `main` gets a required review.
-- The tests cannot see a loss of accuracy: the claims pack is not on GitHub, and Gemini costs money. `make
-  eval` before the push stays the rule after a change to rules, prompts or fraud checks (AGENTS.md, section 7).
+- The jobs see a loss of accuracy on made-up claims, but not on the client's: the claims pack is not on GitHub,
+  and Gemini costs money. `make eval` before the push stays the rule after a change to rules, prompts or fraud
+  checks (AGENTS.md, section 7).
 - It costs nothing more. GitHub gives a private repository about 2,000 free minutes a month and does not count
   them for a public one. In AWS only the stored images cost something: five versions, at most $0.08 a month.
 
