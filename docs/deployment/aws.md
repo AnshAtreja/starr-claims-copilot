@@ -32,8 +32,8 @@ live link ([ci.yml](../../.github/workflows/ci.yml)). When one fails, nothing ch
 A pull request runs the tests and never deploys. After a change to rules, prompts or fraud checks run `make eval`
 before the push: the claims pack is not on GitHub, so nothing there can see a loss of accuracy on it.
 
-On 25 Dec a push was live after six and a half minutes: a good four for the tests, which run side by side, and
-two for the deployment. The link itself was away for 16 seconds.
+On 25 Dec a push was live after seven minutes: five for the checks, which run side by side, and two for the
+deployment. The link itself was away for 15 seconds.
 
 | When you want to | Do this |
 |---|---|
