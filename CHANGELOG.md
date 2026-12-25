@@ -2,6 +2,27 @@
 
 Notable changes, newest first. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## 25 Dec 2026: evals that anyone can repeat
+
+Nothing changes for officers or in the test hook.
+
+### Added
+- The models' recorded answers about made-up claims (`evals/recorded/`). `make eval-wording`, `eval-change`,
+  `eval-chat` and `eval-hindi` need no key now and cost nothing. The answers about the claims pack stay out of the
+  repo, because they repeat what stands in its documents.
+- `make eval-check` makes the nine reports on made-up claims again and compares them, word for word, with those in
+  the repo. CI does it at every push, and nothing goes live when one comes out different.
+- `--date` makes a report as of an earlier day, with the prices of that day.
+- [`evals/README.md`](evals/README.md): what is measured, the newest reports, how to repeat them, and where the
+  right answers come from.
+- An end-to-end test that sends a claim the way the brief describes it, as links to its files. The files come by a
+  redirect, two have the same name, and one fails at the first try.
+
+### Changed
+- `make eval` without a key or recorded answers scores OCR alone and says what the models would need. Before, it
+  ended in an error.
+- The README, the architecture document and the build plan describe the system as it runs today.
+
 ## 25 Dec 2026: papers in Hindi
 
 ### Added

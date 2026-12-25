@@ -34,7 +34,7 @@ Phase 7 hardens a running system instead of deploying for the first time.
 | 6. Change request | Ship the client's mid-week change safely | M7 | Done 24 Dec, live 25 Dec |
 | 7. Deploy and harden | The live link survives evaluation unattended | G1, live link | Done 23 Dec |
 | 8. Bonus | Extra points once the core is solid | Bonus | Done 25 Dec |
-| 9. Submission | Hand in a complete, public, explainable repo | Checklist | Planned |
+| 9. Submission | Hand in a complete, public, explainable repo | Checklist | Repo ready 25 Dec |
 
 ## Phase details
 
@@ -104,7 +104,7 @@ Phase 7 hardens a running system instead of deploying for the first time.
   crash between the core's answer and our record of it. A lost answer, an outage or that crash still
   leaves one submission in the core. A drill with the real processes was cut short by a restart of
   the machine itself: both decisions waiting for the core were delivered once after it.
-  Reconciliation is on demand; scheduling it comes with the deployment.
+  Reconciliation was on demand at first. Since Phase 7 it also runs every night.
 - **Also (22 Dec):** the model tasks that no claim of the pack needs were tried for the first time,
   on 24 made-up cases (`make eval-wording`). All 24 answers were right.
 
@@ -175,6 +175,12 @@ Phase 7 hardens a running system instead of deploying for the first time.
 - **Scope:** final eval report; README, ARCHITECTURE and AI usage log; demo script; repo made
   public; 3-line summary.
 - **Exit criteria:** submitted by 20:00 on Sun 27 Dec.
+- **Status (25 Dec):** the repo is ready. It was tried as a stranger would try it: a fresh copy, no key, only the
+  README. Three gaps came out of that and are closed. Four of the five evals ended in an error without a key. The
+  recorded answers about made-up claims are in the repo now, so anyone can make those reports again, and CI does it
+  at every push (`make eval-check`). No test had sent a claim as links, the way the brief describes it; one does
+  now, with a redirect, a broken download and two files of the same name. And the documents described the system of
+  some days ago. The history was searched for secrets and has none.
 
 ## Cut list (if we fall behind, cut from the top)
 

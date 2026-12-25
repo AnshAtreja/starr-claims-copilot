@@ -30,10 +30,10 @@ works with (`starr-live-setup`), because both have to be there before it.
 **Push to `main`.** GitHub runs all tests. When every one has passed, its job `deploy` puts that commit on the
 live link ([ci.yml](../../.github/workflows/ci.yml)). When one fails, nothing changes and GitHub mails whoever pushed.
 A pull request runs the tests and never deploys. After a change to rules, prompts or fraud checks run `make eval`
-before the push: the claims pack is not on GitHub, so its tests cannot see a loss of accuracy.
+before the push: the claims pack is not on GitHub, so nothing there can see a loss of accuracy on it.
 
-On 24 Dec a push was live after three and a half minutes: a good one and a half for the tests, which run side
-by side, and just under two for the deployment. The link itself was away for 16 seconds.
+On 25 Dec a push was live after six and a half minutes: a good four for the tests, which run side by side, and
+two for the deployment. The link itself was away for 16 seconds.
 
 | When you want to | Do this |
 |---|---|
@@ -224,7 +224,7 @@ and [sizes](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/gener
   resources.
 - A monthly spend cap on the Gemini project (AI Studio, Spend). The test hook is open, as the brief
   requires, so anyone who finds the address can make us read pages, and Gemini is the one service
-  that is paid in cash (₹0.43 a claim). Each of the three test logins can also ask 20 questions a day
+  that is paid in cash (₹0.45 a claim). Each of the three test logins can also ask 20 questions a day
   about claims (`CHAT_QUESTIONS_PER_DAY`). At ₹1.24 each on a claim of three or four pages (ADR-0016)
   that is about ₹75 a day if all three do, and more on long claims, because a question sends every page.
   Google says the cap can react about ten minutes late. Once it does, Gemini refuses the calls and the

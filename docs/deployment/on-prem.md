@@ -92,7 +92,7 @@ what has to be settled first for real claims.
 ## How it is protected
 
 - Only the web server can be reached, on ports 80 and 443. Close all others in your firewall.
-- The API and the database are on a network without a way out. Only the worker and the core sync may
-  call other systems.
+- The API and the database are on a network without a way out. Only the worker, the core sync and the
+  nightly comparison may call other systems.
 - Each part gets only the secrets it needs, as files. None is in a setting, an image or a log.
 - Our containers run without root rights and cannot change their own files.

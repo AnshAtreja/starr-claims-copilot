@@ -1,7 +1,8 @@
 # Architecture: Starr Health Claims Copilot
 
-Status: design baseline (22 Dec 2026). Sections marked _planned_ describe the build in
-`docs/build-plan.md`; the README's status table shows what is live.
+This is the system as it has run since 25 Dec 2026. The [README](README.md) says what it can do and how well,
+[`docs/build-plan.md`](docs/build-plan.md) in which order it was built, and [`docs/adr/`](docs/adr/) why it is
+built this way.
 
 ## 1. Context
 
@@ -9,8 +10,8 @@ Starr Health processes ~40,000 health claims a month. A claim is 10 to 40 pages:
 discharge summary, prescriptions, lab reports and the member ID card. A claims officer reads them,
 applies the policy (room-rent capping, waiting periods, co-pay, sub-limits, non-payable items),
 looks for fraud and decides. Turnaround is 4 days and the regulator wants it faster. The core
-system is a legacy SOAP service, data must stay in India, and the client will change scope
-mid-week.
+system is a legacy SOAP service, data must stay in India, and the client changed the scope in the
+middle of the week.
 
 **Goals:** accurate extraction from messy documents; deterministic, explainable payable amounts
 with policy citations; fraud and quality signals with few false alarms; a workbench where
@@ -29,7 +30,7 @@ models on customer data.
 3. **Humans own payouts.** Automation earns trust in stages: shadow, assisted, then
    straight-through for a narrow low-risk segment (see `docs/discovery/rollout-plan.md`).
 4. **Rules are versioned configuration.** Each adjudication pins the ruleset version it used, so a
-   mid-week rule change never rewrites past decisions (ADR-0006).
+   changed rule never rewrites past decisions (ADR-0006).
 5. **Boring, durable infrastructure.** Postgres is the system of record and the job queue. One
    Docker Compose stack serves the cloud VM and the on-prem install (ADR-0002).
 6. **Residency by construction.** Storage and compute in India; a residency guard in the LLM
@@ -106,11 +107,8 @@ persists its output, so a retry resumes after the last completed stage. Pages ar
 concurrently inside a stage (bounded semaphore), every stage writes a `stage_runs` row (timings
 for the latency metrics), and every decision writes an audit event.
 
-Built by 22 Dec: 1-5 and 7 in Phase 1, 8 and 10 in Phase 2 (the member
-snapshot is saved with the adjudication it was used for), 9 in Phase 3, the core lookup of stage 8
-in Phase 4, uploads from the workbench in stage 1 in Phase 5. Stage 6 came in Phase 8. A retried claim
-reloads its pages, OCR words, page types and readings from Postgres and runs only what is missing
-(`services/worker/src/claims_worker/checkpoint.py`). The worker extends its job lease with a
+A retried claim reloads its pages, OCR words, page types and readings from Postgres and runs only what
+is missing (`services/worker/src/claims_worker/checkpoint.py`). The worker extends its job lease with a
 heartbeat while a claim runs, and every lease carries a fencing token, so a worker that lost its
 lease can no longer complete or fail the job.
 
@@ -149,7 +147,7 @@ lease can no longer complete or fail the job.
   consistent discharge date.
 - `total_billed` is the sum of the bill's line items. A different printed total is evidence of
   tampering (`total_mismatch`), not the billed amount (gold-set finding, CLM008).
-- **As built (Phase 1):** pages are deskewed before OCR (projection profile, coarse then fine
+- **How the two readings meet:** pages are deskewed before OCR (projection profile, coarse then fine
   pass), and OCR rows are grouped along the page's measured slope, so a tilted phone photo keeps
   each label on the same row as its value. The OCR reader is label-based and needs no model; it
   is the free baseline and the fallback when no model answers. The two readings merge with fixed
@@ -157,7 +155,7 @@ lease can no longer complete or fail the job.
   0.60 (the OCR value is kept as the alternative); OCR only, OCR confidence x 0.8. A bill that
   fails a check (lines vs total, room rate x days, unreadable amount) is re-read on the
   `reread_page` route, and the re-read is kept only if it leaves fewer problems.
-- **Pages in Hindi (Phase 8, ADR-0017):** OCR reads no Hindi, so a second model takes its place as the second
+- **Pages in Hindi (ADR-0017):** OCR reads no Hindi, so a second model takes its place as the second
   reader. Both models copy the page as it stands. A value is sure (0.80) when both copied the same words and code
   knows what they mean, else it is one to compare with the page (0.60). Code reads the digits and the months by
   itself, spells names by their sound (as the ID card does, if that sounds the same), and checks every other word
@@ -173,9 +171,9 @@ lease can no longer complete or fail the job.
 
 ## 7. Adjudication
 
-Built in Phase 2 (22 Dec); rules 1 and 13 came with the client's change request on 24 Dec
-([CR-001](docs/change-requests/CR-001.md)). One module per rule in `packages/claims-core/src/claims_core/rules/`,
-run in a fixed order by `engine.adjudicate`. Each rule is a pure function from a frozen working
+One module per rule in `packages/claims-core/src/claims_core/rules/`, run in a fixed order by
+`engine.adjudicate`. Rules 1 and 13 came with the client's change request
+([CR-001](docs/change-requests/CR-001.md)). Each rule is a pure function from a frozen working
 state to a new one: it adds steps (rule id, clause, a plain-words note, amount before and after)
 to a line or to the claim, or a finding (reject, officer, note). `decision.decide` then turns the
 adjudication and the documents' problems into the draft decision.
@@ -253,8 +251,7 @@ transcription mistake fails the build.
 
 ## 8. Fraud and quality signals
 
-Built in Phase 3 (22 Dec). One module per detector in `packages/claims-core/src/claims_core/fraud/`,
-each with a stable code, a version and its evidence. A signal means "an officer must look", not
+One module per detector in `packages/claims-core/src/claims_core/fraud/`, each with a stable code, a version and its evidence. A signal means "an officer must look", not
 "this is fraud": clause 7.4 says such claims "will be investigated and may be denied". So a signal
 makes the draft decision a `query`, with the clause and the reason, and never changes an amount or
 rejects a claim.
@@ -287,11 +284,11 @@ numbers count only if both read every number on it the same (ADR-0017).
   registers the 60-claim pack first, so a new claim that reuses one of its bills is recognised.
 - **Measured** on all 60 claims against our own labels, because the client gave none: 7 of 7 flags
   with either model reading, 5 of 7 with OCR alone, no false alarm in any of the three
-  (`evals/reports/2026-12-22-claims.md`).
+  ([report](evals/reports/2026-12-25-claims.md)).
 
 ## 9. Core system integration (SOAP)
 
-Built in Phase 4 and checked against the insurer's sandbox the same day (22 Dec); the reasons are in
+Checked against the insurer's sandbox on 22 Dec, and used by the live link since 23 Dec; the reasons are in
 ADR-0010. The sandbox publishes its contract, transcribed with what it leaves open in
 [`docs/integration/core-soap-contract.md`](docs/integration/core-soap-contract.md): `Login`,
 `GetPolicy`, `SubmitClaimDecision` and `GetClaimStatus` over SOAP 1.1 at `POST /core`, 2-6 s a call,
@@ -318,8 +315,8 @@ and sessions that end after 5 minutes or 25 calls.
 - **Delivering it once:** the decision's own id is the `RequestId`, for which the core returns the
   first result. So a call whose answer was lost is simply made again, by the client or by a later
   run of the job, even after a crash.
-- **Reconciliation** (`make reconcile`, on demand) compares the last 7 days' decisions with
-  `GetClaimStatus`. A decision the core does not have, or for which it still holds our earlier one,
+- **Reconciliation** (every night at 01:30 on a server, or `make reconcile`) compares the last 7 days'
+  decisions with `GetClaimStatus`. A decision the core does not have, or for which it still holds our earlier one,
   is sent again with its own `RequestId`. Anything else that differs (a reference or an amount we
   never sent) is listed for a person and never overwritten. Both write audit events.
 - **When the core is down,** claims go on with the ID card, and the draft says that the waiting
@@ -372,7 +369,7 @@ Enabled only when `EVAL_HOOK_ENABLED=true`.
 
 ## 11. Workbench
 
-Built in Phase 5 (22 Dec): a React app (`apps/web`) over the API's `/api/session`, `/api/claims`,
+A React app (`apps/web`) over the API's `/api/session`, `/api/claims`,
 `/api/metrics` and `/api/audit/check`. It is served from the same address as the API, so the session
 cookie never leaves the site.
 
@@ -392,14 +389,14 @@ cookie never leaves the site.
   for this are in `claims_core.review`, and only there: the page sends what the officer chose and
   shows each refusal beside its control (ADR-0011). A decision names the draft it was made on, and is
   refused if the claim has been worked out again since.
-- **Questions (Phase 8, ADR-0016):** an officer can ask about the claim: which medicines were prescribed, why
+- **Questions (ADR-0016):** an officer can ask about the claim: which medicines were prescribed, why
   the nursing was cut. A model sees the pages, the policy's clauses and the working, and answers in statements,
   each with the words it rests on. Code looks up every quote and every number before anything is shown
   (`claims_core.chat`). What it cannot prove is left out, and the officer is told how much and where to look.
   A quote leads to its place on the page, and the clauses that the quoted working names can be opened under
   the answer. An answer changes nothing about the claim, and it is marked when the draft has been worked out
   again since.
-- **Papers in Hindi (Phase 8, ADR-0017):** a value read from Hindi stands in English with the words on the page
+- **Papers in Hindi (ADR-0017):** a value read from Hindi stands in English with the words on the page
   under it, on the claim and on every line of the bill. "This page in English" opens a translation of the whole
   page, and each of its lines leads to its place on the paper.
 - **History:** the claim's audit trail in words, each entry checked against its hash. A supervisor
@@ -447,32 +444,26 @@ erDiagram
 | `claims` | One row per claim: external id, policy no, source (upload, eval hook, seed), claim type, network flag and who said it, status, progress; the draft an officer works from (decision, payable, reasons, the adjudication behind it); who opened it for review, and when |
 | `claim_files` | Originals: name, source URL, SHA-256, MIME, size, storage key |
 | `pages` | Rendered pages: image key, size, SHA-256, OCR words with boxes (JSONB) and engine, doc type, classifier, reader, duplicate-of; for a page in Hindi, its lines with their English and boxes |
-| `extracted_fields` | Field values per page: raw and normalised value, confidence, method, box, LLM call id |
-| `line_items` | Bill lines: description, the words on the page when they are not English, amount, category, category method and clause, confidence, box |
+| `extracted_fields` | Field values per page: as printed and normalised, who read it (OCR, a model, both, two models), confidence, box, what the other reader saw |
+| `line_items` | Bill lines in the order of the page: description, the words on the page when they are not English, the amount as printed and as a number, who read it, confidence, box, what the other reader saw |
 | `adjudications` | One row per distinct claim, inputs hash, ruleset version and wording version: member snapshot (plan, sum insured, age at admission, first policy start, each with its source), clause answers and how each was settled, billed, payable, decision, reasons, clauses, claim-level steps, findings |
 | `adjudication_lines` | Per line: page and position, description, category with its source and citation, billed, payable, ordered steps `{rule_id, clause_id, note, before, after}` |
 | `fraud_signals` | Per signal: code, detector version, reason, evidence (JSONB: label, value, page, field) |
 | `decisions` | What officers decided: actor, decision, payable, how it compares with the draft (accepted, settled, overridden), the kind of reason and the words, the draft it was made on, whether a later decision replaced it, and the core's reference and status once it is delivered. Its id is the core's `RequestId`; the copilot's own drafts stay in `adjudications` |
 | `jobs` | Queue, and outbox to the core: kind (`process_claim`, `answer_question`, `push_decision`), payload, status, attempts, run-after, lease owner and expiry, last error, idempotency key |
-| `stage_runs` | Per stage: start, end, duration, attempt, error |
-| `llm_calls` | Provider and model, task, region, prompt version, tokens, cost, latency, outcome (ok, cache hit, invalid output, incomplete, provider error) with its reason, request hash |
+| `stage_runs` | Per run of a stage: attempt, start, duration, what it did in a few words, error |
+| `llm_calls` | One row per call of a model: claim, task, model, region, prompt version, cost, time, outcome (ok, cache hit, invalid output, incomplete, provider error) with its reason |
 | `bill_register` | Every bill presented, in the order first presented: the sender's claim id and the bill's position in it, hospital, bill no, policy no, stay, total; indexed by bill no and by policy and stay. Seeded bills have no `claims` row |
 | `hospitals` | What officers have said about a hospital: its name, in the network or not, who said it and when |
 | `llm_replies` | Record/replay cache: one stored reply per request hash, so a retried claim pays nothing |
 | `questions` | What officers asked about a claim: who, when and the words; the answer as it was shown (JSONB: statements with their quotes, the clauses to read with them, how many were left out), the adjudication it rests on, model and prompt version. At most one open question per claim |
-| `audit_events` | Append-only, hash-chained: time, actor, claim, event type, payload, previous hash, hash; a trigger refuses UPDATE and DELETE |
-| `users` | Officers and supervisors: username, name, role, password hash (scrypt) |
+| `audit_events` | Append-only, hash-chained: time, actor, claim, event type, payload, previous hash, hash; triggers refuse UPDATE, DELETE and TRUNCATE |
+| `users` | Officers and supervisors: username, name, role, password hash (scrypt), when they were locked out |
 | `sessions` | Who is signed in: the SHA-256 of the browser's token, the user, when it ends |
 
-Built in migration `0001_phase1.sql`: `claims`, `claim_files`, `pages`, `extracted_fields`,
-`line_items`, `jobs`, `stage_runs`, `llm_calls`, `llm_replies` and `audit_events`. Built in
-`0002_adjudication.sql`: `adjudications` and `adjudication_lines` (a retried claim upserts the
-same row; a new ruleset version adds one beside it). Built in `0004_fraud.sql`: `bill_register` and
-`fraud_signals`; in `0005_decisions.sql`: `decisions`; in `0006_workbench.sql`: `users`, `sessions`,
-the draft and review columns of `claims`, and the kind of each decision; in
-`0009_claim_type_and_network.sql`: `hospitals`, the claim type and who gave the network flag; in
-`0010_questions.sql`: `questions`. Migrations are plain SQL, applied once each under an advisory lock by
-whichever process starts first.
+The tables are made by plain SQL files in `packages/claims-infra/src/claims_infra/db/migrations/`, each named
+after what it brought. Whichever process starts first applies the missing ones, each once, under an advisory
+lock. A retried claim writes the same `adjudications` row again; a new ruleset version adds one beside it.
 
 ## 13. Security, privacy and residency
 
@@ -492,7 +483,7 @@ whichever process starts first.
   officer approves every draft. In the chat a model's own sentences reach the officer: each one stands beside
   the words it rests on, so text that gives orders is seen to come from the page (ADR-0016).
 - **Little to reach:** only the web server faces the network. The API and the database are on a network
-  without a way out; only the worker and the core sync may call other systems. The containers run
+  without a way out; only the worker, the core sync and the nightly comparison may call other systems. The containers run
   without root rights and cannot change their own files.
 - **Access:** every workbench route needs a session, kept in the database and ended by signing out;
   passwords are hashed with scrypt, and guessing them is slowed down. Two roles, officer and
@@ -513,13 +504,18 @@ whichever process starts first.
 ## 14. Observability and metrics
 
 - JSON logs bound to claim, job and stage ids; no PII.
-- `stage_runs` give latency per step; `llm_calls` give tokens, cost and cache hit rate.
+- `stage_runs` give the time of each step; `llm_calls` give the cost and time of each call, and how it ended.
 - Workbench metrics (`GET /api/metrics`), for the targets of the rollout plan: turnaround from
   receipt to the first decision (median, and what nine in ten claims stay under); claims waiting,
   the oldest, and how many are past the 4-day target; drafts kept, queries settled and drafts
   overridden, with the reasons counted; share of queries and of flagged claims; an officer's time
   and the copilot's time on a claim; model cost per claim, with the questions asked about it. All come from
   tables that exist for other reasons; nothing is counted separately.
+- **Evals** ([`evals/`](evals/README.md)) put claims whose right answers are known through the worker's own
+  stages. What a model answers is recorded under a hash of the model, the prompt, the schema and the page, so a
+  report can be made again without a key, word for word. The answers about made-up claims are in the repo, and
+  CI makes their nine reports again at every push. Those about the claims pack stay out, because they repeat
+  what stands in its documents.
 
 ## 15. Deployment
 
