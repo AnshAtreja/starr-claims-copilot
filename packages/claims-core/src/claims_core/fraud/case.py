@@ -16,3 +16,8 @@ class Case:
 
     def of_type(self, *types: DocType) -> tuple[PageReading, ...]:
         return tuple(page for page in self.pages if page.doc_type in types)
+
+    def clear(self, *types: DocType) -> tuple[PageReading, ...]:
+        """Only the pages whose numbers can speak against somebody. On a page in Hindi that is hard
+        to read, two models may have made the same mistake. An officer looks at those numbers."""
+        return tuple(page for page in self.of_type(*types) if not page.hard_to_read)

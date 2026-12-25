@@ -11,13 +11,14 @@ from collections.abc import Iterator
 from itertools import product
 
 from claims_core.checks import QUERY_TEXT, ProblemCode
-from claims_core.contract import FraudFlag
+from claims_core.contract import DocType, FraudFlag
 from claims_core.fraud.case import Case
 from claims_core.readings import FieldReading, PageReading
 from claims_core.resolve import DOC_NAMES
 from claims_core.signals import Evidence, Signal
 
-CODE, VERSION = FraudFlag.IMPOSSIBLE_DATES, "1"
+CODE, VERSION = FraudFlag.IMPOSSIBLE_DATES, "2"
+DATED = (DocType.BILL, DocType.DISCHARGE_SUMMARY)
 # (what must come first, what must not come before it, what the officer is told)
 ORDER = (
     (
@@ -30,7 +31,7 @@ ORDER = (
 
 def detect(case: Case) -> Iterator[Signal]:
     for first, then, reason in ORDER:
-        broken = [page for page in case.pages if _broken(page, first, then)]
+        broken = [page for page in case.clear(*DATED) if _broken(page, first, then)]
         if any(_certain(page, first, then, broken) for page in broken):
             evidence = tuple(_shown(page, name) for page in broken for name in (first, then))
             yield Signal(CODE, VERSION, reason, evidence)

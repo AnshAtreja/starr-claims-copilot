@@ -3,7 +3,7 @@ from dataclasses import replace
 from claims_core.checks import ProblemCode
 from claims_core.contract import DocType
 from claims_core.merge import AGREED, DOUBTFUL
-from claims_core.readings import PageReading, reading_from_text
+from claims_core.readings import Method, PageReading, WrittenLine, reading_from_text
 from claims_core.resolve import resolve_claim
 
 
@@ -21,6 +21,11 @@ def bill(page_id: str = "bill", total: str = "1,13,000.00", **fields: str) -> Pa
     base = {"bill_no": "APO/2026/31199", "patient_name": "Kiran Bhosale", "room_days": "6"}
     items = (("Room rent", "1,08,000.00"), ("Pharmacy", "5,000.00"))
     return reading_from_text(page_id, DocType.BILL, base | {"printed_total": total} | fields, items)
+
+
+def total_read_by_ocr_too(bill: PageReading) -> PageReading:
+    total = replace(bill.fields["printed_total"], method=Method.AGREED, confidence=AGREED)
+    return replace(bill, fields={**bill.fields, "printed_total": total})
 
 
 def test_fields_come_from_the_most_trusted_document_and_say_who_agrees() -> None:
@@ -48,15 +53,30 @@ def test_total_billed_is_the_line_sum_even_when_the_printed_total_differs() -> N
 
 
 def test_lines_that_add_up_to_the_printed_total_confirm_a_doubtful_line() -> None:
-    # CLM002's pattern: the model read 7,000 on a line where OCR saw 7,900.
+    # CLM002's pattern: the model read 7,000 on a line where OCR saw 7,900. Both read the total.
     doubtful = [replace(item, confidence=DOUBTFUL) for item in bill().line_items]
-    adds_up = replace(bill(), line_items=tuple(doubtful))
+    adds_up = total_read_by_ocr_too(replace(bill(), line_items=tuple(doubtful)))
     total = resolve_claim([adds_up]).fields["total_billed"]
     assert (total.confidence, total.reason) == (
         AGREED, "sum of the lines on the bill; the printed total agrees",
     )  # fmt: skip
     differs = replace(bill(total="1,53,000.00"), line_items=tuple(doubtful))
+    differs = total_read_by_ocr_too(differs)
     assert resolve_claim([differs]).fields["total_billed"].confidence == DOUBTFUL
+
+
+def test_a_total_that_only_a_model_read_confirms_nothing() -> None:
+    # On a bad photo of HI-3 a model read 5,480 as 5,300, and the total to match.
+    doubtful = [replace(item, confidence=DOUBTFUL) for item in bill().line_items]
+    adds_up = replace(bill(), line_items=tuple(doubtful))
+    assert resolve_claim([adds_up]).fields["total_billed"].confidence == DOUBTFUL
+
+
+def test_a_total_in_doubt_is_not_said_to_agree() -> None:
+    hindi = replace(bill(), lines=(WrittenLine("कुल 1,13,000", "Total 1,13,000"),))
+    assert resolve_claim([hindi]).fields["total_billed"].reason == (
+        "sum of the lines on the bill; the printed total could not be read for certain"
+    )
 
 
 def test_copies_of_one_bill_count_once() -> None:

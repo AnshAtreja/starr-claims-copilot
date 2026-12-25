@@ -11,13 +11,13 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 
-from claims_core.checks import Problem, ProblemCode, check_page
+from claims_core.checks import Problem, ProblemCode, check_page, total_in_doubt
 from claims_core.contract import EVAL_RESULT_FIELDS, DocType
 from claims_core.fields import Kind, same_value
 from claims_core.merge import AGREED
 from claims_core.normalise import split_diagnosis
 from claims_core.policy import inr
-from claims_core.readings import PageReading
+from claims_core.readings import Method, PageReading
 
 # Sources per claim field, most trusted first: (document type, field on that document).
 FIELD_SOURCES: dict[str, tuple[tuple[DocType, str], ...]] = {
@@ -206,10 +206,20 @@ def _adds_up(bill: PageReading) -> bool:
 
 
 def _bill_confidence(bill: PageReading) -> float:
-    """Lines that add up to the printed total were read right, even one that OCR read otherwise."""
-    if _adds_up(bill):
+    """Lines that add up to the printed total were read right, even one that OCR read otherwise. But
+    OCR must have read that total too: a model can make a bill add up that does not."""
+    total = bill.fields.get("printed_total")
+    if _adds_up(bill) and total is not None and total.method is Method.AGREED:
         return AGREED
     return min((item.confidence for item in bill.line_items), default=0.5)
+
+
+def _about_total(bill: PageReading, printed: str) -> str:
+    if total_in_doubt(bill):
+        return "the printed total could not be read for certain"
+    if _adds_up(bill):
+        return "the printed total agrees"
+    return f"the printed total differs: {inr(Decimal(printed))}"
 
 
 def total_billed(bills: Sequence[PageReading]) -> ResolvedField:
@@ -222,8 +232,7 @@ def total_billed(bills: Sequence[PageReading]) -> ResolvedField:
         if line_sum is not None:
             total += line_sum
             if printed is not None:
-                differs = f"differs: {inr(Decimal(printed))}"
-                notes.append(f"the printed total {'agrees' if _adds_up(bill) else differs}")
+                notes.append(_about_total(bill, printed))
         elif printed is not None:
             total += Decimal(printed)
             notes.append("lines unreadable, so the printed total is used")

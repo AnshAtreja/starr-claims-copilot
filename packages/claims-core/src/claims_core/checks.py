@@ -17,6 +17,7 @@ from claims_core.readings import PageReading
 class ProblemCode(StrEnum):
     LINES_DIFFER_FROM_TOTAL = "lines_differ_from_total"  # printed total is not the line sum
     ROOM_LINE_DIFFERS = "room_line_differs"  # room rent line is not rate x days
+    TOTAL_IN_DOUBT = "total_in_doubt"  # on a bill in Hindi, not read alike by two readers
     UNREADABLE_AMOUNT = "unreadable_amount"
     DISCHARGE_BEFORE_ADMISSION = "discharge_before_admission"
     DUPLICATE_BILL_DIFFERS = "duplicate_bill_differs"  # two copies of one bill disagree
@@ -43,6 +44,7 @@ QUERY_TEXT: dict[ProblemCode, tuple[str, str | None]] = {
     ),
     ProblemCode.ROOM_LINE_DIFFERS: ("Room rent line is not the daily rate times the days", "7.4"),
     ProblemCode.DUPLICATE_BILL_DIFFERS: ("Two copies of the bill do not match", "7.4"),
+    ProblemCode.TOTAL_IN_DOUBT: ("The printed total could not be read for certain", None),
     ProblemCode.UNREADABLE_AMOUNT: ("A bill amount could not be read", None),
     ProblemCode.MISSING_FIELD: ("A required field is missing from the documents", None),
     ProblemCode.POLICY_NOT_FOUND: ("The core system has no policy with this number", None),
@@ -81,10 +83,21 @@ def _check_bill(reading: PageReading) -> list[Problem]:
     if line_sum is not None and printed is not None and line_sum != printed:
         detail = f"the lines add up to {inr(line_sum)}, the printed total is {inr(printed)}"
         problems.append(Problem(ProblemCode.LINES_DIFFER_FROM_TOTAL, page, detail))
+    if total_in_doubt(reading):
+        detail = "two readers do not agree on the printed total"
+        problems.append(Problem(ProblemCode.TOTAL_IN_DOUBT, page, detail))
     room = _room_problem(reading)
     if room is not None:
         problems.append(room)
     return problems
+
+
+def total_in_doubt(bill: PageReading) -> bool:
+    """Whether nobody can say that a bill in Hindi adds up. OCR cannot read it, and a model that
+    misreads a line may misread the total to match: with 5,480 as 5,300 went 18,830 as 18,650. So
+    one model's total proves nothing, even if the lines add up to it."""
+    total = bill.fields.get("printed_total")
+    return bill.in_hindi and total is not None and not total.method.twice
 
 
 def _room_problem(reading: PageReading) -> Problem | None:

@@ -10,14 +10,14 @@ from collections.abc import Iterator
 from decimal import Decimal
 
 from claims_core.checks import QUERY_TEXT, ProblemCode
-from claims_core.contract import FraudFlag
+from claims_core.contract import DocType, FraudFlag
 from claims_core.fraud.case import Case
 from claims_core.normalise import parse_amount
 from claims_core.policy import inr
-from claims_core.readings import LineItem, Method, PageReading
+from claims_core.readings import LineItem, PageReading
 from claims_core.signals import Evidence, Signal
 
-CODE, VERSION = FraudFlag.TOTAL_MISMATCH, "1"
+CODE, VERSION = FraudFlag.TOTAL_MISMATCH, "2"
 MAX_DOUBTFUL_LINES = 12  # beyond this the page was read too badly to accuse anyone
 
 
@@ -27,7 +27,7 @@ def detect(case: Case) -> Iterator[Signal]:
         for problem in case.facts.problems
         if problem.code is ProblemCode.LINES_DIFFER_FROM_TOTAL
     }
-    for bill in case.pages:
+    for bill in case.clear(DocType.BILL):
         if bill.page_id in suspects and not _a_misread_explains(bill):
             printed = Decimal(bill.value("printed_total") or 0)
             evidence = (
@@ -53,7 +53,7 @@ def _amounts_seen(item: LineItem) -> set[Decimal]:
     """What the readers make of a line: one amount if they agree. A line only one of them found
     may not be there at all, so it counts as its amount or as nothing."""
     amounts = {item.amount or Decimal(0)}
-    if item.method is not Method.AGREED:
+    if not item.method.twice:
         other = parse_amount(item.alternative) if item.alternative else None
         amounts.add(other or Decimal(0))
     return amounts
