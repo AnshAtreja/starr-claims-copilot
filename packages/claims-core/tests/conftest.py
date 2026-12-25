@@ -14,6 +14,7 @@ from claims_core.citations import price_by_table, verify_line
 from claims_core.contract import DocType
 from claims_core.fields import DOC_FIELDS, canonical
 from claims_core.fraud.case import Case
+from claims_core.hindi.words import WordList
 from claims_core.member import Member
 from claims_core.normalise import parse_amount
 from claims_core.ocr import Box, OcrPage, OcrWord
@@ -107,10 +108,12 @@ type ClaimBuilder = Callable[..., ClaimInput]
 def book() -> RuleBook:
     files = sorted(RULESETS.glob("*.yaml"))
     wording = next(f for f in files if f.name.startswith("wording-"))
-    terms = TermTable.model_validate(yaml.safe_load(wording.read_text()))
-    plans = [f for f in files if f != wording]
+    hindi = next(f for f in files if f.name.startswith("hindi-"))
+    plans = [f for f in files if f not in (wording, hindi)]
     return RuleBook(
-        tuple(Ruleset.model_validate(yaml.safe_load(f.read_text())) for f in plans), terms
+        tuple(Ruleset.model_validate(yaml.safe_load(f.read_text())) for f in plans),
+        TermTable.model_validate(yaml.safe_load(wording.read_text())),
+        WordList.model_validate(yaml.safe_load(hindi.read_text(encoding="utf-8"))),
     )
 
 

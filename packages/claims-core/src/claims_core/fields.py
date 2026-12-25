@@ -35,6 +35,10 @@ class Kind(StrEnum):
     DIAGNOSIS = "diagnosis"  # text with an optional ICD-10 code in brackets
 
 
+# One misread character gives another value that looks just as good.
+NUMBERS = frozenset({Kind.AMOUNT, Kind.CODE, Kind.DATE, Kind.INTEGER})
+
+
 @dataclass(frozen=True)
 class FieldSpec:
     name: str

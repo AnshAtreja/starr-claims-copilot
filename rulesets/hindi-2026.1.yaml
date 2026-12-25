@@ -1,0 +1,169 @@
+# Words of hospital papers in Hindi, and what they are in English (ADR-0017).
+#
+# A model reads a page in Hindi and says what it means. This list is how code checks that: where it
+# knows a word, its English counts, and a model that says something else is overruled. A text with a
+# word that is not here keeps the model's English, marked for an officer to compare with the page. So
+# the list need not be complete, but it must be right: leave out what can mean two things.
+#
+# Left: the English, with "or" between words for the same thing. It only translates: what a line is to
+# the policy is said by `wording-*.yaml`, so a line in Hindi is priced like the same line in English.
+# Right: how the word begins in Hindi, as regular expressions. Spelling variants of one word
+# (नवम्बर/नवंबर, दवाई/दवाइ, ज़/ज, ँ/ं) count as the same, so one of them is enough.
+version: hindi-2026.1
+
+# Words that change nothing about what a text says: "of", "and", "was done", "charges".
+small: [का, की, के, को, से, में, पर, और, एवं, व, तथा, या, ने, हेतु, लिए, साथ, सहित, बाद, प्रति,
+        है, हैं, था, थी, थे, हुआ, हुई, हुए, किया, की, गया, गई, गयी, गए, लगाया, लगाई, लगा, कर, करके,
+        शुल्क, चार्ज, चार्जेस, चार्जेज, फीस, खर्च, खर्चा, बिल, कुल, नंबर, दिन, दिनों]
+
+words:
+  # --- Bill lines the policy never pays (clause 5.1) ---
+  diet charges for attendant:
+    ['(परिचारक|अटेंडेंट|अटेन्डेंट|तीमारदार).{0,12}(भोजन|खाना|खाने|आहार|डाइट)',
+     '(भोजन|खाना|खाने|आहार|डाइट).{0,12}(परिचारक|अटेंडेंट|अटेन्डेंट|तीमारदार)']
+  attendant charges or attendant or caretaker: ['परिचारक', 'अटेंडेंट', 'अटेन्डेंट', 'तीमारदार']
+  admission kit: ['(भर्ती|एडमिशन|दाखिला) (की )?किट']
+  toiletries: ['टॉयलेटरी', 'टॉयलेट्री', 'प्रसाधन']
+  documentation charges or documentation fee or document charge or document fee or paperwork or documentation:
+    ['डॉक्यूमेंटेशन', 'दस्तावेज', 'कागजी कार्रवाई', 'कागजी कार्यवाही']
+  gloves: ['दस्तान', 'ग्लव्स', 'ग्लव्ज', 'ग्लब्स']
+  telephone charges or phone charge or phone bill or telephone or phone: ['टेलीफोन', 'फोन']
+  cosmetic charges: ['कॉस्मेटिक (शुल्क|चार्ज|सामान|सामग्री)', 'सौंदर्य (शुल्क|सामग्री)']
+
+  # --- Other bill lines (clauses 2.1, 4.1 and 4.2) ---
+  room rent or room charge or room fee or ward rent or ward charge or bed rent or bed charge or bed fee or rent:
+    ['(कमर|रूम|कक्ष|वार्ड|बेड|बिस्तर|शय्या)[ाेों]*( का| की| के)?( किराय| भाड़| शुल्क| चार्ज| रेंट)[ाे]?']
+  nursing or nurse's fee or nurse fee or nurse: ['नर्सिंग (शुल्क|चार्ज|फीस|सेवा|देखभाल|केयर)', 'नर्सिंग$', 'परिचर्या', 'नर्स (की|का) (फीस|शुल्क|चार्ज)']
+  doctor or physician: ['डॉक्टर', 'चिकित्सक']
+  visit: ['विजिट']
+  consultation or counselling: ['परामर्श', 'कंसल्टेशन']
+  surgeon: ['सर्जन', 'शल्य चिकित्सक']
+  anaesthetist or anesthetist or anaesthesiologist or anesthesiologist: ['एनेस्थेटिस्ट', 'निश्चेतक', '(बेहोशी|एनेस्थीसिया|एनेस्थेसिया) (के|का|की|वाले) (डॉक्टर|चिकित्सक)']
+  anaesthesia or anesthesia: ['एनेस्थीसिया', 'एनेस्थेसिया', 'बेहोशी', 'निश्चेतना']
+  operation theatre or operation theater or operating theatre or operating theater or operating room or ot:
+    ['ऑपरेशन (थियेटर|थिएटर|कक्ष)', 'शल्य कक्ष', 'ओ\.? ?टी\.?( का| की)? (शुल्क|चार्ज|किराय)']
+  medicines or drugs or medication: ['दवा(?!खान)', 'औषध(?!ालय)', 'मेडिसिन', 'फार्मेसी']
+  implants: ['इम्प्लांट', 'इंप्लांट']
+  consumables: ['कंज्यूमेबल', 'कंज्यूमेबल्स', 'उपभोग्य']
+  investigations or investigation or test or examination or check-up: ['जांच', 'परीक्षण']
+  diagnostics: ['डायग्नोस्टिक']
+  laboratory or lab or pathology: ['लैब', 'लेबोरेटरी', 'प्रयोगशाला', 'पैथोलॉजी']
+  radiology: ['रेडियोलॉजी']
+  lens: ['लेंस', 'लैंस']
+  iol: ['आई ?ओ ?एल']
+  injection or needle: ['इंजेक्शन', 'सुई']
+  x-ray or xray: ['एक्स[- ]?रे']
+  ct scan: ['सीटी[- ]?स्कैन']
+  mri: ['एम ?आर ?आई']
+  ecg or electrocardiogram: ['ई ?सी ?जी']
+  ultrasound or sonography: ['अल्ट्रासाउंड', 'सोनोग्राफी']
+  blood: ['खून', 'रक्त(?!चाप)', 'ब्लड(?! ?प्रेशर)']
+  ambulance: ['एम्बुलेंस', 'एंबुलेंस']
+  oxygen: ['ऑक्सीजन']
+  physiotherapy: ['फिजियोथेरेपी']
+  bandage or dressing: ['पट्टी', 'बैंडेज', 'ड्रेसिंग']
+  drip or iv fluid or saline: ['ड्रिप', 'सलाइन', 'सेलाइन']
+  registration: ['रजिस्ट्रेशन', 'पंजीकरण', 'पंजीयन']
+  food or meal or diet: ['भोजन', 'खाना', 'खाने', 'आहार', 'डाइट']
+
+  # --- Rooms (clause 4.1) ---
+  room: ['कमर[ाेो]', 'रूम', 'कक्ष']
+  icu: ['आई ?सी ?यू', 'आई\.सी\.यू', 'गहन (चिकित्सा|देखभाल)']
+  hdu: ['एच ?डी ?यू']
+  general ward or common ward or normal ward: ['सामान्य वार्ड', 'जनरल वार्ड']
+  semi-private or semi private: ['सेमी[- ]?प्राइवेट', 'अर्ध[- ]?निजी']
+  private: ['प्राइवेट', 'निजी']
+
+  # --- Treatments with a limit or a waiting period (clauses 3.2 and 4.3) ---
+  cataract: ['मोतियाबिंद', 'मोतिया', 'कैटरेक्ट', 'केटरेक्ट', 'फेको']
+  inguinal hernia: ['(वंक्षण|इंगुइनल|इंगवाइनल)( का| की)? हर्निया', 'हर्निया \(?(वंक्षण|इंगुइनल|इंगवाइनल)']
+  hernia: ['हर्निया']
+  knee replacement or knee transplant: ['घुटन[ाेों]*( का| के)? (प्रत्यारोपण|रिप्लेसमेंट|बदल)', 'नी रिप्लेसमेंट']
+  hysterectomy or removal of the uterus or removal of uterus or uterus removed: ['हिस्टेरेक्टॉमी', '(गर्भाशय|बच्चेदानी)( को| का)? (निकाल|हटा)']
+  kidney stones: ['(गुर्द[ाे]|किडनी)( की| में| के)? (पथरी|स्टोन)', 'पथरी \(?(गुर्द|किडनी)']
+  both eyes: ['दोनों आंख', 'दोनों नेत्र']
+  right eye: ['(दाहिनी|दाईं|दायीं|दाई) आंख', 'दायां नेत्र']
+  left eye: ['(बाईं|बायीं|बाई) आंख', 'बायां नेत्र']
+
+  # --- Not covered (clause 5.2) ---
+  cosmetic surgery: ['कॉस्मेटिक (सर्जरी|ऑपरेशन)', 'सौंदर्य (सर्जरी|शल्य)']
+  self-inflicted: ['आत्महत्या', 'आत्मघात', 'खुद को (चोट|नुकसान)']
+
+  # --- Accidents (clause 3.1) ---
+  fracture or broken: ['फ्रैक्चर', 'फ्रेक्चर', 'हड्डी (का )?टूट', 'अस्थि ?भंग']
+  injury or wound: ['चोट', 'घायल', 'जख्म']
+  accident: ['दुर्घटना', 'एक्सीडेंट', 'हादस']
+  road: ['सड़क']
+  burn: ['जलन[ेा] (से|के)', 'झुलस']
+
+  # --- The same day in and out (CR-001) ---
+  day care or daycare: ['डे[- ]?केयर']
+
+  # --- Common illnesses and treatments ---
+  dengue: ['डेंगू( बुखार| फीवर)?']
+  malaria: ['मलेरिया( बुखार)?']
+  typhoid: ['(टाइफाइड|टायफाइड|टाइफॉइड)( बुखार| फीवर)?', 'मियादी बुखार', 'मोतीझरा']
+  chikungunya: ['चिकनगुनिया']
+  viral fever: ['वायरल (बुखार|फीवर)']
+  fever: ['बुखार', 'ज्वर', 'फीवर']
+  pneumonia: ['निमोनिया', 'न्यूमोनिया']
+  asthma: ['दमा', 'अस्थमा']
+  jaundice or hepatitis: ['पीलिया']
+  diabetes or diabetic: ['मधुमेह', 'डायबिटीज', 'शुगर']
+  high blood pressure or hypertension: ['उच्च रक्तचाप', 'हाई ब्लड ?प्रेशर', 'हाई बी ?पी']
+  heart attack or myocardial infarction: ['दिल का दौरा', 'हृदयाघात', 'हार्ट अटैक']
+  appendicitis or appendix or appendicectomy or appendectomy: ['अपेंडिसाइटिस', 'अपेंडिक्स', 'एपेंडिसाइटिस', 'एपेंडिक्स']
+  gallstones or gallstone or gall stone or gallbladder stone or gall bladder stone or cholelithiasis:
+    ['पित्त(ाशय)?( की| में)? पथरी', 'पित्त की थैली (की|में) पथरी']
+  gastroenteritis: ['आंत्रशोथ', 'गैस्ट्रोएंटेराइटिस']
+  diarrhoea or diarrhea or loose motions: ['दस्त(?!ान|ाव)', 'डायरिया']
+  urinary infection or urinary tract infection or uti: ['(मूत्र|पेशाब)( मार्ग)?( का| में| के)? (संक्रमण|इन्फेक्शन|इंफेक्शन)']
+  paralysis or stroke: ['लकवा', 'पक्षाघात']
+  operation or surgery or surgical: ['ऑपरेशन(?! (थियेटर|थिएटर|कक्ष))', 'सर्जरी', 'शल्यक्रिया']
+  plastic surgery: ['प्लास्टिक सर्जरी']
+  treatment or treated: ['इलाज', 'उपचार']
+  delivery or childbirth: ['प्रसव', 'डिलीवरी']
+  caesarean or cesarean or c-section: ['सिजेरियन']
+  chemotherapy: ['कीमोथेरेपी']
+  dialysis: ['डायलिसिस', 'डायलेसिस']
+  plaster: ['प्लास्टर']
+  stitches or sutures: ['टांक']
+  platelets or platelet: ['प्लेटलेट']
+  plate: ['प्लेट(?!लेट)']
+  low or less or deficiency: ['कम(?![ऀ-ॿ])', 'कमी']
+  infection: ['संक्रमण', 'इन्फेक्शन', 'इंफेक्शन']
+  disease or illness: ['बीमारी', 'रोग(?!ी)']
+  cancer: ['कैंसर']
+  pain: ['दर्द']
+  swelling: ['सूजन']
+  cough: ['खांसी']
+  vomiting: ['उल्टी']
+  fall or fell or falling: ['गिरने', 'गिर (गया|गई|गयी)']
+
+  # --- Where in the body ---
+  right: ['दाहिन', 'दायां', 'दाएं', 'दाईं', 'दायीं']
+  left: ['बायां', 'बाएं', 'बाईं', 'बायीं']
+  eye: ['आंख', 'नेत्र(?!ालय)']
+  ear: ['कान']
+  nose or nasal: ['नाक']
+  throat: ['गल[ेा]']
+  head: ['सिर(?!िंज|प)']
+  brain: ['मस्तिष्क', 'दिमाग']
+  neck: ['गर्दन']
+  chest: ['छाती', 'सीन[ेा]']
+  heart or cardiac: ['हृदय', 'दिल', 'हार्ट']
+  lungs or lung: ['फेफड़']
+  liver: ['लिवर', 'यकृत']
+  kidney or renal: ['गुर्द', 'किडनी']
+  back: ['पीठ', 'कमर(?![ाेो])']
+  stomach or abdomen or abdominal: ['पेट(?!ी)']
+  hand or arm: ['हाथ']
+  wrist: ['कलाई']
+  shoulder: ['कंध']
+  finger: ['उंगल', 'अंगुल']
+  hip: ['कूल्ह']
+  knee: ['घुटन']
+  leg or foot: ['पैर', 'पांव', 'टांग']
+  ankle: ['टखन']
+  skin: ['त्वचा']
+  tooth or teeth or dental: ['दांत']

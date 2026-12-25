@@ -95,7 +95,7 @@ def name_match(a: str, b: str) -> float:
     of those matches is the score. So one different surname is enough to tell two people apart,
     while a title, a missing middle name, another word order or an initial is not.
     """
-    shorter, longer = sorted((_name_words(a), _name_words(b)), key=len)
+    shorter, longer = sorted((name_words(a), name_words(b)), key=len)
     return min((max(_word_match(w, other) for other in longer) for w in shorter), default=1.0)
 
 
@@ -103,7 +103,8 @@ def same_person(a: str, b: str) -> bool:
     return name_match(a, b) >= SAME_PERSON
 
 
-def _name_words(text: str) -> list[str]:
+def name_words(text: str) -> list[str]:
+    """The words of a name in lower case, without titles."""
     return [word for word in name_key(text).split() if word not in _TITLES]
 
 

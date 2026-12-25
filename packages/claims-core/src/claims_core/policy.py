@@ -14,6 +14,7 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, BeforeValidator, ConfigDict, model_validator
 
 from claims_core.categories import LineCategory
+from claims_core.hindi.words import WordList
 from claims_core.normalise import similarity
 from claims_core.terms import Terms, TermTable
 
@@ -195,10 +196,12 @@ class Citation:
 
 @dataclass(frozen=True)
 class RuleBook:
-    """Every ruleset version for every plan, and the shared table of hospital wording."""
+    """Every ruleset version for every plan, the shared table of hospital wording, and the list of
+    words in Hindi that bring a page to that wording."""
 
     rulesets: tuple[Ruleset, ...]
     terms: TermTable
+    hindi: WordList
 
     def plan_for(self, text: str | None) -> str | None:
         """The plan a printed plan name refers to, allowing for OCR noise; None if unclear."""

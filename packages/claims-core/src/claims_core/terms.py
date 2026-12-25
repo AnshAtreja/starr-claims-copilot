@@ -21,7 +21,7 @@ class _Frozen(BaseModel):
 
 def _check_patterns(patterns: tuple[str, ...]) -> None:
     for pattern in patterns:
-        re.compile(pattern)  # raises re.error, which pydantic reports with the field
+        re.compile(pattern)  # raises re.error, which stops the load of the file
 
 
 class Terms(_Frozen):
@@ -73,6 +73,17 @@ class TermTable(_Frozen):
         """The first table entry whose pattern the line's description matches."""
         text = " ".join(description.casefold().split())
         return next((e for e in self.bill_lines if any(re.search(p, text) for p in e.match)), None)
+
+    def sees(self, text: str) -> frozenset[str]:
+        """Everything the policy has a word for in a text: a kind of bill line, a treatment, a hint.
+        Two texts in which the table sees the same mean the same to the rules."""
+        line = self.bill_line(text)
+        named = {**self.conditions, **self.exclusion_hints, "accident": self.accident_hints}
+        found = {name for name, terms in named.items() if terms.found_in((text,))}
+        found |= {line.item or line.category.value} if line else set()
+        found |= {"icu"} if self.is_icu(text) else set()
+        found |= {"both eyes"} if self.eyes(text) == 2 else set()
+        return frozenset(found)
 
     def is_icu(self, *texts: str | None) -> bool:
         return any(re.search(p, t.casefold()) for t in texts if t for p in self.icu_rooms)

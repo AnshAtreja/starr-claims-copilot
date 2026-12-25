@@ -38,6 +38,7 @@ src = [
 [tool.ruff.lint]
 # DTZ catches naive datetimes; determinism matters for adjudication.
 select = ["E", "F", "I", "UP", "B", "SIM", "N", "RUF", "PT", "DTZ"]
+allowed-confusables = ["०"]  # the Hindi zero, in a text that is Hindi
 
 [tool.mypy]
 python_version = "3.12"

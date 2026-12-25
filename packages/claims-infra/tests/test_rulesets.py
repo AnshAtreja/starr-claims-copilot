@@ -77,7 +77,24 @@ def test_two_versions_cannot_share_a_name(tmp_path: Path) -> None:
         load_rulebook(tmp_path)
 
 
-def test_the_wording_table_is_required(tmp_path: Path) -> None:
-    shutil.copy(RULESETS / "smart-2026.1.yaml", tmp_path / "smart-2026.1.yaml")
-    with pytest.raises(RulesetError, match="wording"):
+@pytest.mark.parametrize("shared", ["wording", "hindi"])
+def test_the_wording_table_and_the_words_in_hindi_are_required(tmp_path: Path, shared: str) -> None:
+    for f in RULESETS.glob("*.yaml"):
+        if not f.name.startswith(shared):
+            shutil.copy(f, tmp_path / f.name)
+    with pytest.raises(RulesetError, match=f"expected one {shared}-"):
+        load_rulebook(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("name", "pattern"), [("wording-2026.1.yaml", "admission kit"), ("hindi-2026.1.yaml", "विजिट")]
+)
+def test_a_broken_pattern_stops_the_load_with_its_file_name(
+    tmp_path: Path, name: str, pattern: str
+) -> None:
+    for f in RULESETS.glob("*.yaml"):
+        shutil.copy(f, tmp_path / f.name)
+    text = (tmp_path / name).read_text(encoding="utf-8")
+    (tmp_path / name).write_text(text.replace(f"['{pattern}']", f"['({pattern}']"), "utf-8")
+    with pytest.raises(RulesetError, match=name):
         load_rulebook(tmp_path)

@@ -9,6 +9,7 @@ from claims_core.chat.answer import Exchange, Proposal
 from claims_core.chat.sources import ClaimSources
 from claims_core.citations import AnswerProposal, LineProposal
 from claims_core.contract import DocType
+from claims_core.hindi.reading import HindiPage
 from claims_core.member import PolicyRecord
 from claims_core.ocr import OcrPage
 from claims_core.policy import Ruleset
@@ -31,6 +32,13 @@ class PageReader(Protocol):
     async def read(
         self, page_id: str, image: bytes, doc_type: DocType, *, reread: bool = False
     ) -> PageReading: ...
+
+
+class HindiReader(Protocol):
+    """A second vision model, for a page in Hindi. It copies the page and says what the words are in
+    English; claims_core.hindi checks both before anything rests on them."""
+
+    async def read(self, page_id: str, image: bytes, doc_type: DocType) -> HindiPage: ...
 
 
 class LineCategoriser(Protocol):
