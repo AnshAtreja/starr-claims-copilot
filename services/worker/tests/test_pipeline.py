@@ -125,7 +125,8 @@ def test_ocr_only_reads_every_field_and_times_every_stage() -> None:
     assert run.facts.value("diagnosis") == "Dengue fever"
     assert run.facts.value("total_billed") == "112800.90"  # OCR alone keeps its misread digit
     assert set(run.stage_ms) == {
-        "normalise", "ocr", "classify", "extract", "resolve", "member", "fraud", "adjudicate",
+        "normalise", "ocr", "classify", "extract", "hindi", "resolve", "member", "fraud",
+        "adjudicate",
     }  # fmt: skip
     assert {page.read_by for page in run.pages} == {"ocr"}
 

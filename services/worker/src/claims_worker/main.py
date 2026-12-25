@@ -26,6 +26,7 @@ from claims_infra.db.migrate import migrate
 from claims_infra.db.pool import Pool, open_pool
 from claims_infra.db.reply_cache import PostgresReplyCache
 from claims_infra.documents.ocr import TesseractOcr
+from claims_infra.extraction.hindi import LlmHindiReader
 from claims_infra.extraction.reader import LlmPageReader
 from claims_infra.llm.factory import build_gateway
 from claims_infra.llm.gateway import LlmGateway
@@ -96,6 +97,7 @@ def _deps(
         LlmPageReader(gateway) if gateway else None,
         rulebook,
         PostgresBillRegister(pool),
+        hindi=LlmHindiReader(gateway) if gateway else None,
         categoriser=LlmLineCategoriser(gateway) if gateway else None,
         interpreter=LlmClauseInterpreter(gateway) if gateway else None,
         policies=core,

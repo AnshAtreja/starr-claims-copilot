@@ -1,7 +1,7 @@
 """Saves each stage's output to Postgres as the stage finishes, and rebuilds a claim from those
 saves on a retry, so the pipeline resumes after the last completed stage."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -24,13 +24,14 @@ from claims_infra.db.signals_repo import save_signals
 from claims_infra.documents.render import RenderedPage
 from claims_infra.storage import LocalStorage
 from claims_worker.context import ClaimFile, ClaimRun, Page, StageResult
+from claims_worker.stages.hindi import DONE
 
 type Conn = AsyncConnection[dict[str, Any]]
 
 INDIA = ZoneInfo("Asia/Kolkata")
 PROGRESS = {
-    "normalise": 15, "ocr": 35, "classify": 45, "extract": 80, "resolve": 85, "member": 88,
-    "fraud": 90, "adjudicate": 95,
+    "normalise": 15, "ocr": 35, "classify": 45, "extract": 75, "hindi": 80, "resolve": 85,
+    "member": 88, "fraud": 90, "adjudicate": 95,
 }  # fmt: skip
 
 
@@ -107,7 +108,14 @@ class ClaimStore:
                 )  # fmt: skip
 
     async def _save_readings(self, conn: Conn, run: ClaimRun) -> None:
-        for page in run.pages:
+        await self._save_pages_read(conn, run.pages)
+
+    async def _save_hindi(self, conn: Conn, run: ClaimRun) -> None:
+        """Only these pages were read again."""
+        await self._save_pages_read(conn, [page for page in run.pages if DONE in page.read_by])
+
+    async def _save_pages_read(self, conn: Conn, pages: Sequence[Page]) -> None:
+        for page in pages:
             if page.reading is not None:
                 await save_reading(
                     conn, self.page_ids[page.page_id], page.reading,
@@ -138,6 +146,7 @@ _SAVERS: dict[str, Callable[[ClaimStore, Conn, ClaimRun], Awaitable[None]]] = {
     "ocr": ClaimStore._save_ocr,
     "classify": ClaimStore._save_classes,
     "extract": ClaimStore._save_readings,
+    "hindi": ClaimStore._save_hindi,
     "resolve": ClaimStore._save_duplicates,
     "member": ClaimStore._save_nothing,
     "fraud": ClaimStore._save_signals,

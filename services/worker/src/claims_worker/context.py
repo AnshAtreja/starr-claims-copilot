@@ -13,6 +13,7 @@ from claims_core.policy import RuleBook
 from claims_core.ports import (
     BillRegister,
     ClauseInterpreter,
+    HindiReader,
     HospitalDirectory,
     LineCategoriser,
     OcrEngine,
@@ -42,7 +43,7 @@ class Page:
     doc_type: DocType | None = None
     classified_by: str = ""  # "rules", "model", or "guess" when no model could look
     reading: PageReading | None = None
-    read_by: str = ""  # "ocr", "model+ocr" or "model+ocr, reread"
+    read_by: str = ""  # "ocr", "model+ocr", "model+ocr, reread" or "model+ocr, hindi"
     notes: list[str] = field(default_factory=list)  # what is unsure, in the officer's words
 
 
@@ -69,8 +70,9 @@ class ClaimRun:
 class Deps:
     ocr: OcrEngine
     reader: PageReader | None  # None: OCR only, the free baseline configuration
-    rulebook: RuleBook  # every plan's rulesets and the wording table, loaded at start-up
+    rulebook: RuleBook  # the plans' rulesets, wording table and Hindi words, loaded at start-up
     bills: BillRegister  # every bill claimed so far, to notice one that comes back
+    hindi: HindiReader | None = None  # None: a page in Hindi is read once, and code translates it
     categoriser: LineCategoriser | None = None  # None: unplaced bill lines go to an officer
     interpreter: ClauseInterpreter | None = None  # None: clause questions go to an officer
     policies: PolicyDirectory | None = None  # None: the core system is not consulted (evals)
