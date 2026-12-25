@@ -77,7 +77,7 @@ def settings(database_url: str, tmp_path: Path) -> Settings:
     return Settings(
         _env_file=None, database_url=database_url, storage_local_root=str(tmp_path),
         public_base_url="https://claims.example", seed_demo_users=True, claim_max_files=3,
-        claim_max_file_mb=1,
+        claim_max_file_mb=1, extract_with_model=True, chat_questions_per_day=40,
     )  # fmt: skip
 
 

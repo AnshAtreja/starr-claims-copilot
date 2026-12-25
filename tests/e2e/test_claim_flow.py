@@ -151,6 +151,8 @@ class BrokenReader:
 
 def settings_for(database_url: str, storage: Path, **overrides: Any) -> Settings:
     values: dict[str, Any] = {
+        "_env_file": None,  # not what the developer has set for the local stack
+        "extract_with_model": True,
         "database_url": database_url,
         "storage_local_root": str(storage),
         "public_base_url": "https://claims.example",
