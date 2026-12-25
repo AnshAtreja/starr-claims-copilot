@@ -1,7 +1,7 @@
 import { ChartColumnIcon, FilePlusIcon, InboxIcon, LogOutIcon } from "lucide-react";
 import { NavLink } from "react-router";
 import { Button } from "@/components/ui/button";
-import { ThemeMenu } from "@/components/ThemeMenu";
+import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { type Me, useSignOut } from "@/features/session/api/session";
 
 const PLACES = [
@@ -37,7 +37,7 @@ export function TopBar({ me }: { me: Me }) {
       </nav>
       <div className="ml-auto flex items-center gap-1">
         <p className="mr-2 text-sm font-medium max-sm:hidden">{me.name}</p>
-        <ThemeMenu />
+        <ThemeSwitch />
         <Button variant="ghost" busy={signOut.isPending} onClick={() => signOut.mutate()}>
           <LogOutIcon aria-hidden /> <span className="max-sm:sr-only">Sign out</span>
         </Button>

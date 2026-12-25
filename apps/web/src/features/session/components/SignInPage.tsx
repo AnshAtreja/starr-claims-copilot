@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/Field";
 import { Notice } from "@/components/Notice";
-import { ThemeMenu } from "@/components/ThemeMenu";
+import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useSignIn } from "../api/session";
@@ -23,7 +23,7 @@ export function SignInPage() {
     <main className="grid min-h-dvh items-center gap-16 p-4 sm:p-12 lg:grid-cols-[24rem_minmax(0,46rem)] lg:justify-center lg:pr-0 lg:pb-0">
       <title>Sign in, Starr Health claims</title>
       <div className="absolute top-4 right-4">
-        <ThemeMenu />
+        <ThemeSwitch />
       </div>
       <Card className="w-full max-w-md lg:mb-12">
         <form onSubmit={submit} className="grid gap-5 px-(--card-spacing)">
