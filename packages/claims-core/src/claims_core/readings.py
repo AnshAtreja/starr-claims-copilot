@@ -6,7 +6,7 @@ from decimal import Decimal
 from enum import StrEnum
 
 from claims_core.contract import DocType
-from claims_core.fields import DOC_FIELDS, NUMBERS, canonical
+from claims_core.fields import DOC_FIELDS, NUMBERS, asked_of_model, canonical
 from claims_core.hindi.script import is_hindi
 from claims_core.normalise import clean_text, parse_amount
 from claims_core.ocr import Box
@@ -121,7 +121,7 @@ def reading_from_text(
     The model only copies text; parsing it into dates and amounts happens here, in code.
     """
     readings: dict[str, FieldReading] = {}
-    for spec in DOC_FIELDS[doc_type]:
+    for spec in asked_of_model(doc_type):
         raw = clean_text(fields.get(spec.name) or "")
         if raw:
             value = canonical(spec.kind, raw)

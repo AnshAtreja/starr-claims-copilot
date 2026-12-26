@@ -34,7 +34,7 @@ class LlmPageReader:
         """`reread` sends the page to the stronger reread_page route, with more reasoning."""
         request = LlmRequest(
             task=LlmTask.REREAD_PAGE if reread else LlmTask.EXTRACT_PAGE,
-            prompt_version=prompts.EXTRACT_VERSION,
+            prompt_version=prompts.EXTRACT_VERSIONS[doc_type],
             instructions=prompts.extract_instructions(doc_type),
             parts=(ImagePart(to_jpeg(image), "image/jpeg"),),
             max_output_tokens=8192,

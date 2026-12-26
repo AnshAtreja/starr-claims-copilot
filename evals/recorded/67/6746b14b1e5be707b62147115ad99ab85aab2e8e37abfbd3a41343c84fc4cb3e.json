@@ -1,0 +1,1 @@
+{"json_text": "{\n  \"member_name\": \"Leela Ramaswamy\",\n  \"policy_number\": \"TEST-DAY-3\",\n  \"plan\": \"Start Senior Care\",\n  \"dob\": \"1960-02-02\",\n  \"sum_insured\": \"Rs 300,000\"\n}", "usage": {"input_tokens": 1195, "output_tokens": 76, "cached_input_tokens": 0}, "latency_ms": 749, "stop": "end"}

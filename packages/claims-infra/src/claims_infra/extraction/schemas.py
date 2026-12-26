@@ -1,6 +1,6 @@
 """Structured-output schemas for page reading, built from the core's field list.
 
-Building them from `claims_core.fields.DOC_FIELDS` means the model and the OCR reader can never
+Building them from the list in `claims_core.fields` means the model and the OCR reader can never
 disagree about which fields a document has. Every value is a string copied as printed; the core
 parses it. `str | None` fields are required, so the model must say null rather than skip a field.
 """
@@ -11,7 +11,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, create_model
 
 from claims_core.contract import DocType
-from claims_core.fields import DOC_FIELDS, FieldSpec, Kind
+from claims_core.fields import FieldSpec, Kind, asked_of_model
 
 _KIND_HINTS = {
     Kind.DATE: "copied as printed, e.g. 2026-11-21 or 21/11/2026",
@@ -44,7 +44,8 @@ def _describe(spec: FieldSpec) -> str:
 @cache
 def page_schema(doc_type: DocType) -> type[BaseModel]:
     fields: dict[str, Any] = {
-        spec.name: (str | None, Field(description=_describe(spec))) for spec in DOC_FIELDS[doc_type]
+        spec.name: (str | None, Field(description=_describe(spec)))
+        for spec in asked_of_model(doc_type)
     }
     if doc_type is DocType.BILL:
         fields["line_items"] = (

@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 
 from claims_core.contract import DocType
-from claims_core.fields import DOC_FIELDS
+from claims_core.fields import asked_of_model
 from claims_core.readings import Method
 from claims_infra.extraction import prompts
 from claims_infra.extraction.reader import LlmPageReader
@@ -55,7 +55,7 @@ def reply(payload: dict[str, object]) -> Reply:
 @pytest.mark.parametrize("doc_type", list(DocType))
 def test_schemas_follow_the_core_field_list_and_suit_gemini(doc_type: DocType) -> None:
     schema = page_schema(doc_type).model_json_schema()
-    names = [spec.name for spec in DOC_FIELDS[doc_type]]
+    names = [spec.name for spec in asked_of_model(doc_type)]
     expected = [*names, "line_items"] if doc_type is DocType.BILL else names
     assert list(schema["properties"]) == expected
     assert set(schema.get("required", [])) == set(expected)  # null, never silently skipped

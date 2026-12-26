@@ -1,8 +1,8 @@
 """What each document type says, field by field: the single list both readers fill.
 
 The OCR reader finds a field by its printed labels; the vision model fills a schema with the
-same field names (claims_infra checks the two lists match). Each field has a kind, which decides
-how its text is normalised and when two readings of it agree.
+same field names, and is asked for one thing more (`asked_of_model`). Each field has a kind, which
+decides how its text is normalised and when two readings of it agree.
 """
 
 from collections.abc import Callable
@@ -105,6 +105,22 @@ DOC_FIELDS: dict[DocType, tuple[FieldSpec, ...]] = {
     ),
     DocType.OTHER: (),
 }
+
+# Not among the fields above: OCR has no label to find it by, so code looks for the words in all
+# that OCR read (day_care.py). Only the vision model has to be asked.
+DAY_CARE = _f(
+    "day_care",
+    Kind.TEXT,
+    description='the words "day care" (also "day-care" or "daycare"), if they are written anywhere '
+    'on the page, for example after "Type of admission"; never concluded from the dates or the '
+    "treatment",
+)
+
+
+def asked_of_model(doc_type: DocType) -> tuple[FieldSpec, ...]:
+    """What the vision model copies from a page of this type."""
+    extra = (DAY_CARE,) if doc_type is DocType.DISCHARGE_SUMMARY else ()
+    return DOC_FIELDS[doc_type] + extra
 
 
 def canonical(kind: Kind, raw: str) -> str | None:

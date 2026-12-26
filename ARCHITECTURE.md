@@ -126,7 +126,7 @@ claim is given up, and an officer can have it read again (ADR-0018).
 | 2 | normalise | Draw PDFs page by page, so a long one needs no more memory; PNG at fixed DPI, fix EXIF rotation and tilt | - | `pages` | file hash + page index |
 | 3 | ocr | Tesseract words with boxes, confidences and line numbers | - | `pages.ocr` | page hash + engine version |
 | 4 | classify | Keyword and layout rules → bill / discharge / prescription / ID / lab / other; LLM only when unsure; when none answers, the rules' best guess with a note for the officer | fallback | `pages.doc_type` | page hash + classifier version |
-| 5 | extract | Vision LLM with a per-type JSON schema; each value grounded to OCR boxes. Code, not a model, looks for the words "day care" on the discharge summary | yes | `extracted_fields`, `line_items` | model + prompt version + image hash |
+| 5 | extract | Vision LLM with a per-type JSON schema; each value grounded to OCR boxes. On the discharge summary the model is also asked for the words "day care"; code looks for them in its answer and in what OCR read | yes | `extracted_fields`, `line_items` | model + prompt version + image hash |
 | 6 | hindi | A page from which the model copied Hindi is read again by a second model. Code compares the two copies and checks their English with our own word list, so the later stages see English values (ADR-0017) | only for Hindi | the same rows, in English and as written; `pages.hindi_lines` | model + prompt version + image hash |
 | 7 | resolve | Duplicate pages set aside, then one value per field across documents, with candidates, chosen source and reason | - | `pages.duplicate_of`, resolved facts | deterministic |
 | 8 | member | The core's record of the policy: plan, sum insured, DOB, first policy start date; the ID card when the core does not answer. An unknown policy, or another person's, is a problem for an officer | - | `adjudications.member` | policy no |
@@ -555,7 +555,7 @@ therefore read only what they show: each order has its index, and a test counts 
 - **Evals** ([`evals/`](evals/README.md)) put claims whose right answers are known through the worker's own
   stages. What a model answers is recorded under a hash of the model, the prompt, the schema and the page, so a
   report can be made again without a key, word for word. The answers about made-up claims are in the repo, and
-  CI makes their twelve reports again at every push. Those about the claims pack stay out, because they repeat
+  CI makes their thirteen reports again at every push. Those about the claims pack stay out, because they repeat
   what stands in its documents.
 
 ## 15. Deployment

@@ -140,7 +140,7 @@ went live without touching the claims in the queue: [CR-001](docs/change-request
 
 | Eval | Before | After |
 |---|---|---|
-| 13 made-up claims for the change, read by OCR alone ([report](evals/reports/2026-12-24-cr-001.md)) or with Gemini ([report](evals/reports/2026-12-24-cr-001-default.md)): decisions | 8 of 13 | 13 of 13 |
+| 13 made-up claims for the change, read by OCR alone ([report](evals/reports/2026-12-24-cr-001.md)) or with Gemini ([report](evals/reports/2026-12-27-cr-001-default.md)): decisions | 8 of 13 | 13 of 13 |
 | The same: exact amounts | 5 of 13 | 13 of 13 |
 | The same: claim types | not said | 13 of 13 |
 | The client's 20 gold claims, all of 2026 ([report](evals/reports/2026-12-24-claims.md)): decisions, exact amounts | 20, 20 | 20, 20 |

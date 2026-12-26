@@ -1,0 +1,1 @@
+{"json_text": "{\"member_name\": \"Kabir Oberoi\", \"policy_number\": \"TEST-NET-5\", \"plan\": \"Starr Family Floater\", \"dob\": \"1988-12-14\", \"sum_insured\": \"Rs 500,000\"}", "usage": {"input_tokens": 1195, "output_tokens": 64, "cached_input_tokens": 0}, "latency_ms": 794, "stop": "end"}

@@ -1,0 +1,1 @@
+{"json_text": "{\n  \"doc_type\": \"discharge_summary\"\n}", "usage": {"input_tokens": 1179, "output_tokens": 15, "cached_input_tokens": 0}, "latency_ms": 1007, "stop": "end"}

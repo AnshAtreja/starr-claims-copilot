@@ -1,0 +1,1 @@
+{"json_text": "{\n  \"doc_type\": \"id_card\"\n}", "usage": {"input_tokens": 1203, "output_tokens": 15, "cached_input_tokens": 0}, "latency_ms": 1047, "stop": "end"}

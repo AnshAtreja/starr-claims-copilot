@@ -22,6 +22,7 @@ MADE_UP = {  # a report's name without its date, and the eval that makes it
     "wording": ("wording",),
     "cr-001": ("change_request",),
     "cr-001-default": ("change_request", "--config", "default"),
+    "cr-001-bad-photos-default": ("change_request", "--bad-photos", "--config", "default"),
     "chat-gemini-helium": ("chat", "--config", HELIUM),
     "chat-gemini-3.5-flash-lite": ("chat", "--config", LITE),
     "chat-unseen-gemini-helium": ("chat", "--questions", "chat-unseen", "--config", HELIUM),

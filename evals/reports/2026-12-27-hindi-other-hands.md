@@ -28,8 +28,8 @@ Read a second time by gemini:gemini-helium. Reproduce with `make eval-hindi ARGS
 | HI-12 bill | 78/78 | 2 | 17 | 0 | 1 | 0 |
 | HI-12 summary | 40/41 | 7 | 0 | 0 | 0 | 0 |
 | HI-13 bill | 71/73 | 16 | 0 | 0 | 0 | 0 |
-| HI-13 summary | 33/33 | 6 | 1 | 0 | 0 | 0 |
-| **All** | 662/667 | 102 | 36 | 0 | 2 | 1 |
+| HI-13 summary | 33/33 | 7 | 0 | 0 | 0 | 0 |
+| **All** | 662/667 | 103 | 35 | 0 | 2 | 1 |
 
 Values that are not right:
 
@@ -37,7 +37,7 @@ Values that are not right:
 - HI-10 summary, discharge date: should be *2026-08-11*, was *2026-08-17*, unmarked
 - HI-12 bill, bill line: should be *operation theatre or ot, 10000*, was *Operation theater, 10000*, marked
 
-The second reading costs ₹1.75 a page (at ₹88.0 per US dollar) and takes 8 s for the page in the middle, 13 s at most. With everything that models do for it, a claim of these costs ₹4.41.
+The second reading costs ₹1.75 a page (at ₹88.0 per US dollar) and takes 8 s for the page in the middle, 13 s at most. With everything that models do for it, a claim of these costs ₹4.42.
 
 ## Claims
 

@@ -15,7 +15,7 @@ Below 0.70 an officer is asked to compare the value with the page.
 
 from dataclasses import replace
 
-from claims_core.fields import DOC_FIELDS, FieldSpec, same_value
+from claims_core.fields import FieldSpec, asked_of_model, same_value
 from claims_core.normalise import similarity
 from claims_core.ocr import Box, OcrPage, union_all
 from claims_core.readings import FieldReading, LineItem, Method, PageReading
@@ -31,7 +31,7 @@ BOX_MIN_SCORE = 0.5  # below this the best match is too weak to highlight
 
 def merge_readings(model: PageReading, ocr: PageReading, page: OcrPage) -> PageReading:
     fields: dict[str, FieldReading] = {}
-    for spec in DOC_FIELDS[model.doc_type]:
+    for spec in asked_of_model(model.doc_type):
         merged = _merge_field(spec, model.fields.get(spec.name), ocr.fields.get(spec.name), page)
         if merged is not None:
             fields[spec.name] = merged

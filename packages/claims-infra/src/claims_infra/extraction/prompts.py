@@ -4,7 +4,9 @@ cache key and is stored with every value read, so evals can tell prompt versions
 from claims_core.contract import DocType
 
 CLASSIFY_VERSION = "classify-v1"
-EXTRACT_VERSION = "extract-v1"
+EXTRACT_VERSIONS = dict.fromkeys(DocType, "extract-v1") | {
+    DocType.DISCHARGE_SUMMARY: "extract-v2",  # asks for the words "day care" as well
+}
 
 DOC_NAMES = {
     DocType.BILL: "hospital final bill or invoice",
