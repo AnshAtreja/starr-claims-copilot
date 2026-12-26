@@ -5,11 +5,15 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 from PIL import Image
+from psycopg.types.json import Jsonb
 
+from claims_api.main import create_app
 from claims_core.contract import Decision, FraudFlag
 from claims_infra.db.read_again import BadFile, fail_claim
 from claims_infra.errors import FileProblem
+from claims_infra.settings import Settings
 
 
 def scan() -> bytes:
@@ -32,7 +36,7 @@ def test_the_queue_shows_what_waits_with_its_draft_and_flags(workbench: Any) -> 
     workbench.claim("CLM-T2")
     workbench.claim("CLM-T3", decision=None)
     queue = workbench.client.get("/api/claims").json()
-    assert queue["counts"] == {"open": 2, "processing": 1, "decided": 0}
+    assert queue["counts"] == {"open": 2, "processing": 1, "decided": 0, "deleted": 0}
     first, second = queue["items"]
     assert (first["external_id"], first["flags"]) == ("CLM-T1", ["duplicate_bill"])
     assert (second["draft_decision"], second["draft_payable"], second["billed"]) == (
@@ -218,3 +222,68 @@ def test_the_claim_type_is_shown_once_the_claim_has_been_read(workbench: Any) ->
         for claim_id in (read, unread)
     ]
     assert types == ["inpatient", None]
+
+
+def test_a_deleted_claim_leaves_the_lists_but_nothing_is_erased(workbench: Any) -> None:
+    claim_id = workbench.claim("CLM-T1", flags=(FraudFlag.TOTAL_MISMATCH,))
+    path = f"/api/claims/{claim_id}"
+    client = workbench.client
+    assert client.post(f"{path}/delete", json={"reason": "Twice"}).status_code == 401
+    workbench.sign_in()
+    assert client.post(f"{path}/delete", json={"reason": "  "}).status_code == 422
+    assert client.post(f"{path}/restore").status_code == 409  # it is not deleted
+    assert client.post(f"{path}/delete", json={"reason": " Uploaded twice "}).status_code == 204
+
+    def listed(view: str) -> list[str]:
+        page = client.get("/api/claims", params={"view": view}).json()
+        assert page["counts"][view] == page["total"]
+        return [item["external_id"] for item in page["items"]]
+
+    assert (listed("open"), listed("deleted")) == ([], ["CLM-T1"])
+    assert client.post("/api/claims/next", json={}).json()["id"] is None
+    found = client.get("/api/metrics").json()
+    assert (found["waiting"], found["drafted"], found["flagged"], found["flags"]) == (0, 0, 0, [])
+    assert found["received"] == 1  # it did come in
+    assert client.post(f"{path}/delete", json={"reason": "Again"}).status_code == 409
+    decision = {"action": "pay", "amount": "83767", "checked_flags": ["total_mismatch"]}
+    assert client.post(f"{path}/decisions", json=decision).status_code == 409
+    assert client.get(path).json()["status"] == "deleted"  # who has its address can still see it
+
+    assert client.post(f"{path}/restore").status_code == 204
+    assert (listed("open"), listed("deleted")) == (["CLM-T1"], [])
+    events = client.get(f"{path}/audit").json()
+    assert [event["event_type"] for event in events][-2:] == ["claim_deleted", "claim_restored"]
+    assert events[-2]["payload"] == {"reason": "Uploaded twice", "status": "ready"}
+    assert all(event["intact"] for event in events)
+
+
+def test_a_claim_that_was_decided_or_is_being_read_cannot_be_deleted(workbench: Any) -> None:
+    workbench.sign_in()
+    decided, read = workbench.claim("CLM-T1"), workbench.claim("CLM-T2", decision=None)
+    decision = {"action": "pay", "amount": "83767"}
+    assert workbench.client.post(f"/api/claims/{decided}/decisions", json=decision).is_success
+    for claim_id in (decided, read, uuid4()):
+        refused = workbench.client.post(f"/api/claims/{claim_id}/delete", json={"reason": "Why"})
+        assert refused.status_code == 409
+    workbench.run(lambda conn: fail_claim(conn, read, error="unreadable PDF"))
+    gone = workbench.client.post(f"/api/claims/{read}/delete", json={"reason": "Wrong file"})
+    assert gone.status_code == 204
+    assert workbench.client.post(f"/api/claims/{read}/restore").status_code == 204
+    assert workbench.client.get(f"/api/claims/{read}").json()["status"] == "failed"  # as it was
+
+
+def test_whoever_sent_a_claim_gets_its_result_also_when_it_is_deleted(
+    workbench: Any, settings: Settings
+) -> None:
+    claim_id = workbench.claim("CLM-T1")
+    names = ("patient_name", "admission_date", "discharge_date", "diagnosis", "total_billed")
+    result = Jsonb({"fields": dict.fromkeys(names)})
+    workbench.run(lambda conn: conn.execute("update claims set result = result || %s", (result,)))
+    app = create_app(settings.model_copy(update={"eval_hook_enabled": True}))
+    with TestClient(app, base_url="https://claims.example") as client:
+        before = client.get(f"/api/eval/claims/{claim_id}").json()
+        assert (before["status"], before["result"]["payable_amount"]) == ("ready", 83767)
+        workbench.sign_in()
+        deleted = workbench.client.post(f"/api/claims/{claim_id}/delete", json={"reason": "Twice"})
+        assert deleted.status_code == 204
+        assert client.get(f"/api/eval/claims/{claim_id}").json() == before

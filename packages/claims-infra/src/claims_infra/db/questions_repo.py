@@ -64,13 +64,15 @@ async def ask(conn: Conn, claim_id: UUID, user: User, question: str, *, per_day:
 
 async def _check_claim(conn: Conn, claim_id: UUID) -> None:
     cursor = await conn.execute(
-        "select draft_decision is not null as drafted, (select count(*) from pages p"
+        "select status, draft_decision is not null as drafted, (select count(*) from pages p"
         " where p.claim_id = c.id and p.duplicate_of is null) as pages from claims c where id = %s",
         (claim_id,),
     )
     claim = await cursor.fetchone()
     if claim is None or not claim["drafted"]:
         raise NotAskableError("There is nothing to ask about until the claim has its draft.")
+    if claim["status"] == "deleted":
+        raise NotAskableError("This claim was deleted. Restore it to ask about it.")
     if claim["pages"] > MOST_PAGES:
         raise NotAskableError(f"The chat reads claims of up to {MOST_PAGES} pages.")
 

@@ -19,6 +19,7 @@ const REFRESH_MS: Record<View, number> = {
   open: 15_000,
   processing: 2_000,
   decided: 5_000,
+  deleted: 15_000,
 };
 
 export function useQueue(filter: QueueFilter, pageSize: number) {

@@ -630,7 +630,7 @@ def test_an_officer_uploads_reviews_and_decides_a_claim_in_the_workbench(
         decided = client.post(f"{claim_url}/decisions", json={"action": "pay", "amount": "5500"})
         assert decided.status_code == 201
         assert client.get("/api/claims").json()["counts"] == {
-            "open": 0, "processing": 0, "decided": 1,
+            "open": 0, "processing": 0, "decided": 1, "deleted": 0,
         }  # fmt: skip
         history = client.get(f"{claim_url}/audit").json()
         assert all(event["intact"] for event in history)

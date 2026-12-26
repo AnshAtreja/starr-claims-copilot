@@ -5,6 +5,7 @@ import { useSession } from "@/features/session/api/session";
 import { duration, moment, rupees, secondsSince } from "@/lib/format";
 import { DECISIONS } from "@/lib/words";
 import type { DraftedClaim } from "../types";
+import { DeleteClaim } from "./DeleteClaim";
 
 export function ClaimHeader({ claim }: { claim: DraftedClaim }) {
   const me = useSession().data;
@@ -23,11 +24,12 @@ export function ClaimHeader({ claim }: { claim: DraftedClaim }) {
         <h1 className="text-2xl font-semibold">
           {claim.external_id} <span className="font-normal">{value("patient_name")}</span>
         </h1>
-        <p className="text-muted-foreground">
+        <div className="flex items-center gap-1.5 text-muted-foreground">
           {claim.decision
             ? `${DECISIONS[claim.decision.decision]}, ${moment(claim.decision.decided_at)}`
             : `Waiting ${duration(secondsSince(claim.received_at))}`}
-        </p>
+          <DeleteClaim claim={claim} />
+        </div>
       </div>
       <p className="flex flex-wrap gap-x-4">
         {claim.claim_type && <ClaimType type={claim.claim_type} />}

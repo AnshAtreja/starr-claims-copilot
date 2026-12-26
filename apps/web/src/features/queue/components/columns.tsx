@@ -24,6 +24,8 @@ export const LINES: Record<View, string> = {
     "[grid-template-areas:'claim_time_time'_'status_status_status'] md:[grid-template-areas:'claim_time_status_status']",
   decided:
     "[grid-template-areas:'claim_patient_amount'_'time_officer_decision'_'status_status_status'] md:[grid-template-areas:'claim_patient_status_amount'_'type_officer_time_decision']",
+  deleted:
+    "[grid-template-areas:'claim_patient_time'_'type_type_type'] md:[grid-template-areas:'claim_patient_type_time']",
 };
 
 const amount = (value: string | null) => (value === null ? null : rupees(value));
@@ -132,6 +134,17 @@ export const COLUMNS: Record<View, Column[]> = {
       head: "Core system",
       area: "status",
       cell: (item) => named("Core system", <ClaimStatus item={item} />),
+    },
+  ],
+  deleted: [
+    patient,
+    type,
+    billed,
+    {
+      head: "Received",
+      area: "time",
+      cell: (item) => named("Received", moment(item.received_at)),
+      className: "max-columns:text-right",
     },
   ],
 };

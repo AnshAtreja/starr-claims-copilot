@@ -56,6 +56,7 @@ class ClaimRow:
     network_from: NetworkFrom | None  # None: its sender, if anybody
     received_at: datetime
     status: str
+    deleted_from: str | None  # the status a deleted claim had
     progress: int
     stage: str | None
     result: dict[str, Any] | None
@@ -130,7 +131,7 @@ def unique_names(names: list[str]) -> list[str]:
 async def get_claim(conn: Conn, claim_id: UUID) -> ClaimRow | None:
     cursor = await conn.execute(
         "select id, external_id, policy_number, network, network_from, created_at as received_at,"
-        " status, progress, stage, result, error from claims where id = %s",
+        " status, deleted_from, progress, stage, result, error from claims where id = %s",
         (claim_id,),
     )
     row = await cursor.fetchone()

@@ -46,6 +46,13 @@ def test_a_question_has_a_length_and_a_claim(workbench) -> None:
     assert workbench.client.post(unknown, json={"question": "Why?"}).status_code == 409
 
 
+def test_nobody_asks_about_a_deleted_claim(workbench) -> None:
+    workbench.sign_in()
+    path = f"/api/claims/{workbench.claim()}"
+    assert workbench.client.post(f"{path}/delete", json={"reason": "Twice"}).status_code == 204
+    assert workbench.client.post(f"{path}/questions", json={"question": "Why?"}).status_code == 409
+
+
 def test_without_a_model_or_a_number_there_is_no_chat(workbench, settings: Settings) -> None:
     claim_id = workbench.claim()
     for off in ({"extract_with_model": False}, {"chat_questions_per_day": 0}):

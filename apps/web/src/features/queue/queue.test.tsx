@@ -87,7 +87,7 @@ test("a decision that the core system did not take stands out in the list", asyn
 });
 
 // A column that is missing there would push the others out of their places on a phone or a tablet.
-test.each(["open", "processing", "decided"] as const)(
+test.each(["open", "processing", "decided", "deleted"] as const)(
   "each column of the %s view has its place where there is no room for columns",
   (view) => {
     const [phone, tablet] = LINES[view]
@@ -99,3 +99,20 @@ test.each(["open", "processing", "decided"] as const)(
     }
   },
 );
+
+test("the deleted claims are a list of their own, offered once there are any", async () => {
+  const queue = queueOf(CLAIM);
+  const server = pretendServer({ "GET /api/session": ASHA, "GET /api/claims": queue });
+  const { user } = openApp("/");
+  await screen.findByRole("link", { name: "CLM-T1" });
+  expect(screen.queryByRole("button", { name: /Deleted/ })).not.toBeInTheDocument();
+  cleanup();
+
+  const counts = { ...queue.counts, deleted: 1 };
+  server.routes["GET /api/claims"] = { ...queue, counts };
+  const again = openApp("/");
+  await user.click(await screen.findByRole("button", { name: "Deleted 1" }));
+  expect(again.router.state.location.search).toBe("?view=deleted");
+  await waitFor(() => expect(server.calls.at(-1)?.query.get("view")).toBe("deleted"));
+  expect(await screen.findByRole("table", { name: /Deleted claims/ })).toBeVisible();
+});

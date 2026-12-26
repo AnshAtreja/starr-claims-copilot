@@ -19,7 +19,11 @@ export function QueuePage() {
   // Until the next list is there the last one stays, but never under the columns of another view.
   const list = queue.data?.view === filter.view ? queue.data : undefined;
   const counts = queue.data?.counts;
-  const views = VIEWS.map((view) => ({
+  // Deleting is rare: without deleted claims there is no such list to choose.
+  const shown = VIEWS.filter(
+    (view) => view !== "deleted" || view === filter.view || counts?.deleted,
+  );
+  const views = shown.map((view) => ({
     value: view,
     name: (
       <>

@@ -104,6 +104,14 @@ class NotWaitingError(InfraError):
     """Only a claim that waits for a decision can be worked out again: a decided one stands."""
 
 
+class NotDeletableError(InfraError):
+    """Only a claim that nobody has decided, and that no worker has, can be deleted."""
+
+
+class NotDeletedError(InfraError):
+    """Only a deleted claim can be brought back."""
+
+
 class NotAskableError(InfraError):
     """The chat cannot take a question on this claim now. The message says why, for the officer."""
 

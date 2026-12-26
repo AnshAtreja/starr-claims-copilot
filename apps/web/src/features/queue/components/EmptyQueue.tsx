@@ -9,6 +9,7 @@ const NOTHING: Record<View, string> = {
   open: "No claim is waiting for a decision.",
   processing: "No claim is being read.",
   decided: "No claim has been decided yet.",
+  deleted: "No claim is deleted.",
 };
 
 interface Props {

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { openApp } from "@/test/app";
 import { ADJUDICATION, ASHA, CLAIM, DRAFT, decided, FIELD, NO_CHAT } from "@/test/data";
@@ -248,4 +248,40 @@ test("a claim that the server will not show says why", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "This claim could not be loaded. Not your claim",
   );
+});
+
+test("a claim is deleted with a reason, and can be restored where it stands", async () => {
+  const { server, user } = open(CLAIM);
+  await user.click(await screen.findByRole("button", { name: "Delete this claim" }));
+  const question = within(await screen.findByRole("alertdialog", { name: "Delete CLM-T1?" }));
+  const reason = question.getByLabelText("Why is it deleted?");
+  await user.click(question.getByRole("button", { name: "Delete the claim" }));
+  expect(server.sent("POST").some(({ path }) => path.endsWith("/delete"))).toBe(false); // no reason
+  await user.type(reason, "Uploaded twice");
+  server.routes[`POST ${PATH}/delete`] = refuse(409, "A claim that was decided cannot be deleted");
+  await user.click(question.getByRole("button", { name: "Delete the claim" }));
+  await waitFor(() => expect(reason).toHaveAccessibleDescription(/that was decided cannot/));
+
+  server.routes[`POST ${PATH}/delete`] = () => {
+    server.routes[`GET ${PATH}`] = { ...CLAIM, status: "deleted" };
+    return done;
+  };
+  await user.click(question.getByRole("button", { name: "Delete the claim" }));
+  expect(await screen.findByText("This claim is deleted")).toBeVisible();
+  expect(server.sent("POST").at(-1)?.body).toEqual({ reason: "Uploaded twice" });
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  expect(screen.queryByRole("region", { name: "Decision" })).not.toBeInTheDocument();
+
+  server.routes[`POST ${PATH}/restore`] = () => {
+    server.routes[`GET ${PATH}`] = CLAIM;
+    return done;
+  };
+  await user.click(screen.getByRole("button", { name: "Restore it" }));
+  expect(await screen.findByRole("region", { name: "Decision" })).toBeVisible();
+});
+
+test("a decided claim cannot be deleted", async () => {
+  open(decided(CLAIM, "60000.00"));
+  await screen.findByRole("region", { name: "Decision" });
+  expect(screen.queryByRole("button", { name: "Delete this claim" })).not.toBeInTheDocument();
 });

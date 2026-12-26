@@ -52,6 +52,24 @@ export function useOpened(claim: Claim | undefined) {
   }, [readable, calculation, mutate]);
 }
 
+/** Takes a claim out of the lists. Nothing is erased, so it can be brought back. */
+export function useDeleteClaim(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (reason: string) =>
+      send(api.POST("/api/claims/{claim_id}/delete", { ...path(id), body: { reason } })),
+    onSettled: refetch(client, claimKey(id), QUEUE),
+  });
+}
+
+export function useRestoreClaim(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => send(api.POST("/api/claims/{claim_id}/restore", path(id))),
+    onSettled: refetch(client, claimKey(id), QUEUE),
+  });
+}
+
 /** Says whether the claim's hospital is in the network. The claim is then worked out again. */
 export function useNetworkAnswer(id: string) {
   const client = useQueryClient();

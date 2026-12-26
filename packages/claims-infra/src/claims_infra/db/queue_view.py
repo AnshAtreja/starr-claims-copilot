@@ -1,4 +1,5 @@
-"""The officers' work list: which claims wait for a decision, are on their way, or are decided.
+"""The officers' work list: which claims wait for a decision, are on their way, are decided,
+or were deleted.
 
 A list picks the claims of its page first and looks up the rest for those alone, so it takes as long
 after a year of claims as on the first day.
@@ -22,17 +23,20 @@ class View(StrEnum):
     OPEN = "open"
     PROCESSING = "processing"
     DECIDED = "decided"
+    DELETED = "deleted"
 
 
 STATUSES = {
     View.OPEN: ["ready", "in_review"],
     View.PROCESSING: ["received", "processing", "failed"],
     View.DECIDED: ["decided", "synced", "sync_retrying"],
+    View.DELETED: ["deleted"],
 }
 _ORDER = {
     View.OPEN: " order by c.created_at, c.id",  # whoever has waited longest comes first
     View.PROCESSING: " order by (c.status = 'failed') desc, c.created_at, c.id",
     View.DECIDED: " order by d.decided_at desc, c.id",
+    View.DELETED: " order by c.created_at desc, c.id",
 }
 _LAST_DECISION = """
   join decisions d on d.claim_id = c.id and not exists (
@@ -44,7 +48,7 @@ _LAST_DECISION = """
 SENT_AGAIN = """
   (c.status = 'failed' and exists (
        select 1 from claims later where later.external_id = c.external_id
-          and later.created_at > c.created_at))
+          and later.created_at > c.created_at and later.status <> 'deleted'))
 """
 
 _ROWS = """

@@ -1,10 +1,11 @@
 """One claim: what it says and where, its pages, its history, and processing it again."""
 
 import asyncio
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 
 from claims_api.runtime import RuntimeDep
 from claims_api.workbench.auth import CurrentUser, current_user
@@ -13,11 +14,14 @@ from claims_api.workbench.claim_dto import AuditEntry, ClaimDetail
 from claims_infra.db.audit import claim_events
 from claims_infra.db.claim_view import find_page_image, load_claim_record
 from claims_infra.db.claims_repo import get_claim, open_claim
+from claims_infra.db.deleted_claims import delete_claim, restore_claim
 from claims_infra.db.hospitals_repo import set_network
 from claims_infra.db.queue_view import STATUSES, View
 from claims_infra.db.read_again import read_again, retry_claim
 from claims_infra.documents.render import to_jpeg
 from claims_infra.errors import (
+    NotDeletableError,
+    NotDeletedError,
     NotFailedError,
     NotWaitingError,
 )
@@ -32,6 +36,10 @@ router = APIRouter(
 
 class NetworkAnswer(BaseModel):
     network: bool
+
+
+class Deletion(BaseModel):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
 @router.get("")
@@ -79,6 +87,26 @@ async def answer_network(
         except NotWaitingError as exc:
             message = "This can only be changed while the claim waits for a decision"
             raise HTTPException(409, message) from exc
+
+
+@router.post("/delete", status_code=204)
+async def delete(claim_id: UUID, body: Deletion, runtime: RuntimeDep, user: CurrentUser) -> None:
+    """Takes the claim out of every list. Nothing is erased, so it can be brought back."""
+    async with runtime.pool.connection() as conn:
+        try:
+            await delete_claim(conn, claim_id, reason=body.reason, actor=user.actor)
+        except NotDeletableError as exc:
+            message = "A claim that was decided, or is being read, cannot be deleted"
+            raise HTTPException(409, message) from exc
+
+
+@router.post("/restore", status_code=204)
+async def restore(claim_id: UUID, runtime: RuntimeDep, user: CurrentUser) -> None:
+    async with runtime.pool.connection() as conn:
+        try:
+            await restore_claim(conn, claim_id, actor=user.actor)
+        except NotDeletedError as exc:
+            raise HTTPException(409, "This claim is not deleted") from exc
 
 
 @router.get("/audit")

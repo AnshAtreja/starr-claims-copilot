@@ -161,6 +161,6 @@ export function queueOf(...claims: Claim[]): Schemas["Queue"] {
     items,
     total: items.length,
     page_size: 50,
-    counts: { open: items.length, processing: 0, decided: 0 },
+    counts: { open: items.length, processing: 0, decided: 0, deleted: 0 },
   };
 }

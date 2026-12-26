@@ -17,6 +17,7 @@ const CAPTIONS: Record<View, string> = {
   open: "Claims waiting for a decision, the longest wait first",
   processing: "Claims being read",
   decided: "Decided claims, the latest first",
+  deleted: "Deleted claims, the last received first",
 };
 
 /** A claim is a row, or a few lines where the window is too narrow for all the columns. */

@@ -40,3 +40,8 @@ test.each([
 ])("an answer in the chat says what could be shown of it", (payload, words) => {
   expect(describe(entry("question_answered", payload)).what).toBe(words);
 });
+
+test("a deleted claim says why", () => {
+  const deleted = entry("claim_deleted", { reason: "Uploaded twice", status: "ready" });
+  expect(describe(deleted)).toEqual({ what: "Deleted the claim", said: ["Uploaded twice"] });
+});

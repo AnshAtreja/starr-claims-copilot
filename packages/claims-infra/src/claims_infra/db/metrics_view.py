@@ -76,9 +76,9 @@ select d.claim_id as id, d.external_id, count(*) over () as undelivered
 """
 _RECEIVED = """
 select count(*) as received,
-       count(*) filter (where draft_decision is not null) as drafted,
-       count(*) filter (where draft_decision = 'query') as queries,
-       count(*) filter (where exists (
+       count(*) filter (where draft_decision is not null and status <> 'deleted') as drafted,
+       count(*) filter (where draft_decision = 'query' and status <> 'deleted') as queries,
+       count(*) filter (where status <> 'deleted' and exists (
            select 1 from fraud_signals s where s.claim_id = c.id)) as flagged
   from claims c where created_at >= %(begins)s and created_at < %(ends)s
 """
@@ -100,7 +100,8 @@ select code, count(*) as claims, count(*) filter (where decision = 'reject') as 
           from claims c join fraud_signals s on s.claim_id = c.id
           left join lateral (select decision from decisions where claim_id = c.id
                               order by decided_at desc, id desc limit 1) d on true
-         where c.created_at >= %(begins)s and c.created_at < %(ends)s) per_claim
+         where c.created_at >= %(begins)s and c.created_at < %(ends)s
+           and c.status <> 'deleted') per_claim
  group by code order by count(*) desc, code
 """
 _REASONS = """

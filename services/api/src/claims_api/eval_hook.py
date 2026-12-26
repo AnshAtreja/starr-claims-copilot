@@ -73,7 +73,8 @@ async def claim_status(claim_id: UUID, runtime: RuntimeDep) -> EvalClaimStatus:
         claim = await get_claim(conn, claim_id)
     if claim is None:
         raise HTTPException(404, "unknown claim")
-    status = eval_status(claim.status)
+    # An officer who deletes a claim tidies the workbench: whoever sent it still gets its result.
+    status = eval_status(claim.deleted_from or claim.status)
     result = None
     if status is EvalStatus.READY and claim.result is not None:
         result = EvalResult.model_validate(claim.result)

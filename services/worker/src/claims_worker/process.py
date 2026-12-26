@@ -23,7 +23,7 @@ from claims_worker.intake import fetch_files
 from claims_worker.jobs import Failure
 from claims_worker.pipeline import run_pipeline
 
-FINISHED = {"ready", "in_review", "decided", "synced", "sync_retrying"}
+FINISHED = {"ready", "in_review", "decided", "synced", "sync_retrying", "deleted"}
 
 
 @dataclass(frozen=True)

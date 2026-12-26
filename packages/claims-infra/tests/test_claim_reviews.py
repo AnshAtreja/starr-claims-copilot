@@ -165,7 +165,7 @@ def test_the_queue_puts_the_longest_wait_first_and_each_claim_in_one_view(db) ->
                 "Not covered", Kind.OVERRIDDEN,
             ))  # fmt: skip
             assert await count_claims(conn) == {
-                View.OPEN: 2, View.PROCESSING: 2, View.DECIDED: 1,
+                View.OPEN: 2, View.PROCESSING: 2, View.DECIDED: 1, View.DELETED: 0,
             }  # fmt: skip
             seen = {}
             for view in View:
@@ -176,6 +176,7 @@ def test_the_queue_puts_the_longest_wait_first_and_each_claim_in_one_view(db) ->
                 View.OPEN: ["CLM-T1", "CLM-T2"],
                 View.PROCESSING: ["CLM-T3", "CLM-T5"],  # the failed one needs somebody
                 View.DECIDED: ["CLM-T4"],
+                View.DELETED: [],
             }
             (decided,), _ = await list_claims(conn, QueueFilter(View.DECIDED), limit=9, offset=0)
             assert (decided.decision, decided.decided_by) == (Decision.REJECT, "Asha")

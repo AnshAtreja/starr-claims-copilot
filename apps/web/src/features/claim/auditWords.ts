@@ -45,6 +45,8 @@ const EVENTS: Record<string, Words> = {
     isProblem(problem)
       ? `Could not read it: a file ${FILE_PROBLEMS[problem].what}`
       : "Could not read it",
+  claim_deleted: () => "Deleted the claim",
+  claim_restored: () => "Restored the claim",
   retry_requested: () => "Asked to have it read again",
   question_asked: () => "Asked a question about the claim",
   question_answered: ({ verdict, shown, left_out }) => {
@@ -62,6 +64,7 @@ const EVENTS: Record<string, Words> = {
 /** An audit entry in plain words: what was done, and what was said about it. */
 export function describe({ event_type, payload }: AuditEntry): { what: string; said: string[] } {
   const what = EVENTS[event_type]?.(payload) ?? fromCode(event_type);
+  if (event_type === "claim_deleted") return { what, said: [text(payload.reason)] };
   if (event_type !== "decided") return { what, said: [] };
   const checked = list(payload.checked_flags);
   const said = [text(payload.reason)];

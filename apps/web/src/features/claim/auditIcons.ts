@@ -11,7 +11,9 @@ import {
   MessageCircleQuestionMarkIcon,
   RefreshCwIcon,
   StampIcon,
+  Trash2Icon,
   TriangleAlertIcon,
+  Undo2Icon,
 } from "lucide-react";
 
 interface Look {
@@ -30,6 +32,8 @@ const LOOKS: Partial<Record<string, Look>> = {
   core_push_failed: { Icon: CircleAlertIcon, colour: "text-red" },
   core_drift: { Icon: RefreshCwIcon, colour: "text-amber" },
   processing_failed: { Icon: CircleAlertIcon, colour: "text-red" },
+  claim_deleted: { Icon: Trash2Icon, colour: "text-red" },
+  claim_restored: { Icon: Undo2Icon, colour: "text-green" },
   retry_requested: { Icon: RefreshCwIcon, colour: "text-blue" },
   network_set: { Icon: HospitalIcon, colour: "text-teal" },
   question_asked: { Icon: MessageCircleQuestionMarkIcon, colour: "text-blue" },

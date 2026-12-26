@@ -5,6 +5,7 @@ export const VIEW_NAMES: Record<View, string> = {
   open: "To decide",
   processing: "Being read",
   decided: "Decided",
+  deleted: "Deleted",
 };
 
 export const VIEWS = Object.keys(VIEW_NAMES) as View[];

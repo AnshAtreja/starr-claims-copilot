@@ -5,6 +5,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { BackToQueue } from "@/features/queue/components/BackToQueue";
 import type { Claim } from "../types";
 import { CouldNotRead } from "./CouldNotRead";
+import { DeleteClaim } from "./DeleteClaim";
+import { DeletedNote } from "./DeletedNote";
 
 /** What the copilot does with a claim before there is a draft, in this order. */
 const STAGES = [
@@ -26,8 +28,12 @@ export function Processing({ claim }: { claim: Claim }) {
       <BackToQueue className="-ml-2.5" />
       <Card className="w-full">
         <CardContent className="gap-5">
-          <h1 className="text-2xl font-semibold">{claim.external_id}</h1>
+          <div className="flex items-center justify-between gap-4">
+            <h1 className="text-2xl font-semibold">{claim.external_id}</h1>
+            <DeleteClaim claim={claim} />
+          </div>
           {claim.status === "failed" && <CouldNotRead claim={claim} />}
+          {claim.status === "deleted" && <DeletedNote claimId={claim.id} />}
           {(claim.status === "received" || claim.status === "processing") && (
             <>
               <p role="status">

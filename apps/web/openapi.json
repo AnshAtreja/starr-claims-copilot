@@ -536,6 +536,89 @@
     }
    }
   },
+  "/api/claims/{claim_id}/delete": {
+   "post": {
+    "tags": [
+     "claims"
+    ],
+    "summary": "Delete",
+    "description": "Takes the claim out of every list. Nothing is erased, so it can be brought back.",
+    "operationId": "delete_api_claims__claim_id__delete_post",
+    "parameters": [
+     {
+      "name": "claim_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Claim Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Deletion"
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/claims/{claim_id}/restore": {
+   "post": {
+    "tags": [
+     "claims"
+    ],
+    "summary": "Restore",
+    "operationId": "restore_api_claims__claim_id__restore_post",
+    "parameters": [
+     {
+      "name": "claim_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Claim Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/claims/{claim_id}/audit": {
    "get": {
     "tags": [
@@ -1745,6 +1828,21 @@
     ],
     "title": "DeductionView",
     "description": "What one rule took off the amount billed, over all lines."
+   },
+   "Deletion": {
+    "properties": {
+     "reason": {
+      "type": "string",
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Reason"
+     }
+    },
+    "type": "object",
+    "required": [
+     "reason"
+    ],
+    "title": "Deletion"
    },
    "DocType": {
     "type": "string",
@@ -3525,7 +3623,8 @@
     "enum": [
      "open",
      "processing",
-     "decided"
+     "decided",
+     "deleted"
     ],
     "title": "View"
    }
