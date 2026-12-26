@@ -35,6 +35,7 @@ be deleted and restored, and the program's error texts no longer go to the brows
   sentence once code has found its proof in the claim, and above it stands what the copilot is doing: opening the
   pages, asking the model, where it found something. In the API a question has `steps` and `so_far` for it
   (migration `0016_live_answers.sql`, ADR-0021).
+- The chat no longer leaves out a right sentence because it says "ICD-10": the 10 was taken for a number without proof.
 - The server chooses the next claim and opens it in the same step: of those that nobody has opened and that the
   officer's filter lets through, the one that has waited longest. Before, the browser chose among the first 50 and
   ignored the filter, and two officers who pressed at the same moment got the same claim.

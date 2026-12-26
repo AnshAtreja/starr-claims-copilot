@@ -1,7 +1,8 @@
 """The numbers in a text, so that code can tell when a statement has one that its quotes lack.
 
 "INR 1,08,000.00", "1.08 lakh" and "108000" are one number. A date is its day, month and year,
-however it is written. Numbers in words count as well, or a sum could be told in words.
+however it is written. Numbers in words count as well, or a sum could be told in words. The 10 in
+"ICD-10" is part of a name: it is the list that the codes of illnesses come from.
 """
 
 import re
@@ -10,6 +11,7 @@ from decimal import Decimal
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 _DATE = re.compile(r"\b(\d{1,4})([-/.])(\d{1,2})\2(\d{2,4})\b")
 _LARGE = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|crores?)\b")
+_NAME = re.compile(r"\bicd[- ]?10\b")
 _MONTH = re.compile(
     r"\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
     r"|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b"
@@ -24,7 +26,8 @@ _IN_WORDS = {
 
 
 def numbers(text: str) -> frozenset[Decimal]:
-    text = _DATE.sub(r"\1 \3 \4", text.casefold())
+    text = _NAME.sub("icd", text.casefold())
+    text = _DATE.sub(r"\1 \3 \4", text)
     text = _LARGE.sub(_written_out, text)
     found = {_value(match) for match in _NUMBER.findall(text)}
     found |= {Decimal(_IN_WORDS[word]) for word in re.findall(r"[a-z]+", text) if word in _IN_WORDS}

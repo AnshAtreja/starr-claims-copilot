@@ -21,6 +21,8 @@ def d(*values: str) -> set[Decimal]:
         ("pays 20%, at most 30%", d("20", "30")),
         ("1-0-1 x 5d", d("1", "0", "5")),
         ("Dengue fever (A90)", d("90")),
+        ("Dengue fever (ICD-10 code A90)", d("90")),  # "ICD-10" is a name
+        ("ICD10 A90, for 10 days", d("90", "10")),
         ("nothing to count here", set()),
     ],
 )
