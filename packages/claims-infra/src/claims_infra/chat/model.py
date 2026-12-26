@@ -9,8 +9,9 @@ from collections.abc import Awaitable, Callable, Sequence
 
 from claims_core.chat.answer import Exchange, Proposal, ProposedStatement, Verdict
 from claims_core.chat.sources import ClaimSources
+from claims_core.ports import AnswerListener
 from claims_infra.chat import prompts
-from claims_infra.chat.schemas import ChatReply, Quote
+from claims_infra.chat.schemas import ChatReply, Quote, Statement, finished_statements
 from claims_infra.documents.render import to_jpeg
 from claims_infra.llm.gateway import LlmGateway
 from claims_infra.llm.types import ImagePart, LlmRequest, LlmTask, Part, TextPart
@@ -26,6 +27,7 @@ class LlmClaimChat:
         sources: ClaimSources,
         picture: Callable[[str], Awaitable[bytes]],
         earlier: Sequence[Exchange] = (),
+        listener: AnswerListener | None = None,
     ) -> Proposal:
         parts: list[Part] = []
         for page in sources.pages:  # one at a time: the stored picture is large, the JPEG is not
@@ -43,15 +45,35 @@ class LlmClaimChat:
             instructions=prompts.chat_instructions(sources.clauses),
             parts=tuple(parts),
         )
-        result = await self._gateway.run(request, ChatReply)
+        hears = _Statements(sources, listener) if listener else None
+        result = await self._gateway.run(request, ChatReply, hears)
         reply = result.output
-        statements = tuple(
-            ProposedStatement(s.text, tuple(_copied(quote, sources) for quote in s.quotes))
-            for s in reply.statements
-        )
+        statements = tuple(_proposed(statement, sources) for statement in reply.statements)
         return Proposal(
             Verdict(reply.verdict), statements, str(result.model), result.prompt_version
         )
+
+
+class _Statements:
+    """Hears the reply grow, and tells the listener of each statement once it is finished."""
+
+    def __init__(self, sources: ClaimSources, listener: AnswerListener) -> None:
+        self._sources = sources
+        self._listener = listener
+        self._told = 0
+
+    async def __call__(self, reply: str) -> None:
+        if not reply:
+            self._told = 0
+            await self._listener.begins()
+        for statement in finished_statements(reply)[self._told :]:
+            self._told += 1
+            await self._listener.proposes(_proposed(statement, self._sources))
+
+
+def _proposed(statement: Statement, sources: ClaimSources) -> ProposedStatement:
+    quotes = tuple(_copied(quote, sources) for quote in statement.quotes)
+    return ProposedStatement(statement.text, quotes)
 
 
 def _copied(quote: Quote, sources: ClaimSources) -> tuple[str, str]:

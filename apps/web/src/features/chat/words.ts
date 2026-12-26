@@ -1,6 +1,8 @@
-import type { DraftedClaim } from "@/features/claim/types";
+import { nameOf } from "@/features/claim/pages";
+import type { DraftedClaim, Page } from "@/features/claim/types";
+import { sentence } from "@/lib/format";
 import type { Decision } from "@/lib/words";
-import type { Answer } from "./types";
+import type { Answer, Step } from "./types";
 
 const ABOUT_THE_DRAFT: Record<Decision, string> = {
   approve: "Why does the draft approve the claim?",
@@ -15,6 +17,49 @@ export function examples({ draft, pages }: DraftedClaim): string[] {
   if (pages.some((page) => page.doc_type === "prescription"))
     questions.push("Which medicines were prescribed?");
   return questions;
+}
+
+/** The words of a sentence as it is shown, so that it can be written out one after the other. */
+export function wordsOf(text: string): string[] {
+  return sentence(text).split(" ");
+}
+
+/** What the copilot is doing, as far as its last step tells. */
+export function doingNow(last: Step | undefined): string {
+  switch (last?.kind) {
+    case undefined:
+    case "opened":
+      return "Opening the claim";
+    case "asked":
+      return "Looking through the claim";
+    case "next_model":
+      return "Asking another model";
+    case "found":
+    case "left_out":
+      return "Checking the next sentence";
+  }
+}
+
+/** What the copilot has done. */
+export function whatWasDone({ kind, pages, page_id, clause_id }: Step, papers: Page[]): string {
+  switch (kind) {
+    case "opened":
+      return `Opened ${pages === 1 ? "1 page" : `${pages} pages`}, the policy and the draft's working`;
+    case "asked":
+      return "Gave them to the AI model with the question";
+    case "next_model":
+      return "The first model gave no answer, so another one was asked";
+    case "found": {
+      const paper = papers.find((page) => page.id === page_id);
+      if (paper) return `Found in the papers: ${nameOf(paper, papers)}`;
+      if (page_id) return "Found in the papers";
+      return clause_id
+        ? `Found in the policy: clause ${clause_id}`
+        : "Found in the draft's working";
+    }
+    case "left_out":
+      return "Left out a sentence that the claim does not prove";
+  }
 }
 
 /** What an answer lacks. These sentences are ours: a model's are shown only with their proof. */

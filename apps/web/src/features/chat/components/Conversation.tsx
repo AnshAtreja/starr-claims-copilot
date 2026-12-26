@@ -1,9 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import type { DraftedClaim } from "@/features/claim/types";
 import { useAsk } from "../api/chat";
+import { useLatestInView } from "../hooks/useLatestInView";
 import type { Chat } from "../types";
 import { examples } from "../words";
 import { AskForm } from "./AskForm";
+import { CopilotBubble } from "./Bubble";
 import { Exchange } from "./Exchange";
 
 interface Props {
@@ -22,28 +24,28 @@ export function Conversation({ claim, chat, typed, onType }: Props) {
   const isBusy = ask.isPending || Boolean(latest?.waiting);
   const canAsk = open && left > 0 && !isBusy;
 
-  // The latest question goes to the top of the list, so that its answer has all the room there is.
-  useEffect(() => {
-    const last = list.current?.lastElementChild;
-    if (last instanceof HTMLElement) list.current?.scrollTo({ top: last.offsetTop });
-  }, [latest?.id, latest?.waiting]);
+  useLatestInView(list, latest?.id);
 
   return (
     <>
-      {questions.length > 0 && (
-        <div ref={list} className="relative min-h-0 divide-y overflow-y-auto border-t px-4">
-          {questions.map((question) => (
-            <Exchange
-              // The one before it folds away at once: the list then scrolls to where the latest is.
-              key={question === latest ? "latest-" + question.id : question.id}
-              claim={claim}
-              question={question}
-              isLatest={question === latest}
-              onRepeat={canAsk ? () => ask.mutate(question.question) : null}
-            />
-          ))}
-        </div>
-      )}
+      <div ref={list} className="relative grid min-h-0 gap-6 overflow-y-auto border-t p-4">
+        {questions.map((question) => (
+          <Exchange
+            key={question.id}
+            claim={claim}
+            question={question}
+            onRepeat={canAsk && question === latest ? () => ask.mutate(question.question) : null}
+          />
+        ))}
+        {questions.length === 0 && (
+          <CopilotBubble>
+            <p>
+              What would you like to know about this claim? Every sentence of an answer comes with
+              the words it rests on.
+            </p>
+          </CopilotBubble>
+        )}
+      </div>
       {open && (
         <div className="border-t p-4">
           <AskForm

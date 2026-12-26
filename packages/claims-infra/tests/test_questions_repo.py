@@ -12,6 +12,7 @@ import pytest
 from claims_core.chat.answer import Answer, Exchange, Proposal, Statement, Verdict
 from claims_core.chat.quotes import Quote, Standing
 from claims_core.chat.sources import MOST_PAGES, Page, Passage, PassageKind
+from claims_core.chat.steps import Step, StepKind
 from claims_core.contract import Decision, DocType
 from claims_core.decision import Outcome
 from claims_core.ocr import Box, OcrPage
@@ -29,6 +30,7 @@ from claims_infra.db.questions_repo import (
     get_question,
     give_up,
     save_answer,
+    save_progress,
 )
 from claims_infra.db.users_repo import User, add_user, find_user
 from claims_infra.errors import NotAskableError
@@ -180,6 +182,29 @@ def test_a_question_no_model_could_answer_is_closed_and_can_be_asked_again(db: P
             assert again != asked.id
             events = [e.event_type for e in await claim_events(conn, claim_id)]
             assert events[-3:] == ["question_asked", "question_unanswered", "question_asked"]
+
+    asyncio.run(scenario())
+
+
+def test_an_answer_can_be_followed_while_it_is_written(db: PoolFactory) -> None:
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as conn:
+            asha, claim_id = await person(conn), await claim(conn)
+            asked = await get_question(conn, await ask(conn, claim_id, asha, "Why?", per_day=5))
+            assert asked is not None
+            steps = [Step(StepKind.OPENED, pages=1), Step(StepKind.FOUND, page_id="page-1")]
+            await save_progress(conn, asked, steps, [STATEMENT])
+            (row,) = await claim_questions(conn, claim_id)
+            assert (row["waiting"], row["answer"]) == (True, None)
+            assert [s["text"] for s in row["so_far"]] == ["The room is limited."]
+            opened, found = row["steps"]
+            assert opened == {"kind": "opened", "pages": 1, "page_id": None, "clause_id": None}
+            assert (found["kind"], found["page_id"]) == ("found", "page-1")
+
+            await answered(conn, asked.id)
+            await save_progress(conn, asked, [], [])  # late, from an attempt that was given up
+            (row,) = await claim_questions(conn, claim_id)
+            assert (row["waiting"], row["steps"], row["so_far"]) == (False, [opened, found], [])
 
     asyncio.run(scenario())
 

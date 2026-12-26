@@ -14,6 +14,7 @@ from claims_api.runtime import Runtime, RuntimeDep
 from claims_api.workbench.auth import CurrentUser
 from claims_api.workbench.claim_dto import FromRow, Source
 from claims_core.chat.answer import Verdict
+from claims_core.chat.steps import StepKind
 from claims_infra.db.claims_repo import get_claim
 from claims_infra.db.questions_repo import ask, asked_lately, claim_questions
 from claims_infra.errors import NotAskableError
@@ -51,12 +52,24 @@ class AnswerShown(BaseModel):
     look_at: list[UUID]  # the pages those named
 
 
+class StepShown(BaseModel):
+    """Something the copilot did for an answer. `found` without a page or a clause: in the
+    working."""
+
+    kind: StepKind
+    pages: int | None
+    page_id: UUID | None
+    clause_id: str | None
+
+
 class QuestionAsked(FromRow):
     id: UUID
     asked_by: str
     asked_at: datetime
     question: str
     waiting: bool
+    steps: list[StepShown]
+    so_far: list[StatementShown]  # while it is waiting: what is proven already
     answer: AnswerShown | None  # null while it is waiting, and when no model gave one
     outdated: bool  # the draft has been worked out again since
 

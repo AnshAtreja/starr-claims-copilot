@@ -3047,6 +3047,20 @@
       "type": "boolean",
       "title": "Waiting"
      },
+     "steps": {
+      "items": {
+       "$ref": "#/components/schemas/StepShown"
+      },
+      "type": "array",
+      "title": "Steps"
+     },
+     "so_far": {
+      "items": {
+       "$ref": "#/components/schemas/StatementShown"
+      },
+      "type": "array",
+      "title": "So Far"
+     },
      "answer": {
       "anyOf": [
        {
@@ -3069,6 +3083,8 @@
      "asked_at",
      "question",
      "waiting",
+     "steps",
+     "so_far",
      "answer",
      "outdated"
     ],
@@ -3547,6 +3563,67 @@
     ],
     "title": "Step",
     "description": "One rule at work on an amount."
+   },
+   "StepKind": {
+    "type": "string",
+    "enum": [
+     "opened",
+     "asked",
+     "next_model",
+     "found",
+     "left_out"
+    ],
+    "title": "StepKind"
+   },
+   "StepShown": {
+    "properties": {
+     "kind": {
+      "$ref": "#/components/schemas/StepKind"
+     },
+     "pages": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pages"
+     },
+     "page_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Id"
+     },
+     "clause_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Clause Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "kind",
+     "pages",
+     "page_id",
+     "clause_id"
+    ],
+    "title": "StepShown",
+    "description": "Something the copilot did for an answer. `found` without a page or a clause: in the\nworking."
    },
    "Uploaded": {
     "properties": {

@@ -5,3 +5,4 @@ export type Question = Schemas["QuestionAsked"];
 export type Answer = Schemas["AnswerShown"];
 export type Statement = Schemas["StatementShown"];
 export type Quote = Schemas["QuoteShown"];
+export type Step = Schemas["StepShown"];

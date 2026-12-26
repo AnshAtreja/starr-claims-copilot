@@ -5,7 +5,8 @@ question at a time: the next one may build on its answer. The audit log gets who
 became of it, never the words.
 """
 
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -13,9 +14,10 @@ from uuid import UUID, uuid4
 from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
-from claims_core.chat.answer import Answer, Exchange, Proposal
+from claims_core.chat.answer import Answer, Exchange, Proposal, Statement
 from claims_core.chat.quotes import Quote, Standing
 from claims_core.chat.sources import MOST_PAGES, Page, PassageKind
+from claims_core.chat.steps import Step
 from claims_infra.db.audit import append_event
 from claims_infra.db.users_repo import User
 from claims_infra.errors import NotAskableError
@@ -92,7 +94,7 @@ async def claim_questions(conn: Conn, claim_id: UUID) -> list[dict[str, Any]]:
     """All that was asked about a claim, in order. An answer is outdated when the draft has been
     worked out again since."""
     cursor = await conn.execute(
-        "select q.id, u.name as asked_by, q.asked_at, q.question, q.answer,"
+        "select q.id, u.name as asked_by, q.asked_at, q.question, q.steps, q.so_far, q.answer,"
         " q.answered_at is null as waiting, q.answer is not null"
         "   and q.adjudication_id is distinct from c.adjudication_id as outdated"
         " from questions q join users u on u.id = q.asked_by join claims c on c.id = q.claim_id"
@@ -125,6 +127,16 @@ async def earlier_exchanges(conn: Conn, asked: Asked) -> list[Exchange]:
     ]
 
 
+async def save_progress(
+    conn: Conn, asked: Asked, steps: Iterable[Step], so_far: Iterable[Statement]
+) -> None:
+    """What an officer sees while the answer is written. Nothing of it changes a closed question."""
+    await conn.execute(
+        "update questions set steps = %s, so_far = %s where id = %s and answered_at is null",
+        (Jsonb([asdict(step) for step in steps]), Jsonb(_statements_json(so_far)), asked.id),
+    )
+
+
 async def save_answer(
     conn: Conn, asked: Asked, answer: Answer, proposal: Proposal, adjudication_id: UUID | None
 ) -> None:
@@ -135,9 +147,9 @@ async def save_answer(
     }  # fmt: skip
     async with conn.transaction():
         cursor = await conn.execute(
-            "update questions set answer = %s, adjudication_id = %s, model = %s,"
-            " prompt_version = %s, answered_at = now() where id = %s and answered_at is null"
-            " returning id",
+            "update questions set answer = %s, so_far = default, adjudication_id = %s,"
+            " model = %s, prompt_version = %s, answered_at = now()"
+            " where id = %s and answered_at is null returning id",
             (Jsonb(_answer_json(answer)), adjudication_id, proposal.model, proposal.prompt_version,
              asked.id),
         )  # fmt: skip
@@ -149,8 +161,8 @@ async def give_up(conn: Conn, asked: Asked) -> None:
     """No model gave an answer: the question is closed, and the officer may ask again."""
     async with conn.transaction():
         cursor = await conn.execute(
-            "update questions set answered_at = now() where id = %s and answered_at is null"
-            " returning id",
+            "update questions set so_far = default, answered_at = now()"
+            " where id = %s and answered_at is null returning id",
             (asked.id,),
         )
         if await cursor.fetchone() is not None:
@@ -167,17 +179,18 @@ async def _tell(conn: Conn, asked: Asked, event_type: str, said: dict[str, Any])
 def _answer_json(answer: Answer) -> dict[str, Any]:
     return {
         "verdict": answer.verdict.value,
-        "statements": [
-            {
-                "text": statement.text,
-                "quotes": [_quote_json(quote) for quote in statement.quotes],
-            }
-            for statement in answer.statements
-        ],
+        "statements": _statements_json(answer.statements),
         "clauses": [clause.label for clause in answer.clauses],
         "left_out": answer.left_out,
         "look_at": list(answer.look_at),
     }
+
+
+def _statements_json(statements: Iterable[Statement]) -> list[dict[str, Any]]:
+    return [
+        {"text": statement.text, "quotes": [_quote_json(quote) for quote in statement.quotes]}
+        for statement in statements
+    ]
 
 
 def _quote_json(quote: Quote) -> dict[str, Any]:

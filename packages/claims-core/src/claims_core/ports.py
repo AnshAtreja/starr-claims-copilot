@@ -5,7 +5,7 @@ from typing import Protocol
 
 from claims_core.adjudication import BillLine, Question, Treatment
 from claims_core.bills import BillIdentity, PresentedBill
-from claims_core.chat.answer import Exchange, Proposal
+from claims_core.chat.answer import Exchange, Proposal, ProposedStatement
 from claims_core.chat.sources import ClaimSources
 from claims_core.citations import AnswerProposal, LineProposal
 from claims_core.contract import DocType
@@ -59,6 +59,18 @@ class ClauseInterpreter(Protocol):
     ) -> AnswerProposal: ...
 
 
+class AnswerListener(Protocol):
+    """Hears an answer while a model writes it. The whole answer comes at the end all the same."""
+
+    async def begins(self) -> None:
+        """A model starts to answer. What another one had proposed before counts no more."""
+        ...
+
+    async def proposes(self, statement: ProposedStatement) -> None:
+        """The model has finished this statement. Nobody has checked it yet."""
+        ...
+
+
 class ClaimChat(Protocol):
     """A model that answers an officer's question about one claim and quotes its sources. It
     proposes; claims_core.chat.answer keeps only what can be proven."""
@@ -69,6 +81,7 @@ class ClaimChat(Protocol):
         sources: ClaimSources,
         picture: Callable[[str], Awaitable[bytes]],  # of a page, by its id
         earlier: Sequence[Exchange] = (),
+        listener: AnswerListener | None = None,
     ) -> Proposal: ...
 
 

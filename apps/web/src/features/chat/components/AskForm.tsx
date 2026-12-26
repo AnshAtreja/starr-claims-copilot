@@ -1,4 +1,6 @@
+import { ArrowUpIcon } from "lucide-react";
 import type { KeyboardEvent, SyntheticEvent } from "react";
+import { IconButton } from "@/components/IconButton";
 import { Notice } from "@/components/Notice";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -41,6 +43,7 @@ export function AskForm(props: Props) {
             <Button
               key={example}
               variant="outline"
+              className="rounded-full px-3.5"
               disabled={isBusy || left === 0}
               onClick={() => void onAsk(example).catch(() => undefined)}
             >
@@ -59,11 +62,19 @@ export function AskForm(props: Props) {
           disabled={left === 0}
           onChange={(event) => onType(event.target.value)}
           onKeyDown={onKeyDown}
-          className="min-h-9 resize-none py-1.5"
+          className="max-h-40 min-h-9 resize-none rounded-2xl px-3.5 py-1.5"
         />
-        <Button type="submit" busy={isBusy} disabled={left === 0}>
-          Ask
-        </Button>
+        <IconButton
+          label="Ask"
+          type="submit"
+          variant="default"
+          size="icon"
+          busy={isBusy}
+          disabled={left === 0}
+          className="rounded-full"
+        >
+          {!isBusy && <ArrowUpIcon />}
+        </IconButton>
       </div>
       {problem && <Notice tone="problem">{problem}</Notice>}
       {left <= FEW && (

@@ -22,6 +22,7 @@ from claims_infra.errors import LlmConfigError, NotAskableError
 from claims_infra.queue import Job, JobQueue
 from claims_worker.calls import calls_filed
 from claims_worker.jobs import Failure, owner_name, serve
+from claims_worker.live_answer import LiveAnswer
 from claims_worker.process import WorkerContext
 
 AT_ONCE = 2
@@ -55,8 +56,9 @@ async def answer_question(job: Job, ctx: WorkerContext, chat: ClaimChat | None) 
     async def picture(page_id: str) -> bytes:
         return await ctx.storage.get(pictures[page_id])
 
+    live = LiveAnswer(ctx.pool, asked, material.sources)
     async with calls_filed(ctx.pool, ctx.sink, asked.claim_id):
-        proposal = await chat.answer(asked.question, material.sources, picture, earlier)
+        proposal = await chat.answer(asked.question, material.sources, picture, earlier, live)
     answer = prove(proposal, material.sources)
     async with ctx.pool.connection() as conn:
         await save_answer(conn, asked, answer, proposal, material.adjudication_id)

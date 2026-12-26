@@ -9,13 +9,13 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from claims_core.chat.answer import Exchange, Verdict, prove
+from claims_core.chat.answer import Exchange, ProposedStatement, Verdict, prove
 from claims_core.chat.sources import ClaimSources, gather
 from claims_core.contract import DocType
 from claims_core.ocr import Box, OcrPage, OcrWord
 from claims_infra.chat.model import LlmClaimChat
 from claims_infra.chat.prompts import CHAT_VERSION
-from claims_infra.chat.schemas import ChatReply
+from claims_infra.chat.schemas import ChatReply, finished_statements
 from claims_infra.llm.cache import InMemoryReplyCache
 from claims_infra.llm.gateway import LlmGateway
 from claims_infra.llm.pricing import Price, PriceTable
@@ -51,20 +51,24 @@ def sources() -> ClaimSources:
     return gather([("page-1", DocType.BILL, page)], SMART.clauses, working)
 
 
-def ask(reply: dict[str, object], *earlier: Exchange) -> tuple[Verdict, int, LlmRequest]:
-    provider = FakeProvider("fake", "in", [Reply(json.dumps(reply), Usage(900, 120))])
-    route = Route.parse("fake:model")
+def chat_with(*replies: Reply, route: str = "fake:model") -> tuple[LlmClaimChat, FakeProvider]:
+    provider = FakeProvider("fake", "in", replies)
+    route_ = Route.parse(route)
     gateway = LlmGateway(
-        routes=RouteTable({task: route for task in LlmTask}),
+        routes=RouteTable({task: route_ for task in LlmTask}),
         providers={"fake": provider},
-        prices=PriceTable("test", {"fake:model": Price(1, 0, 2)}),
+        prices=PriceTable("test", {ref: Price(1, 0, 2) for ref in route.split(",")}),
         guard=ResidencyGuard(frozenset({"in"})),
         cache=InMemoryReplyCache(),
         cache_mode=LlmCacheMode.OFF,
         timeout_s=5,
     )
+    return LlmClaimChat(gateway), provider
+
+
+def ask(reply: dict[str, object], *earlier: Exchange) -> tuple[Verdict, int, LlmRequest]:
+    chat, provider = chat_with(Reply(json.dumps(reply), Usage(900, 120)))
     question = "Why is the room not paid in full?"
-    chat = LlmClaimChat(gateway)
     proposal = asyncio.run(chat.answer(question, sources(), picture_of, earlier))
     assert (proposal.model, proposal.prompt_version) == ("fake:model", CHAT_VERSION)
     answer = prove(proposal, sources())
@@ -136,3 +140,42 @@ def test_the_label_in_front_of_a_line_is_not_part_of_the_quote(source: str, word
 def test_a_source_that_does_not_exist_proves_nothing(source: str) -> None:
     statement = STATEMENT | {"quotes": [QUOTE | {"source": source}]}
     assert ask(GOOD | {"statements": [statement]})[:2] == (Verdict.NOT_PROVEN, 0)
+
+
+class Heard:
+    """What a listener is told, in order."""
+
+    def __init__(self) -> None:
+        self.told: list[str] = []
+
+    async def begins(self) -> None:
+        self.told.append("begins")
+
+    async def proposes(self, statement: ProposedStatement) -> None:
+        assert statement.quotes == (("W1", QUOTE["words"]),)  # finished, to its last quote
+        self.told.append(statement.text)
+
+
+def test_each_statement_is_heard_once_and_only_when_it_is_finished() -> None:
+    """The scripted provider sends the reply one character at a time, so every cut is tried."""
+    texts = [f"Sentence {n}." for n in range(3)]
+    reply = GOOD | {"statements": [STATEMENT | {"text": text} for text in texts]}
+    cut = Reply(json.dumps(reply), Usage(900, 120), stop="max_tokens")
+    whole = Reply(json.dumps(reply), Usage(900, 120))
+    chat, _ = chat_with(cut, whole, route="fake:model,fake:other")
+    heard = Heard()
+    asyncio.run(chat.answer("Why?", sources(), picture_of, (), heard))
+    assert heard.told == ["begins", *texts] * 2
+
+
+@pytest.mark.parametrize("so_far", ["", "Sorry", "[1, 2]", '{"statements": 3, "verdict": "'])
+def test_what_is_not_ours_has_no_finished_statements(so_far: str) -> None:
+    assert finished_statements(so_far) == []
+
+
+def test_a_last_statement_is_never_taken_for_finished_too_soon() -> None:
+    """Also when a model gives its verdict first, against the order of the schema."""
+    start = '{"verdict": "answered", "statements": '
+    whole = json.dumps([STATEMENT, STATEMENT])
+    found = [len(finished_statements(start + whole[:end])) for end in range(len(whole) + 1)]
+    assert set(found) == {0, 1}

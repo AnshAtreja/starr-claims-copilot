@@ -4,7 +4,7 @@ import type { Claim } from "@/features/claim/types";
 import { openApp } from "@/test/app";
 import { ASHA, CLAIM, DRAFT, NO_CHAT } from "@/test/data";
 import { done, pretendServer, refuse } from "@/test/server";
-import type { Answer, Chat, Question, Quote } from "./types";
+import type { Answer, Chat, Question, Quote, Step } from "./types";
 
 const PATH = `/api/claims/${CLAIM.id}`;
 const ASK = `POST ${PATH}/questions`;
@@ -35,6 +35,8 @@ const ASKED: Question = {
   asked_at: "2026-12-24T09:00:00Z",
   question: "Who is the patient?",
   waiting: false,
+  steps: [],
+  so_far: [],
   answer: { ...ANSWER, statements: [say("The patient is Ravi Kumar.", ON_THE_CARD)] },
   outdated: false,
 };
@@ -97,7 +99,7 @@ test("an example is asked with one press, and its answer appears when it is ther
   expect(chat.queryByRole("button", { name: /medicines/ })).not.toBeInTheDocument(); // no such page
   show([{ ...waiting, answer: null }]);
   await user.click(chat.getByRole("button", { name: waiting.question }));
-  expect(await chat.findByText("Looking through the claim")).toBeVisible();
+  expect(await chat.findByText("Opening the claim")).toBeVisible();
   expect(chat.getByRole("button", { name: "Ask" })).toBeDisabled(); // one question at a time
   expect(server.sent("POST").at(-1)).toMatchObject({ body: { question: waiting.question } });
 
@@ -106,7 +108,7 @@ test("an example is asked with one press, and its answer appears when it is ther
   const statements = [say("Room rent is capped.", IN_THE_CLAUSE, IN_THE_WORKING)];
   show([{ ...waiting, waiting: false, answer: { ...ANSWER, statements } }]);
   expect(await chat.findByText("Room rent is capped.", {}, { timeout: 3_000 })).toBeVisible();
-  expect(chat.getByText("up to 1% of the sum insured").tagName).toBe("MARK"); // in the clause
+  expect((await chat.findByText("up to 1% of the sum insured")).tagName).toBe("MARK"); // in the clause
   expect(chat.getByText("₹5,000 × 6 days")).toBeVisible();
   expect(chat.getByRole("button", { name: "Ask" })).toBeEnabled();
   await waitFor(() => expect(history()).toBeGreaterThan(before));
@@ -203,6 +205,7 @@ test("where no answer came or the draft has changed since, the same can be asked
   await user.click(chat.getByRole("button", { name: "Ask again" }));
   expect(server.sent("POST").at(-1)).toMatchObject({ body: { question: ASKED.question } });
   expect(await chat.findByText("The draft has been worked out again since.")).toBeVisible();
+  expect(chat.getAllByRole("button", { name: "Ask again" })).toHaveLength(1); // only the latest
 });
 
 test("an answer that takes long says that nobody has to wait for it", async () => {
@@ -211,27 +214,70 @@ test("an answer that takes long says that nobody has to wait for it", async () =
     ...EMPTY,
     questions: [{ ...ASKED, waiting: true, answer: null }],
   });
-  expect(chat.getByText("Looking through the claim")).toBeVisible();
+  expect(chat.getByText("Opening the claim")).toBeVisible();
   await act(() => vi.advanceTimersByTimeAsync(20_000));
   expect(chat.getByText(/^This takes longer than usual/)).toBeVisible();
   vi.useRealTimers();
 });
 
-test("earlier questions fold away, whoever asked them", async () => {
+const did = (kind: Step["kind"], where: Partial<Step> = {}): Step => ({
+  kind,
+  pages: null,
+  page_id: null,
+  clause_id: null,
+  ...where,
+});
+
+test("the officer sees what the copilot does, and each sentence as soon as it is proven", async () => {
+  const waiting = { ...ASKED, waiting: true, answer: null };
+  const { show, chat } = await openChat({ ...EMPTY, questions: [waiting] });
+  const opened = [did("opened", { pages: 2 }), did("asked")];
+  show([{ ...waiting, steps: opened }]);
+  expect(await chat.findByRole("button", { name: "Looking through the claim" })).toBeVisible();
+  expect(chat.getByText("Opened 2 pages, the policy and the draft's working")).toBeVisible();
+
+  const steps = [...opened, did("found", { page_id: CARD }), did("found", { clause_id: "4.1" })];
+  const statements = [say("The patient is Ravi Kumar.", ON_THE_CARD)];
+  show([{ ...waiting, steps, so_far: statements }]);
+  expect(await chat.findByText(/^The patient/)).toBeVisible(); // word by word
+  expect(chat.queryByRole("button", { name: "Name: Ravi Kumar" })).not.toBeInTheDocument();
+  expect(await chat.findByRole("button", { name: "Name: Ravi Kumar" })).toBeVisible();
+  expect(chat.getByText("The patient is Ravi Kumar.")).toBeVisible();
+  expect(chat.getByText("Found in the papers: ID card")).toBeVisible();
+  expect(chat.getByText("Found in the policy: clause 4.1")).toBeVisible();
+  expect(chat.getByRole("button", { name: "Checking the next sentence" })).toBeVisible();
+
+  statements.push(say("The room rent is capped.", IN_THE_CLAUSE));
+  show([{ ...ASKED, steps, answer: { ...ANSWER, statements, verdict: "partly" } }]);
+  expect(await chat.findByText("The room rent is capped.")).toBeVisible();
+  expect(await chat.findByText("The rest was not found in the claim.")).toBeVisible();
+  const done = chat.getByRole("button", { name: "What the copilot did" });
+  expect(done).toHaveAttribute("aria-expanded", "false");
+});
+
+test("what another model had begun gives way to the next one's answer", async () => {
+  const waiting = { ...ASKED, waiting: true, answer: null };
+  const first = { ...waiting, steps: [did("asked")], so_far: [say("Ravi.", ON_THE_CARD)] };
+  const { show, chat } = await openChat({ ...EMPTY, questions: [first] });
+  expect(await chat.findByText("Ravi.")).toBeVisible();
+  show([{ ...waiting, steps: [did("asked"), did("next_model")] }]);
+  expect(await chat.findByRole("button", { name: "Asking another model" })).toBeVisible();
+  expect(chat.queryByText("Ravi.")).not.toBeInTheDocument();
+});
+
+test("the conversation shows every question and answer, whoever asked, and what was done", async () => {
+  const steps = [did("opened", { pages: 1 }), did("found"), did("left_out")];
   const second = { ...ASKED, id: "9e522222-2222-4222-8222-222222222222", question: "How old?" };
-  const { user, chat } = await openChat({ ...EMPTY, questions: [ASKED, second] });
-  const [first, last] = [ASKED, second].map(({ question }) =>
-    chat.getByText(question).closest("button"),
-  );
-  expect(first).toHaveTextContent("Kiran Rao, 24 Dec, 2:30 pm");
-  expect(first).toHaveAttribute("aria-expanded", "false");
-  expect(last).toHaveAttribute("aria-expanded", "true");
-  const [firstAnswer, lastAnswer] = chat.getAllByText("The patient is Ravi Kumar.");
-  expect(firstAnswer).not.toBeVisible();
-  expect(lastAnswer).toBeVisible();
-  await user.click(chat.getByText(ASKED.question));
-  expect(first).toHaveAttribute("aria-expanded", "true");
-  expect(firstAnswer).toBeVisible();
+  const questions = [ASKED, { ...second, steps }];
+  const { user, chat } = await openChat({ ...EMPTY, questions });
+  expect(chat.getByText(ASKED.question)).toBeVisible();
+  expect(chat.getByText("How old?")).toBeVisible();
+  expect(chat.getAllByText("The patient is Ravi Kumar.")).toHaveLength(2); // there at once
+  expect(chat.getAllByText(/^Kiran Rao/)[0]).toHaveTextContent("Kiran Rao, 24 Dec, 2:30 pm");
+  await user.click(chat.getByRole("button", { name: "What the copilot did" })); // of the second
+  expect(chat.getByText("Opened 1 page, the policy and the draft's working")).toBeVisible();
+  expect(chat.getByText("Found in the draft's working")).toBeVisible();
+  expect(chat.getByText("Left out a sentence that the claim does not prove")).toBeVisible();
 });
 
 test("the last questions are counted down, and then there are none", async () => {

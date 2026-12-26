@@ -65,7 +65,7 @@ def prove(proposal: Proposal, sources: ClaimSources) -> Answer:
     shown: list[Statement] = []
     failed: list[ProposedStatement] = []
     for proposed in proposal.statements:
-        statement = _proven(proposed, sources)
+        statement = check(proposed, sources)
         if statement is None:
             failed.append(proposed)
         else:
@@ -77,7 +77,8 @@ def prove(proposal: Proposal, sources: ClaimSources) -> Answer:
     return Answer(verdict, tuple(shown), clauses, len(failed), tuple(look_at))
 
 
-def _proven(proposed: ProposedStatement, sources: ClaimSources) -> Statement | None:
+def check(proposed: ProposedStatement, sources: ClaimSources) -> Statement | None:
+    """The statement with its proof, or None when a quote or a number is not in the claim."""
     quotes: list[Quote] = []
     for label, words in proposed.quotes:
         source = sources.find(label)

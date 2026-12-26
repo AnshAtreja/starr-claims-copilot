@@ -89,6 +89,7 @@ right about one time in fifteen. And the claims are short and clean, with two ha
 
 ## Consequences
 - The answer comes whole, after some seconds. What has not been checked cannot be shown while it is written.
+  (Since ADR-0021 each sentence is shown as soon as it has passed the check.)
 - Code proves that the words are there and that the numbers are the same. It cannot prove that the sentence
   says what the words say, as Flash-Lite's wrong answer shows. So the quotes are always on the screen, one
   click from their place on the page, and `make eval-chat` asks questions whose answers we know.

@@ -27,6 +27,7 @@ def test_an_officer_asks_and_colleagues_see_the_question(workbench) -> None:
     assert question == {
         "id": asked.json()["id"], "asked_by": "Asha Bhide", "waiting": True, "answer": None,
         "question": "Why is the room not paid in full?", "outdated": False,
+        "steps": [], "so_far": [],
     }  # fmt: skip
     refused = workbench.client.post(path, json={"question": "And the rest?"})
     assert (refused.status_code, refused.json()["detail"]) == (

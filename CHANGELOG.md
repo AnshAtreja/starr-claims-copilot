@@ -31,6 +31,10 @@ be deleted and restored, and the program's error texts no longer go to the brows
   indexes.
 
 ### Changed
+- The chat is a conversation: questions on the right, answers on the left. An answer is written out as it comes, each
+  sentence once code has found its proof in the claim, and above it stands what the copilot is doing: opening the
+  pages, asking the model, where it found something. In the API a question has `steps` and `so_far` for it
+  (migration `0016_live_answers.sql`, ADR-0021).
 - The server chooses the next claim and opens it in the same step: of those that nobody has opened and that the
   officer's filter lets through, the one that has waited longest. Before, the browser chose among the first 50 and
   ignored the filter, and two officers who pressed at the same moment got the same claim.

@@ -4,13 +4,15 @@ import { api, send } from "@/lib/api";
 import { refetch } from "@/lib/refetch";
 import type { Chat } from "../types";
 
+const WAITING_MS = 400; // a sentence is on the screen as soon as the server has proven it
+
 const chatKey = (claimId: string) => [...claimKey(claimId), "questions"];
 const path = (claimId: string) => ({ params: { path: { claim_id: claimId } } });
 const waiting = (chat: Chat) => chat.questions.filter((question) => question.waiting).length;
 const closed = (chat: Chat) => chat.questions.length - waiting(chat);
 
-/** All that was asked about the claim. While a question waits, its answer is looked for every
- * second; once it is there, the claim's history has something new as well. */
+/** All that was asked about the claim. While a question waits, what there is of its answer
+ * is looked for again and again; once it is whole, the claim's history has something new as well. */
 export function useChat(claimId: string) {
   const client = useQueryClient();
   return useQuery({
@@ -22,7 +24,7 @@ export function useChat(claimId: string) {
         void client.invalidateQueries({ queryKey: [...claimKey(claimId), "history"] });
       return chat;
     },
-    refetchInterval: ({ state }) => (state.data && waiting(state.data) ? 1_000 : false),
+    refetchInterval: ({ state }) => (state.data && waiting(state.data) ? WAITING_MS : false),
   });
 }
 

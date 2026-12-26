@@ -28,7 +28,7 @@ from claims_core.chat.answer import Verdict as ChatVerdict
 from claims_core.chat.sources import ClaimSources
 from claims_core.contract import Decision, DocType
 from claims_core.ocr import Box, OcrPage, OcrWord
-from claims_core.ports import PageReader, PolicyDirectory
+from claims_core.ports import AnswerListener, PageReader, PolicyDirectory
 from claims_core.readings import reading_from_text
 from claims_core.reconcile import Verdict
 from claims_core.review import Kind
@@ -779,33 +779,40 @@ def test_an_officer_is_asked_about_a_hospital_once(
 
 
 class ScriptedChat:
-    """Answers like a model that is right about the room, invents an implant and adds up."""
+    """Answers like a model that is right about the room, invents an implant and adds up. After each
+    sentence it looks at what the officer has on the screen."""
 
     def __init__(self) -> None:
         self.earlier: Sequence[Exchange] = ()
         self.seen: list[bytes] = []
+        self.look: Callable[[], dict[str, Any]] = dict
+        self.on_screen: list[dict[str, Any]] = []
 
     async def answer(
         self, question: str, sources: ClaimSources, picture: Callable[[str], Awaitable[bytes]],
-        earlier: Sequence[Exchange] = (),
+        earlier: Sequence[Exchange] = (), listener: AnswerListener | None = None,
     ) -> Proposal:  # fmt: skip
         self.earlier = earlier
         self.seen = [await picture(page.page_id) for page in sources.pages]
         bill = next(page.label for page in sources.pages if page.doc_type.value == "bill")
         payable = next(w for w in sources.working if w.text.startswith("Room Rent"))
         room = "Room Rent General Ward @ 2,000/day x 2 4,000.00"
-        return Proposal(
-            ChatVerdict.ANSWERED,
-            (
-                ProposedStatement(
-                    "The room cost 2,000 a day and is payable in full: INR 4,000.",
-                    ((bill, room), (payable.label, payable.text)),
-                ),
-                ProposedStatement("An implant cost 9,000.", ((bill, "Implant 9,000.00"),)),
-                ProposedStatement("That makes 5,000 in all.", ((bill, room),)),
+        statements = (
+            ProposedStatement(
+                "The room cost 2,000 a day and is payable in full: INR 4,000.",
+                ((bill, room), (payable.label, payable.text)),
             ),
-            "scripted", "chat-test",
-        )  # fmt: skip
+            ProposedStatement("An implant cost 9,000.", ((bill, "Implant 9,000.00"),)),
+            ProposedStatement("That makes 5,000 in all.", ((bill, room),)),
+        )
+        assert listener is not None
+        for model in range(2):  # the first model fails after its first sentence
+            await listener.begins()
+            self.on_screen.append(self.look())
+            for statement in statements[: 3 if model else 1]:
+                await listener.proposes(statement)
+                self.on_screen.append(self.look())
+        return Proposal(ChatVerdict.ANSWERED, statements, "scripted", "chat-test")
 
 
 def test_an_officer_asks_about_a_claim_and_sees_only_what_it_says(
@@ -854,9 +861,18 @@ def test_an_officer_asks_about_a_claim_and_sees_only_what_it_says(
         claim = f"/api/claims/{sent['status_url'].rsplit('/', 1)[-1]}"
         path = f"{claim}/questions"
         assert client.post(path, json={"question": "What about the room?"}).status_code == 201
+        chat.look = lambda: client.get(path).json()["questions"][-1]
         asyncio.run(work())
         (question,) = client.get(path).json()["questions"]
         answer = question["answer"]
+        assert all(q["waiting"] and q["answer"] is None for q in chat.on_screen)
+        # Asked, a sentence, the next model starts anew, its sentence, and two that are not proven.
+        assert [len(q["so_far"]) for q in chat.on_screen] == [0, 1, 0, 1, 1, 1]
+        assert chat.on_screen[-1]["so_far"] == answer["statements"]
+        assert [step["kind"] for step in question["steps"]] == [
+            "opened", "asked", "found", "found", "next_model", "left_out",
+        ]  # fmt: skip
+        assert (question["steps"][0]["pages"], question["so_far"]) == (3, [])
         assert (question["waiting"], question["outdated"]) == (False, False)
         assert (answer["verdict"], answer["left_out"], len(answer["look_at"])) == ("partly", 2, 1)
         (statement,) = answer["statements"]

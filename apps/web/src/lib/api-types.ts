@@ -1041,6 +1041,10 @@ export interface components {
             question: string;
             /** Waiting */
             waiting: boolean;
+            /** Steps */
+            steps: components["schemas"]["StepShown"][];
+            /** So Far */
+            so_far: components["schemas"]["StatementShown"][];
             answer: components["schemas"]["AnswerShown"] | null;
             /** Outdated */
             outdated: boolean;
@@ -1199,6 +1203,25 @@ export interface components {
             before: string;
             /** After */
             after: string;
+        };
+        /**
+         * StepKind
+         * @enum {string}
+         */
+        StepKind: "opened" | "asked" | "next_model" | "found" | "left_out";
+        /**
+         * StepShown
+         * @description Something the copilot did for an answer. `found` without a page or a clause: in the
+         *     working.
+         */
+        StepShown: {
+            kind: components["schemas"]["StepKind"];
+            /** Pages */
+            pages: number | null;
+            /** Page Id */
+            page_id: string | null;
+            /** Clause Id */
+            clause_id: string | null;
         };
         /** Uploaded */
         Uploaded: {
