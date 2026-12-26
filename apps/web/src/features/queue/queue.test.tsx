@@ -14,7 +14,7 @@ test("each claim is shown with its draft, its amount and its flags", async () =>
   pretendServer({ "GET /api/session": ASHA, "GET /api/claims": QUEUE });
   openApp("/");
   const row = await screen.findByRole("row", { name: /CLM-T1/ });
-  expect(row).toHaveTextContent("Partial");
+  expect(row).toHaveTextContent("Partly approved");
   expect(row).toHaveTextContent("₹60,000");
   expect(row).toHaveTextContent("Total does not match");
 });

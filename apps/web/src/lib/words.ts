@@ -7,10 +7,10 @@ export type Flag = Schemas["FraudFlag"];
 export type ClaimKind = Schemas["ClaimType"];
 
 export const DECISIONS: Record<Decision, string> = {
-  approve: "Approve",
-  partial: "Partial",
-  reject: "Reject",
-  query: "Query",
+  approve: "Approved",
+  partial: "Partly approved",
+  reject: "Rejected",
+  query: "Query raised",
 };
 
 export const CLAIM_TYPES: Record<ClaimKind, string> = {

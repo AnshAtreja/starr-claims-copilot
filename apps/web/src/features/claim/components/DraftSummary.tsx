@@ -14,7 +14,7 @@ export function DraftSummary({ claim }: { claim: DraftedClaim }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p className="money text-5xl font-semibold">{rupees(draft.payable)}</p>
         <div>
-          <DecisionBadge decision={draft.decision} />
+          <DecisionBadge decision={draft.decision} isDraft />
           {adjudication && (
             <p className="mt-1 text-muted-foreground">of {rupees(adjudication.billed)} billed</p>
           )}

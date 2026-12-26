@@ -90,7 +90,8 @@ export const COLUMNS: Record<View, Column[]> = {
     {
       head: "Draft",
       area: "decision",
-      cell: (item) => item.draft_decision && <DecisionBadge decision={item.draft_decision} />,
+      cell: (item) =>
+        item.draft_decision && <DecisionBadge decision={item.draft_decision} isDraft />,
       className: "max-columns:text-right",
     },
     {
