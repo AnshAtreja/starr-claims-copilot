@@ -418,8 +418,8 @@ cookie never leaves the site.
   its draft and its history stay, and it can be restored. A decided claim cannot be deleted, because the core has it.
 - **Before what is hard to take back** the app asks, and says what follows: a decision other than the draft, a
   changed decision, deleting, reading again, leaving chosen files behind. Accepting the draft stays one press.
-- **History:** the claim's audit trail in words, each entry checked against its hash. A supervisor
-  can check the whole chain.
+- **History (ADR-0023):** the claim's audit trail in words, in a tab beside the claim, each entry checked against
+  its hash. It is loaded when somebody opens it, the latest ten entries first. A supervisor can check the whole chain.
 - **When something fails (ADR-0019):** the page says what happened and what the officer can do: which file is
   damaged and needs a new copy, which pages were read without the AI service, that the server is away and the
   page may be out of date, that the core system did not take a decision. The program's own error stays on the
@@ -464,8 +464,10 @@ erDiagram
   claims ||--o{ stage_runs : timed_by
   claims ||--o{ llm_calls : costs
   claims ||--o{ audit_events : audited_by
+  claims |o--o{ access_log : looked_at_in
   claims |o--o{ bill_register : presents
   users ||--o{ sessions : signs_in
+  users ||--o{ access_log : seen_in
   users |o--o{ claims : reviews
   claims ||--o{ questions : asked_about
   users ||--o{ questions : ask
@@ -489,7 +491,8 @@ erDiagram
 | `hospitals` | What officers have said about a hospital: its name, in the network or not, who said it and when |
 | `llm_replies` | Record/replay cache: one stored reply per request hash, so a retried claim pays nothing |
 | `questions` | What officers asked about a claim: who, when and the words; what the copilot did for the answer; while it is written, the statements proven so far; the answer as it was shown (JSONB: statements with their quotes, the clauses to read with them, the parts of the question left open, how many statements were left out), the adjudication it rests on, model and prompt version. At most one open question per claim |
-| `audit_events` | Append-only, hash-chained: time, actor, claim, event type, payload, previous hash, hash; triggers refuse UPDATE, DELETE and TRUNCATE |
+| `audit_events` | What was decided or changed. Append-only, hash-chained: time, actor, claim, event type, payload, previous hash, hash; triggers refuse UPDATE, DELETE and TRUNCATE |
+| `access_log` | Who signed in or out, and who looked at which claim (once in 12 hours). Not chained: it may be deleted when its time is over |
 | `users` | Officers and supervisors: username, name, role, password hash (scrypt), when they were locked out |
 | `sessions` | Who is signed in: the SHA-256 of the browser's token, the user, when it ends |
 
@@ -525,11 +528,12 @@ therefore read only what they show: each order has its index, and a test counts 
   supervisor: paying more than `OFFICER_LIMIT_INR` against the draft takes a supervisor (ADR-0011).
   Page images are marked `private`, so no shared cache keeps them, and signing out clears them from
   the browser.
-- **Audit:** append-only and hash-chained. The database refuses to change, delete or empty audit rows
+- **Audit:** what was decided or changed, append-only and hash-chained. The database refuses to change, delete or empty audit rows
   (triggers). Somebody with full rights to the database could switch that off; a changed row, or one missing
   from the middle, then breaks the chain, and a supervisor's check finds it. Rows cut off at the end do not
   break it, but the nightly dumps still hold them. In production the application should also get a database
-  role that may only add audit rows.
+  role that may only add audit rows. Who signed in and who looked at a claim is in `access_log`, which can be
+  emptied (ADR-0023).
 - **Secrets:** in AWS Parameter Store, read into memory when the server starts and handed to each
   container as files, only the ones it needs (on-prem: a folder that only root can open). Never in
   git, an image, a setting or a log. No PII in logs.

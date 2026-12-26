@@ -119,6 +119,14 @@ docker compose --env-file settings.env exec reconcile python -m claims_worker.re
 docker compose --env-file settings.env exec db psql --username starr --command "select created_at, task, model, outcome, detail from llm_calls order by id desc limit 10"
 ```
 
+## Who has looked at a claim
+
+The claim's history says who decided and changed what. Who only looked at it is in a log of its own:
+
+```bash
+docker compose --env-file settings.env exec db psql --username starr --command "select l.at, u.name from access_log l join users u on u.id = l.user_id join claims c on c.id = l.claim_id where c.external_id = 'CLM-1042' order by l.at"
+```
+
 ## How it is protected
 
 - Only the web server can be reached, on ports 80 and 443. Close all others in your firewall.

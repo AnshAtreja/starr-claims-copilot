@@ -235,3 +235,8 @@ class AuditEntry(FromRow):
     def _without_the_program_error(cls, payload: dict[str, object]) -> dict[str, object]:
         """That is for operators, who read it on the server (ADR-0019)."""
         return {key: value for key, value in payload.items() if key != "error"}
+
+
+class History(BaseModel):
+    entries: list[AuditEntry]  # the latest first
+    has_earlier: bool

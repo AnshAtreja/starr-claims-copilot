@@ -37,8 +37,9 @@ officers and one API process.
 
 ## Consequences
 - Every request looks up its session: one indexed read, nothing at this volume.
-- Everything an officer does writes an audit event in the same transaction: signing in and out,
-  uploading, opening, deciding, asking for a failed claim to be read again.
+- Everything an officer decides or changes writes an audit event in the same transaction: uploading,
+  starting a review, deciding, asking for a failed claim to be read again. Signing in and out and looking at a
+  claim were audit events too, and have a log of their own since ADR-0023.
 - Wrong passwords are counted in the API's memory. A second API process would need the count in the
   database. Somebody who knows a username can make it wait five minutes at a time.
 - There is no screen for managing people and no "forgot password". A command on the server adds

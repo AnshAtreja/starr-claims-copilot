@@ -279,13 +279,12 @@ def test_the_eval_hook_returns_ready_with_the_contract_shape(
             )).fetchall()  # fmt: skip
             assert [line["category"] for line in lines] == ["room_rent", "doctor_visits"]
             assert all(line["citation"]["clause_id"] for line in lines)
-            events = await (await conn.execute(
-                "select event_type, payload from audit_events order by id"
-            )).fetchall()  # fmt: skip
-            types = [event["event_type"] for event in events]
-            assert types.index("adjudicated") < types.index("draft_decision")
-            draft = events[types.index("draft_decision")]["payload"]
-            assert draft["adjudication_id"] == str(row["id"])
+            cursor = await conn.execute(
+                "select payload from audit_events where event_type = 'draft_decision'"
+            )
+            (event,) = await cursor.fetchall()
+            assert event["payload"]["adjudication_id"] == str(row["id"])
+            assert event["payload"]["ruleset_version"] == "smart-2026.1"
 
     asyncio.run(stored())
 
@@ -472,7 +471,7 @@ def test_a_claim_that_takes_its_worker_down_every_time_is_given_up_until_a_perso
                 assert claim is not None
                 assert claim.status == "failed"
                 assert claim.error == "WorkerLostError: the worker stopped in the last of 5 tries"
-                assert (await claim_events(conn, claim_id))[-1].event_type == "processing_failed"
+                assert (await claim_events(conn, claim_id))[0].event_type == "processing_failed"
                 await retry_claim(conn, claim_id, actor="user:asha")  # the cause has been mended
             await work_one_job(settings, pool, StandInOcr())
             async with pool.connection() as conn:
@@ -517,9 +516,7 @@ def test_the_same_bill_under_a_second_claim_id_is_flagged_with_its_evidence(
                     "select event_type from audit_events where claim_id = %s order by id", (ids[1],)
                 )
                 events = [row["event_type"] for row in await cursor.fetchall()]
-                assert events == [
-                    "claim_received", "fraud_signals", "adjudicated", "draft_decision",
-                ]  # fmt: skip
+                assert events == ["claim_received", "fraud_signals", "draft_decision"]
 
     asyncio.run(scenario())
 
@@ -633,14 +630,13 @@ def test_an_officer_uploads_reviews_and_decides_a_claim_in_the_workbench(
         assert client.get("/api/claims").json()["counts"] == {
             "open": 0, "processing": 0, "decided": 1, "deleted": 0,
         }  # fmt: skip
-        history = client.get(f"{claim_url}/audit").json()
+        history = client.get(f"{claim_url}/audit").json()["entries"]
         assert all(event["intact"] for event in history)
         assert [(event["event_type"], event["actor"]) for event in history] == [
-            ("claim_received", name),
-            ("adjudicated", "system:worker"),
-            ("draft_decision", "system:worker"),
-            ("claim_opened", name),
             ("decided", name),
+            ("review_started", name),
+            ("draft_decision", "system:worker"),
+            ("claim_received", name),
         ]
 
 
@@ -761,14 +757,12 @@ def test_an_officer_is_asked_about_a_hospital_once(
         assert (claim["draft"]["decision"], claim["draft"]["payable"]) == ("partial", "4675.00")
         # A colleague who still has the first draft on the screen has to look at the new one.
         assert decide(unanswered, action="query") == 409
-        history = client.get(f"/api/claims/{first}/audit").json()
+        history = client.get(f"/api/claims/{first}/audit").json()["entries"]
         assert [(event["event_type"], event["actor"]) for event in history] == [
-            ("claim_received", "system:seed"),
-            ("adjudicated", "system:worker"),
             ("draft_decision", "system:worker"),
             ("network_set", name),
-            ("adjudicated", "system:worker"),
             ("draft_decision", "system:worker"),
+            ("claim_received", "system:seed"),
         ]
 
         second = asyncio.run(arrive("second"))
@@ -898,8 +892,5 @@ def test_an_officer_asks_about_a_claim_and_sees_only_what_it_says(
         asyncio.run(work_without_a_model())
         last = client.get(path).json()["questions"][-1]
         assert (last["waiting"], last["answer"]) == (False, None)  # nobody waits for nothing
-        events = [event["event_type"] for event in client.get(f"{claim}/audit").json()]
-    assert events[-6:] == [
-        "question_asked", "question_answered", "question_asked", "question_answered",
-        "question_asked", "question_unanswered",
-    ]  # fmt: skip
+        history = client.get(f"{claim}/audit").json()["entries"]
+    assert [entry["event_type"] for entry in history] == ["draft_decision", "claim_received"]

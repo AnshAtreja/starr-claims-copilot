@@ -42,8 +42,8 @@ lines: one of the three medicines of CLM009 is missing.
    does not hold them up. A claim has one open question at a time. A person can ask 40 in 24 hours
    (`CHAT_QUESTIONS_PER_DAY`), because each one costs money, and about claims of up to 40 pages, because each
    one sends them all.
-9. **On record:** who asked, what was shown, how much was left out, by which model and prompt. The audit log
-   says that a question was asked, and that it was answered or could not be, without the words.
+9. **On record:** who asked, what was shown, how much was left out, by which model and prompt (the table
+   `questions`). The audit trail does not repeat it, because an answer changes nothing (ADR-0023).
 
 ## The test questions, with real models (25 Dec)
 `make eval-chat` asks about made-up claims of three or four pages. The answers were written down before any

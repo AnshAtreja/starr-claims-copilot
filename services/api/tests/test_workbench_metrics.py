@@ -202,8 +202,8 @@ def test_a_supervisor_can_check_that_no_event_was_changed(workbench: Any) -> Non
     assert workbench.client.get("/api/audit/check").status_code == 403
     workbench.sign_in("nisha")
     whole = workbench.client.get("/api/audit/check").json()
-    # three accounts added, two events of the claim, two people signed in
-    assert (whole["events"], whole["first_broken"]) == (7, None)
+    # three accounts added, two events of the claim
+    assert (whole["events"], whole["first_broken"]) == (5, None)
 
     async def tamper(conn: Any) -> None:
         await conn.execute("alter table audit_events disable trigger audit_events_no_update")

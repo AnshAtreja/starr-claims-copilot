@@ -59,10 +59,12 @@ def test_the_database_holds_neither_the_password_nor_the_token(db) -> None:
             token = await sign_in(conn, await asha(conn), lifetime=HOUR)
             stored = await (await conn.execute("select * from users, sessions")).fetchall()
             events = await (await conn.execute("select * from audit_events")).fetchall()
-            everything = str((stored, events))
+            entries = await (await conn.execute("select * from access_log")).fetchall()
+            everything = str((stored, events, entries))
             assert token not in everything
             assert "a long password" not in everything
-            assert [event["event_type"] for event in events] == ["user_added", "signed_in"]
+            assert [event["event_type"] for event in events] == ["user_added"]
+            assert [entry["event"] for entry in entries] == ["signed_in"]
 
     asyncio.run(scenario())
 

@@ -10,7 +10,7 @@ from pydantic import BaseModel, StringConstraints
 from claims_api.runtime import RuntimeDep
 from claims_api.workbench.auth import CurrentUser, current_user
 from claims_api.workbench.claim_detail import claim_detail, unanswered
-from claims_api.workbench.claim_dto import AuditEntry, ClaimDetail
+from claims_api.workbench.claim_dto import AuditEntry, ClaimDetail, History
 from claims_infra.db.audit import claim_events
 from claims_infra.db.claim_view import find_page_image, load_claim_record
 from claims_infra.db.claims_repo import get_claim, open_claim
@@ -28,6 +28,7 @@ from claims_infra.errors import (
 
 # A page's image never changes. "private": never kept by a shared cache such as a CDN.
 IMAGE_HEADERS = {"Cache-Control": "private, max-age=3600"}
+ENTRIES = 10  # of the history at a time
 
 router = APIRouter(
     prefix="/api/claims/{claim_id}", tags=["claims"], dependencies=[Depends(current_user)]
@@ -110,10 +111,15 @@ async def restore(claim_id: UUID, runtime: RuntimeDep, user: CurrentUser) -> Non
 
 
 @router.get("/audit")
-async def history(claim_id: UUID, runtime: RuntimeDep) -> list[AuditEntry]:
+async def history(claim_id: UUID, runtime: RuntimeDep, before: int | None = None) -> History:
+    """What happened to the claim, the latest first, a few entries at a time. `before` is the id of
+    the last one that is already there."""
     async with runtime.pool.connection() as conn:
-        events = await claim_events(conn, claim_id)
-    return [AuditEntry.model_validate(event) for event in events]
+        events = await claim_events(conn, claim_id, before=before, limit=ENTRIES + 1)
+    return History(
+        entries=[AuditEntry.model_validate(event) for event in events[:ENTRIES]],
+        has_earlier=len(events) > ENTRIES,
+    )
 
 
 @router.get(

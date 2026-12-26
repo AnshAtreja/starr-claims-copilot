@@ -13,6 +13,7 @@ from psycopg import AsyncConnection
 from psycopg.types.json import Jsonb
 
 from claims_core.decision import Outcome
+from claims_infra.db.access_log import log_look
 from claims_infra.db.audit import append_event
 from claims_infra.queue import enqueue, requeue
 
@@ -184,7 +185,7 @@ async def save_outcome(
     network: tuple[bool | None, NetworkFrom | None],
 ) -> None:
     """Resolved facts, the draft and the eval hook result, then `ready`, with an audit event that
-    names the adjudication behind the draft decision (none when no ruleset could be chosen)."""
+    names the adjudication behind the draft and the rules it used (none if no ruleset fits)."""
     async with conn.transaction():
         await conn.execute(
             "update claims set facts = %s, result = %s, draft_decision = %s, draft_payable = %s,"
@@ -197,10 +198,19 @@ async def save_outcome(
         await append_event(
             conn, actor="system:worker", event_type="draft_decision",
             payload={"decision": result["decision"], "payable_amount": result["payable_amount"],
-                     "fraud_flags": result["fraud_flags"],
-                     "adjudication_id": str(adjudication_id) if adjudication_id else None},
+                     "fraud_flags": result["fraud_flags"], "claim_type": result.get("claim_type"),
+                     "network": network[0], **await _worked_out_by(conn, adjudication_id)},
             claim_id=claim_id,
         )  # fmt: skip
+
+
+async def _worked_out_by(conn: Conn, adjudication_id: UUID | None) -> dict[str, Any]:
+    cursor = await conn.execute(
+        "select id::text as adjudication_id, ruleset_version, terms_version, clauses"
+        " from adjudications where id = %s",
+        (adjudication_id,),
+    )
+    return await cursor.fetchone() or {"adjudication_id": None}
 
 
 async def record_stage(
@@ -221,25 +231,18 @@ async def record_stage(
 
 
 async def open_claim(conn: Conn, claim_id: UUID, *, user_id: UUID, actor: str) -> None:
-    """Somebody opened the claim. If it was waiting for a decision, it is now in review with them.
-    The audit log says who has seen a claim: once per person in twelve hours, not at every look."""
+    """Somebody looks at the claim. If it was waiting for a decision, it is in review with them."""
     async with conn.transaction():
         cursor = await conn.execute(
             "update claims set status = 'in_review', reviewer_id = %s, review_started_at = now(),"
             " updated_at = now() where id = %s and status = 'ready' returning id",
             (user_id, claim_id),
         )
-        started = await cursor.fetchone() is not None
-        cursor = await conn.execute(
-            "select 1 from audit_events where claim_id = %s and actor = %s"
-            " and event_type = 'claim_opened' and at > now() - interval '12 hours'",
-            (claim_id, actor),
-        )
-        if started or await cursor.fetchone() is None:
+        if await cursor.fetchone() is not None:
             await append_event(
-                conn, actor=actor, event_type="claim_opened", claim_id=claim_id,
-                payload={"review_started": started},
-            )  # fmt: skip
+                conn, actor=actor, event_type="review_started", claim_id=claim_id, payload={}
+            )
+        await log_look(conn, user_id, claim_id)
 
 
 async def work_out_again(

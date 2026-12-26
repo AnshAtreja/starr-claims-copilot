@@ -1,4 +1,5 @@
-"""Hash-chained, append-only audit log (AGENTS.md rule 7).
+"""Hash-chained, append-only audit log (AGENTS.md rule 7): what was decided or changed, by whom.
+Nothing leaves it again, so what is neither has its own table (ADR-0023).
 
 Each event stores the hash of the previous one, so changing or deleting any past event breaks
 every hash after it; the database also refuses UPDATE, DELETE and TRUNCATE outright. Events are
@@ -80,12 +81,19 @@ class AuditEvent:
     intact: bool  # what is stored still gives this hash
 
 
-async def claim_events(conn: AsyncConnection[dict[str, Any]], claim_id: UUID) -> list[AuditEvent]:
-    """What happened to a claim, oldest first."""
+async def claim_events(
+    conn: AsyncConnection[dict[str, Any]],
+    claim_id: UUID,
+    *,
+    before: int | None = None,
+    limit: int | None = None,
+) -> list[AuditEvent]:
+    """What happened to a claim, the latest first: all of it, or so many before an event's id."""
     cursor = await conn.execute(
         "select e.*, u.name from audit_events e left join users u on e.actor = 'user:' || u.id"
-        " where e.claim_id = %s order by e.id",
-        (claim_id,),
+        " where e.claim_id = %(claim)s and (%(before)s::bigint is null or e.id < %(before)s)"
+        " order by e.id desc limit %(limit)s",
+        {"claim": claim_id, "before": before, "limit": limit},
     )
     return [
         AuditEvent(row["id"], row["at"], row["name"] or row["actor"], row["event_type"],

@@ -1,8 +1,8 @@
 """What officers ask about a claim, and what they were shown for it (ADR-0016).
 
 A question is a job for the worker, because only the worker can reach a model. A claim has one open
-question at a time: the next one may build on its answer. The audit log gets who asked and what
-became of it, never the words.
+question at a time: the next one may build on its answer. An answer decides and changes nothing, so
+this table is the record of it, and the audit log has no copy (ADR-0023).
 """
 
 from collections.abc import Iterable
@@ -18,7 +18,6 @@ from claims_core.chat.answer import Answer, Exchange, Proposal, Statement
 from claims_core.chat.quotes import Quote, Standing
 from claims_core.chat.sources import MOST_PAGES, Page, PassageKind
 from claims_core.chat.steps import Step
-from claims_infra.db.audit import append_event
 from claims_infra.db.users_repo import User
 from claims_infra.errors import NotAskableError
 from claims_infra.queue import enqueue
@@ -54,13 +53,8 @@ async def ask(conn: Conn, claim_id: UUID, user: User, question: str, *, per_day:
         )
         if await cursor.fetchone() is None:
             raise NotAskableError("The question before this one is still being answered.")
-        payload = {"question_id": str(question_id)}
-        await enqueue(
-            conn, ANSWER_QUESTION, {**payload, "claim_id": str(claim_id)}, max_attempts=ATTEMPTS
-        )
-        await append_event(
-            conn, actor=user.actor, event_type="question_asked", claim_id=claim_id, payload=payload
-        )
+        payload = {"question_id": str(question_id), "claim_id": str(claim_id)}
+        await enqueue(conn, ANSWER_QUESTION, payload, max_attempts=ATTEMPTS)
     return question_id
 
 
@@ -140,40 +134,23 @@ async def save_progress(
 async def save_answer(
     conn: Conn, asked: Asked, answer: Answer, proposal: Proposal, adjudication_id: UUID | None
 ) -> None:
-    said = {
-        "model": proposal.model, "prompt_version": proposal.prompt_version,
-        "verdict": answer.verdict.value, "shown": len(answer.statements),
-        "left_out": answer.left_out,
-    }  # fmt: skip
-    async with conn.transaction():
-        cursor = await conn.execute(
-            "update questions set answer = %s, so_far = default, adjudication_id = %s,"
-            " model = %s, prompt_version = %s, answered_at = now()"
-            " where id = %s and answered_at is null returning id",
-            (Jsonb(_answer_json(answer)), adjudication_id, proposal.model, proposal.prompt_version,
-             asked.id),
-        )  # fmt: skip
-        if await cursor.fetchone() is not None:  # else an earlier attempt has saved one
-            await _tell(conn, asked, "question_answered", said)
+    """Does nothing if an earlier attempt has saved one, or the officer was told that none came."""
+    await conn.execute(
+        "update questions set answer = %s, so_far = default, adjudication_id = %s,"
+        " model = %s, prompt_version = %s, answered_at = now()"
+        " where id = %s and answered_at is null",
+        (Jsonb(_answer_json(answer)), adjudication_id, proposal.model, proposal.prompt_version,
+         asked.id),
+    )  # fmt: skip
 
 
 async def give_up(conn: Conn, asked: Asked) -> None:
     """No model gave an answer: the question is closed, and the officer may ask again."""
-    async with conn.transaction():
-        cursor = await conn.execute(
-            "update questions set so_far = default, answered_at = now()"
-            " where id = %s and answered_at is null returning id",
-            (asked.id,),
-        )
-        if await cursor.fetchone() is not None:
-            await _tell(conn, asked, "question_unanswered", {})
-
-
-async def _tell(conn: Conn, asked: Asked, event_type: str, said: dict[str, Any]) -> None:
-    await append_event(
-        conn, actor="system:worker", event_type=event_type, claim_id=asked.claim_id,
-        payload={"question_id": str(asked.id), **said},
-    )  # fmt: skip
+    await conn.execute(
+        "update questions set so_far = default, answered_at = now()"
+        " where id = %s and answered_at is null",
+        (asked.id,),
+    )
 
 
 def _answer_json(answer: Answer) -> dict[str, Any]:

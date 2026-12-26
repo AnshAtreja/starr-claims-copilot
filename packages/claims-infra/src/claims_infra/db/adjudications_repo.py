@@ -1,5 +1,5 @@
 """Saves adjudications (ARCHITECTURE section 7). The same claim, inputs and rule versions upsert
-the same row, so a retried job never duplicates one; each new adjudication is audited once."""
+the same row, so a retried job never duplicates one. The draft's audit event names the row."""
 
 from collections.abc import Sequence
 from typing import Any
@@ -11,7 +11,6 @@ from psycopg.types.json import Jsonb
 from claims_core.adjudication import Adjudication, ClaimInput, LineResult
 from claims_core.decision import Outcome
 from claims_infra.db.adjudication_codec import citation_json, record_of, step_json
-from claims_infra.db.audit import append_event
 
 type Conn = AsyncConnection[dict[str, Any]]
 
@@ -45,16 +44,6 @@ async def save_adjudication(
             return await _existing(conn, claim_id, record.inputs_sha256, adjudication)
         adjudication_id = UUID(str(row["id"]))
         await _insert_lines(conn, adjudication_id, record.lines, page_ids)
-        await append_event(
-            conn, actor="system:worker", event_type="adjudicated",
-            payload={"adjudication_id": str(adjudication_id),
-                     "ruleset_version": adjudication.ruleset_version,
-                     "terms_version": adjudication.terms_version,
-                     "decision": outcome.decision.value, "payable": str(outcome.payable),
-                     "clauses": list(outcome.clauses), "claim_type": outcome.claim_type.value,
-                     "network": inputs.network},
-            claim_id=claim_id,
-        )  # fmt: skip
     return adjudication_id
 
 

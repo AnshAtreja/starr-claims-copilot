@@ -18,7 +18,6 @@ from claims_core.contract import Decision, DocType
 from claims_core.decision import Outcome
 from claims_core.ocr import Box, OcrPage
 from claims_core.review import Role
-from claims_infra.db.audit import claim_events, verify_chain
 from claims_infra.db.claims_repo import NewClaim, NewFile, create_claim, get_files, save_outcome
 from claims_infra.db.pages_repo import NewPage, insert_pages
 from claims_infra.db.pool import Pool
@@ -107,15 +106,15 @@ def test_a_question_goes_to_the_worker_and_is_answered_once(db: PoolFactory) -> 
                 {"words": "Length of stay: 6 days.", "compare": False, "clause_id": None,
                  "page": None},
             ]  # fmt: skip
-            events = [e for e in await claim_events(conn, claim_id) if "question" in e.event_type]
-            assert [(e.actor, e.event_type) for e in events] == [
-                ("Asha", "question_asked"), ("system:worker", "question_answered"),
+            cursor = await conn.execute(
+                "select u.name, q.model, q.prompt_version, q.answer ->> 'verdict' as verdict,"
+                " q.answer -> 'left_out' as left_out"
+                " from questions q join users u on u.id = q.asked_by"
+            )
+            assert await cursor.fetchall() == [
+                {"name": "Asha", "model": "fake:model", "prompt_version": "chat-v1",
+                 "verdict": "partly", "left_out": 1},
             ]  # fmt: skip
-            assert events[1].payload == {
-                "question_id": str(question_id), "model": "fake:model", "prompt_version": "chat-v1",
-                "verdict": "partly", "shown": 1, "left_out": 1,
-            }  # fmt: skip
-            assert await verify_chain(conn) is None
 
     asyncio.run(scenario())
 
@@ -141,9 +140,7 @@ def test_when_a_question_is_refused_the_officer_is_told_why(db: PoolFactory) -> 
 
             await conn.execute("update questions set asked_at = asked_at - interval '1 day'")
             assert await asked_lately(conn, asha.id) == 0
-            row = await (await conn.execute(
-                "select count(*) as n from audit_events where event_type = 'question_asked'"
-            )).fetchone()  # fmt: skip
+            row = await (await conn.execute("select count(*) as n from questions")).fetchone()
             assert row == {"n": 2}  # a refused question leaves nothing behind
 
     asyncio.run(scenario())
@@ -183,8 +180,6 @@ def test_a_question_no_model_could_answer_is_closed_and_can_be_asked_again(db: P
             assert row["answer"] is None
             again = await ask(conn, claim_id, asha, "Why?", per_day=5)
             assert again != asked.id
-            events = [e.event_type for e in await claim_events(conn, claim_id)]
-            assert events[-3:] == ["question_asked", "question_unanswered", "question_asked"]
 
     asyncio.run(scenario())
 

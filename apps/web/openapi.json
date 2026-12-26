@@ -625,6 +625,7 @@
      "claims"
     ],
     "summary": "History",
+    "description": "What happened to the claim, the latest first, a few entries at a time. `before` is the id of\nthe last one that is already there.",
     "operationId": "history_api_claims__claim_id__audit_get",
     "parameters": [
      {
@@ -636,6 +637,22 @@
        "format": "uuid",
        "title": "Claim Id"
       }
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Before"
+      }
      }
     ],
     "responses": {
@@ -644,11 +661,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "array",
-         "items": {
-          "$ref": "#/components/schemas/AuditEntry"
-         },
-         "title": "Response History Api Claims  Claim Id  Audit Get"
+         "$ref": "#/components/schemas/History"
         }
        }
       }
@@ -2328,6 +2341,27 @@
     },
     "type": "object",
     "title": "HTTPValidationError"
+   },
+   "History": {
+    "properties": {
+     "entries": {
+      "items": {
+       "$ref": "#/components/schemas/AuditEntry"
+      },
+      "type": "array",
+      "title": "Entries"
+     },
+     "has_earlier": {
+      "type": "boolean",
+      "title": "Has Earlier"
+     }
+    },
+    "type": "object",
+    "required": [
+     "entries",
+     "has_earlier"
+    ],
+    "title": "History"
    },
    "Kind": {
     "type": "string",

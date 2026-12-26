@@ -94,7 +94,7 @@ def test_an_answer_is_kept_and_its_claim_goes_before_all_that_wait(db: PoolFacto
                 claim = await look(conn, asked)
                 assert (claim.status, claim.result) == ("received", None)  # its draft is gone
                 assert (claim.network, claim.network_from) == (False, "officer")
-                said = (await claim_events(conn, asked))[-1]
+                said = (await claim_events(conn, asked))[0]
                 assert (said.event_type, said.actor) == ("network_set", ASHA)
                 assert said.payload == {"network": False, "hospital": "City Care Hospital"}
             next_job = await JobQueue(pool, [PROCESS_CLAIM], owner="test").lease()
@@ -129,7 +129,7 @@ def test_of_the_waiting_claims_only_those_that_depend_on_it_are_worked_out_again
             again = await look(conn, same)
             # what is known about the hospital is looked up when it is worked out
             assert (again.status, again.network, again.network_from) == ("received", None, None)
-            said = (await claim_events(conn, same))[-1]
+            said = (await claim_events(conn, same))[0]
             assert (said.event_type, said.payload["on_claim"]) == ("network_set", "CLM-T1")
             assert {why: await look(conn, i) for why, i in others.items()} == before
             assert await verify_chain(conn) is None
@@ -185,6 +185,6 @@ def test_nothing_is_kept_when_the_claims_own_job_has_not_ended(db: PoolFactory) 
                 await set_network(conn, claim_id, network=False, actor=ASHA)
             assert (await look(conn, claim_id)).status == "ready"
             assert await (await conn.execute("select 1 from hospitals")).fetchall() == []
-            assert (await claim_events(conn, claim_id))[-1].event_type == "draft_decision"
+            assert (await claim_events(conn, claim_id))[0].event_type == "draft_decision"
 
     asyncio.run(scenario())

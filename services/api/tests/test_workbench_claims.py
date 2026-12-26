@@ -11,6 +11,7 @@ from psycopg.types.json import Jsonb
 
 from claims_api.main import create_app
 from claims_core.contract import Decision, FraudFlag
+from claims_infra.db.audit import append_event
 from claims_infra.db.read_again import BadFile, fail_claim
 from claims_infra.errors import FileProblem
 from claims_infra.settings import Settings
@@ -99,9 +100,34 @@ def test_uploaded_files_become_a_claim_in_the_officers_name(workbench: Any) -> N
     ]
     assert names == ["bill.pdf", "card.pdf"]
     history = workbench.client.get(f"/api/claims/{first.json()['id']}/audit").json()
-    assert [(e["event_type"], e["actor"], e["intact"]) for e in history] == [
+    assert [(e["event_type"], e["actor"], e["intact"]) for e in history["entries"]] == [
         ("claim_received", "Asha Bhide", True)
     ]
+    assert history["has_earlier"] is False
+
+
+def test_a_long_history_comes_in_parts_the_latest_first(workbench: Any) -> None:
+    claim_id = workbench.claim()  # leaves two entries
+    path = f"/api/claims/{claim_id}/audit"
+
+    async def add_entries(conn: Any) -> None:
+        for n in range(10):
+            await append_event(
+                conn, actor="system:test", event_type="test", payload={"n": n}, claim_id=claim_id
+            )
+
+    workbench.run(add_entries)
+    assert workbench.client.get(path).status_code == 401
+    workbench.sign_in()
+    latest = workbench.client.get(path).json()
+    assert [entry["payload"]["n"] for entry in latest["entries"]] == list(reversed(range(10)))
+    assert latest["has_earlier"] is True
+    last = latest["entries"][-1]["id"]
+    earlier = workbench.client.get(path, params={"before": last}).json()
+    assert [entry["event_type"] for entry in earlier["entries"]] == [
+        "draft_decision", "claim_received",
+    ]  # fmt: skip
+    assert earlier["has_earlier"] is False
 
 
 def test_spaces_around_an_id_are_dropped_and_spaces_alone_are_no_id(workbench: Any) -> None:
@@ -184,9 +210,9 @@ def test_a_failed_claim_is_processed_again_on_request(workbench: Any) -> None:
     failed = workbench.client.get(f"/api/claims/{claim_id}")
     assert failed.json()["bad_file"] == {"name": "bill.pdf", "problem": "locked"}
     assert "Failed to load" not in failed.text
-    history = workbench.client.get(f"/api/claims/{claim_id}/audit").json()
-    assert history[-1]["event_type"] == "processing_failed"
-    assert (history[-1]["payload"], history[-1]["intact"]) == ({"problem": "locked"}, True)
+    last = workbench.client.get(f"/api/claims/{claim_id}/audit").json()["entries"][0]
+    assert last["event_type"] == "processing_failed"
+    assert (last["payload"], last["intact"]) == ({"problem": "locked"}, True)
     assert workbench.client.post(retry).status_code == 204
     claim = workbench.client.get(f"/api/claims/{claim_id}").json()
     assert (claim["status"], claim["bad_file"]) == ("received", None)
@@ -207,7 +233,7 @@ def test_the_officer_says_whether_the_hospital_is_in_the_network(workbench: Any)
     claim = workbench.client.get(f"/api/claims/{claim_id}").json()
     assert (claim["status"], claim["draft"]) == ("received", None)  # until it is worked out again
     assert (claim["network"], claim["network_from"]) == (False, "officer")
-    event = workbench.client.get(f"/api/claims/{claim_id}/audit").json()[-1]
+    event = workbench.client.get(f"/api/claims/{claim_id}/audit").json()["entries"][0]
     assert (event["event_type"], event["actor"]) == ("network_set", "Asha Bhide")
     assert workbench.client.put(answer, json={"network": True}).status_code == 409
 
@@ -251,9 +277,9 @@ def test_a_deleted_claim_leaves_the_lists_but_nothing_is_erased(workbench: Any) 
 
     assert client.post(f"{path}/restore").status_code == 204
     assert (listed("open"), listed("deleted")) == (["CLM-T1"], [])
-    events = client.get(f"{path}/audit").json()
-    assert [event["event_type"] for event in events][-2:] == ["claim_deleted", "claim_restored"]
-    assert events[-2]["payload"] == {"reason": "Uploaded twice", "status": "ready"}
+    events = client.get(f"{path}/audit").json()["entries"]
+    assert [event["event_type"] for event in events][:2] == ["claim_restored", "claim_deleted"]
+    assert events[1]["payload"] == {"reason": "Uploaded twice", "status": "ready"}
     assert all(event["intact"] for event in events)
 
 

@@ -2,7 +2,8 @@
 
 A session is a random token: the browser keeps it in a cookie, and the database keeps only its
 hash. Signing out deletes the row, so the token is worthless at once (ADR-0011). So do blocking
-somebody and giving them a new password. Every change of an account is in the audit log.
+somebody and giving them a new password. Every change of an account is in the audit log, and who
+signed in is in the access log.
 """
 
 import hashlib
@@ -15,6 +16,7 @@ from uuid import UUID, uuid4
 from psycopg import AsyncConnection
 
 from claims_core.review import Role
+from claims_infra.db.access_log import log_session
 from claims_infra.db.audit import append_event
 from claims_infra.passwords import hash_password
 
@@ -117,7 +119,7 @@ async def sign_in(conn: Conn, user: User, *, lifetime: timedelta) -> str:
             "insert into sessions (token_sha256, user_id, expires_at) values (%s, %s, now() + %s)",
             (_digest(token), user.id, lifetime),
         )
-        await append_event(conn, actor=user.actor, event_type="signed_in", payload={})
+        await log_session(conn, user.id, "signed_in")
     return token
 
 
@@ -134,7 +136,7 @@ async def signed_in(conn: Conn, token: str) -> User | None:
 async def sign_out(conn: Conn, user: User, token: str) -> None:
     async with conn.transaction():
         await conn.execute("delete from sessions where token_sha256 = %s", (_digest(token),))
-        await append_event(conn, actor=user.actor, event_type="signed_out", payload={})
+        await log_session(conn, user.id, "signed_out")
 
 
 def _known_as(username: str) -> str:

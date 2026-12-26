@@ -79,18 +79,40 @@ def test_opening_a_waiting_claim_puts_it_in_review_with_the_first_officer(db) ->
                 await opened(conn, claim_id, user)
             (row,), _ = await list_claims(conn, QueueFilter(), limit=9, offset=0)
             assert (row.status, row.reviewer) == ("in_review", "Asha")
-            events = [
-                (e.event_type, e.actor, e.payload) for e in await claim_events(conn, claim_id)
-            ]
-            assert events[-2:] == [  # one entry each, although Asha looked twice
-                ("claim_opened", "Asha", {"review_started": True}),
-                ("claim_opened", "Kiran", {"review_started": False}),
-            ]
+            events = [(e.event_type, e.actor) for e in await claim_events(conn, claim_id)]
+            assert events == [
+                ("review_started", "Asha"), ("draft_decision", "system:worker"),
+                ("claim_received", "system:seed"),
+            ]  # fmt: skip
 
     asyncio.run(scenario())
 
 
-def test_opening_a_decided_claim_changes_nothing_but_is_recorded(db) -> None:
+async def looks(conn: Any) -> list[tuple[str, str]]:
+    cursor = await conn.execute(
+        "select u.name, c.external_id from access_log a join users u on u.id = a.user_id"
+        " join claims c on c.id = a.claim_id where a.event = 'claim_opened' order by a.id"
+    )
+    return [(row["name"], row["external_id"]) for row in await cursor.fetchall()]
+
+
+def test_who_has_seen_a_claim_can_be_said_afterwards(db) -> None:
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as conn:
+            asha, kiran = await person(conn, "asha"), await person(conn, "kiran")
+            first, second = await drafted(conn, "CLM-T1"), await drafted(conn, "CLM-T2")
+            for claim_id, user in ((first, asha), (first, asha), (first, kiran), (second, asha)):
+                await opened(conn, claim_id, user)
+            seen = [("Asha", "CLM-T1"), ("Kiran", "CLM-T1"), ("Asha", "CLM-T2")]
+            assert await looks(conn) == seen  # once each, although Asha looked twice
+            await conn.execute("update access_log set at = at - interval '12 hours'")
+            await opened(conn, first, asha)
+            assert await looks(conn) == [*seen, ("Asha", "CLM-T1")]
+
+    asyncio.run(scenario())
+
+
+def test_opening_a_decided_claim_changes_nothing(db) -> None:
     async def scenario() -> None:
         async with db() as pool, pool.connection() as conn:
             asha, claim_id = await person(conn, "asha"), await drafted(conn, "CLM-T1")
@@ -99,7 +121,8 @@ def test_opening_a_decided_claim_changes_nothing_but_is_recorded(db) -> None:
             claim = await get_claim(conn, claim_id)
             assert claim is not None
             assert claim.status == "synced"
-            assert (await claim_events(conn, claim_id))[-1].event_type == "claim_opened"
+            assert (await claim_events(conn, claim_id))[0].event_type == "draft_decision"
+            assert await looks(conn) == [("Asha", "CLM-T1")]
 
     asyncio.run(scenario())
 
@@ -123,7 +146,7 @@ def test_the_next_claim_is_the_longest_wait_that_nobody_has_opened(db) -> None:
             assert [(row.status, row.reviewer) for row in rows] == [
                 ("in_review", "Asha"), ("in_review", "Kiran"), ("in_review", "Kiran"),
             ]  # fmt: skip
-            assert (await claim_events(conn, first))[-1].event_type == "claim_opened"
+            assert (await claim_events(conn, first))[0].event_type == "review_started"
 
     asyncio.run(scenario())
 
@@ -327,7 +350,7 @@ def test_a_failed_claim_can_be_processed_again_and_only_a_failed_one(db) -> None
                 assert (claim.status, claim.error) == ("received", None)
                 (row,) = await (await conn.execute("select bad_file from claims")).fetchall()
                 assert row["bad_file"] is None
-                failed, again = (await claim_events(conn, claim_id))[-2:]
+                again, failed = (await claim_events(conn, claim_id))[:2]
                 assert (failed.event_type, failed.payload["problem"]) == (
                     "processing_failed", "damaged",
                 )  # fmt: skip
@@ -380,7 +403,7 @@ def test_a_claim_is_read_again_only_where_a_model_was_missing(db) -> None:
                 assert [tuple(page.values()) for page in pages] == [
                     ("bill", "rules", "ocr"), ("bill", "rules", None), (None, None, None),
                 ]  # fmt: skip
-                assert (await claim_events(conn, claim_id))[-1].event_type == "retry_requested"
+                assert (await claim_events(conn, claim_id))[0].event_type == "retry_requested"
             leased = [await queue.lease(), await queue.lease()]
             assert [job.payload["claim_id"] for job in leased if job] == [str(claim_id), str(other)]
 
@@ -467,7 +490,7 @@ def test_an_event_that_was_changed_shows_it(db) -> None:
                 " where event_type = 'draft_decision'"
             )
             await conn.execute("alter table audit_events enable trigger audit_events_no_update")
-            assert [e.intact for e in await claim_events(conn, claim_id)] == [True, False]
+            assert [e.intact for e in await claim_events(conn, claim_id)] == [False, True]
             assert await verify_chain(conn) is not None
 
     asyncio.run(scenario())

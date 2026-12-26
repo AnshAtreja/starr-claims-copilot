@@ -22,7 +22,7 @@ ones.
 | Metric | Baseline | Pilot target | Source |
 |---|---|---|---|
 | Turnaround (last document received → decision) | 4 days (brief) | Median under 1 working day for pilot claims | Metrics page, beside the 4 days allowed |
-| Officer handling time per claim | Measured in week 1 | −50% by the end of stage 2; at least −40% to go on to stage 3 | Audit trail: from `claim_opened` to `decided`, worked out once a week for the pilot review |
+| Officer handling time per claim | Measured in week 1 | −50% by the end of stage 2; at least −40% to go on to stage 3 | Audit trail: from `review_started` to `decided`, worked out once a week for the pilot review |
 | Decision agreement (copilot draft vs final decision) | n/a | ≥ 90% in shadow, ≥ 95% to enter stage 3 | Metrics page: drafts kept |
 | Payable accuracy | n/a | Within ₹1 on ≥ 90% of claims where the decision agrees | Evals + officer outcomes |
 | Field accuracy (F1) | n/a | ≥ 0.95 printed documents, ≥ 0.85 handwriting | Evals |
@@ -46,7 +46,7 @@ gaps; core double-postings.
 | Scope changes mid-pilot | High | Medium | Rules as versioned configuration; evals as the regression net; change log per release |
 | Automation bias (officers rubber-stamp drafts) | Medium | High | Flags demand an explicit acknowledgement; random QA sampling; override reasons reviewed weekly |
 | Officer distrust or low adoption | Medium | High | Every number explainable on screen; champions among the pilot officers; weekly feedback loop |
-| Data residency or privacy breach | Low | Very high | India hosting; residency guard in the LLM gateway; PII-free logs; encryption at rest; access audit |
+| Data residency or privacy breach | Low | Very high | India hosting; residency guard in the LLM gateway; PII-free logs; encryption at rest; a log of who looked at which claim |
 | Prompt injection inside a document | Low | Medium | Every prompt marks document text as data, and no model computes an amount or picks a decision. What remains is a wrong reading or category for that claim: OCR reads every page too, a test bill line that gives orders goes to an officer (`make eval-wording`), and in the pilot an officer approves every draft. In the chat, each sentence stands beside the words it rests on, and an answer changes nothing (ADR-0016) |
 | Model or vendor change shifts behaviour | Medium | Medium | Pinned model ids; evals gate every model or prompt change |
 

@@ -25,6 +25,7 @@ from claims_infra.db.adjudication_codec import (
     signal_json,
 )
 from claims_infra.db.adjudications_repo import save_adjudication
+from claims_infra.db.audit import claim_events
 from claims_infra.db.claim_view import load_claim_record
 from claims_infra.db.claims_repo import NewClaim, NewFile, create_claim, get_files, save_outcome
 from claims_infra.db.pages_repo import NewPage, insert_pages
@@ -114,10 +115,6 @@ def test_a_retry_saves_one_adjudication_and_audits_it_once(db: PoolFactory) -> N
             assert [s["rule_id"] for s in lines[1]["steps"]] == [
                 "ROOM_RENT_PROPORTIONATE", "ROUNDING",
             ]  # fmt: skip
-            cursor = await conn.execute(
-                "select count(*) as n from audit_events where event_type = 'adjudicated'"
-            )
-            assert await cursor.fetchone() == {"n": 2}  # one per distinct adjudication
 
     asyncio.run(scenario())
 
@@ -142,9 +139,17 @@ def test_a_stored_adjudication_comes_back_as_it_was(db: PoolFactory) -> None:
             )
             await save_outcome(
                 conn, claim_id, facts={"fields": {}}, draft=outcome, network=(None, None),
-                result={"decision": "partial", "payable_amount": 1, "fraud_flags": []},
+                result={"decision": "partial", "payable_amount": 1, "fraud_flags": [],
+                        "claim_type": "inpatient"},
                 adjudication_id=adjudication_id,
             )  # fmt: skip
+            assert (await claim_events(conn, claim_id))[0].payload == {
+                "decision": "partial", "payable_amount": 1, "fraud_flags": [],
+                "claim_type": "inpatient", "network": None,
+                "adjudication_id": str(adjudication_id),
+                "ruleset_version": result.ruleset_version, "terms_version": result.terms_version,
+                "clauses": list(outcome.clauses),
+            }  # fmt: skip
             record = await load_claim_record(conn, claim_id)
             assert record is not None
             assert record.adjudication is not None

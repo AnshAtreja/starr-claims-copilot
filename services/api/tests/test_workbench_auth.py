@@ -55,8 +55,8 @@ def test_after_signing_out_the_old_cookie_is_worthless(workbench: Any) -> None:
     assert response.headers["clear-site-data"] == '"cache"'
     workbench.client.cookies.set(auth.COOKIE, stolen, domain="claims.example", path="/api")
     assert workbench.client.get("/api/session").status_code == 401
-    events = [row["event_type"] for row in workbench.rows("select * from audit_events order by id")]
-    assert events[-2:] == ["signed_in", "signed_out"]
+    entries = [row["event"] for row in workbench.rows("select event from access_log order by id")]
+    assert entries == ["signed_in", "signed_out"]
 
 
 def test_guessing_a_password_is_slowed_down_for_that_name_only() -> None:
