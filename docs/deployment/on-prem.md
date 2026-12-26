@@ -95,6 +95,30 @@ what has to be settled first for real claims.
 - **Accounts:** there is no admin screen. Whoever may run commands on the server may add people, and
   every change is in the audit log (ADR-0013). Your own sign-in can take over later.
 
+## When an officer needs your help
+
+The page tells an officer what they can do themselves, for example ask for a new copy of a damaged file. The
+program's own error is not on the page. It is here:
+
+| The officer reads | Where the cause is | After it is fixed |
+|---|---|---|
+| "Something went wrong while this claim was being read" | the claim's error (first command below) | The officer presses "Read it again" |
+| "The core system did not take it, and we have stopped trying" | the claim's error, and `./starr logs core-sync` | Nothing to do: the comparison at 01:30 sends the last week's decisions that the core does not have. The second command does it at once |
+| "The AI service did not answer" | how the last calls ended (third command). Often it is the key, or the spending limit at the provider | Officers can have the claims read again that were read without it |
+| "The server does not answer" | `./starr status` | The page fills itself in |
+
+```bash
+docker compose --env-file settings.env exec db psql --username starr --command "select created_at, status, error from claims where external_id = 'CLM-1042'"
+```
+
+```bash
+docker compose --env-file settings.env exec reconcile python -m claims_worker.reconcile
+```
+
+```bash
+docker compose --env-file settings.env exec db psql --username starr --command "select created_at, task, model, outcome, detail from llm_calls order by id desc limit 10"
+```
+
 ## How it is protected
 
 - Only the web server can be reached, on ports 80 and 443. Close all others in your firewall.

@@ -39,6 +39,11 @@ async function read(request: Request): Promise<unknown> {
 
 export const done = new Response(null, { status: 204 });
 
+/** The request goes out and nothing comes back. */
+export const outOfReach = (): never => {
+  throw new TypeError("Failed to fetch");
+};
+
 export function refuse(status: number, detail: string | Record<string, string>): Response {
   const problems = (fields: Record<string, string>) =>
     Object.entries(fields).map(([field, msg]) => ({ loc: ["body", field], msg }));

@@ -65,8 +65,9 @@ async def load_claim_record(conn: Conn, claim_id: UUID) -> ClaimRecord | None:
         ),
         await _one(
             conn,
-            "select d.*, u.name as decided_by from decisions d"
-            " left join users u on d.actor = 'user:' || u.id"
+            "select d.*, u.name as decided_by, coalesce(j.status = 'dead', false) as given_up"
+            " from decisions d left join users u on d.actor = 'user:' || u.id"
+            " left join jobs j on j.idempotency_key = 'push:' || d.id"
             " where d.external_id = %s and not d.superseded",
             claim["external_id"],
         ),

@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect } from "react";
 import { QUEUE } from "@/features/queue/api/queue";
 import { api, send } from "@/lib/api";
+import { refetch } from "@/lib/refetch";
 import type { Claim } from "../types";
 
 export const claimKey = (id: string) => ["claim", id];
@@ -57,7 +58,7 @@ export function useNetworkAnswer(id: string) {
   return useMutation({
     mutationFn: (network: boolean) =>
       send(api.PUT("/api/claims/{claim_id}/network", { ...path(id), body: { network } })),
-    onSettled: () => client.invalidateQueries({ queryKey: claimKey(id) }),
+    onSettled: refetch(client, claimKey(id)),
   });
 }
 
@@ -65,6 +66,6 @@ export function useRetry(id: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => send(api.POST("/api/claims/{claim_id}/retry", path(id))),
-    onSettled: () => client.invalidateQueries({ queryKey: claimKey(id) }),
+    onSettled: refetch(client, claimKey(id)),
   });
 }

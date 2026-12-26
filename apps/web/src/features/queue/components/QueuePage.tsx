@@ -1,28 +1,29 @@
+import { CouldNotLoad } from "@/components/CouldNotLoad";
 import { Loading } from "@/components/Loading";
-import { Notice } from "@/components/Notice";
 import { Segmented } from "@/components/Segmented";
 import { Card } from "@/components/ui/card";
-import { useQueue, type View } from "../api/queue";
+import { useQueue } from "../api/queue";
+import { usePageSize } from "../hooks/usePageSize";
 import { useQueueFilter } from "../hooks/useQueueFilter";
+import { VIEW_NAMES, VIEWS } from "../views";
 import { EmptyQueue } from "./EmptyQueue";
 import { Pager } from "./Pager";
 import { QueueFilters } from "./QueueFilters";
+import { QueueSkeleton } from "./QueueSkeleton";
 import { QueueTable } from "./QueueTable";
-
-const VIEWS: { view: View; name: string }[] = [
-  { view: "open", name: "To decide" },
-  { view: "processing", name: "Being read" },
-  { view: "decided", name: "Decided" },
-];
 
 export function QueuePage() {
   const { filter, change, isNarrowed } = useQueueFilter();
-  const queue = useQueue(filter);
-  const views = VIEWS.map(({ view, name }) => ({
+  const [pageSize, setPageSize] = usePageSize();
+  const queue = useQueue(filter, pageSize);
+  // Until the next list is there the last one stays, but never under the columns of another view.
+  const list = queue.data?.view === filter.view ? queue.data : undefined;
+  const counts = queue.data?.counts;
+  const views = VIEWS.map((view) => ({
     value: view,
     name: (
       <>
-        {name} <span className="money font-normal">{queue.data?.counts[view] ?? ""}</span>
+        {VIEW_NAMES[view]} <span className="money font-normal">{counts?.[view] ?? ""}</span>
       </>
     ),
   }));
@@ -39,24 +40,39 @@ export function QueuePage() {
         />
         <QueueFilters filter={filter} onChange={change} />
       </div>
-      {queue.isError && <Notice tone="problem">{queue.error.message}</Notice>}
-      {queue.isPending && <Loading what="the queue" />}
-      {queue.data && (
+      {queue.isError && (
+        <CouldNotLoad
+          what="The queue"
+          why={queue.error.message}
+          isTrying={queue.isFetching}
+          onRetry={queue.refetch}
+        />
+      )}
+      {!list && !queue.isError && (
+        <Loading what="the queue">
+          <QueueSkeleton rows={10} />
+        </Loading>
+      )}
+      {list && (
         <Card className="gap-0 py-0" aria-busy={queue.isPlaceholderData}>
-          {queue.data.items.length === 0 ? (
+          {list.items.length === 0 ? (
             <EmptyQueue
               view={filter.view}
               isNarrowed={isNarrowed}
               onWiden={() => change({ search: "", draft: null, flagged: false })}
             />
           ) : (
-            <QueueTable view={filter.view} items={queue.data.items} />
+            <QueueTable view={filter.view} items={list.items} />
           )}
           <Pager
             page={filter.page}
-            pageSize={queue.data.page_size}
-            total={queue.data.total}
+            pageSize={pageSize}
+            total={list.total}
             onTurn={(page) => change({ page })}
+            onResize={(size, page) => {
+              setPageSize(size);
+              change({ page });
+            }}
           />
         </Card>
       )}

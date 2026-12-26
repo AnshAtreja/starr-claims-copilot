@@ -1,7 +1,9 @@
 import { HistoryIcon, ShieldAlertIcon, ShieldCheckIcon } from "lucide-react";
+import { CouldNotLoad } from "@/components/CouldNotLoad";
 import { IconText } from "@/components/IconText";
 import { Loading } from "@/components/Loading";
 import { Section } from "@/components/Section";
+import { LinesSkeleton } from "@/components/Skeletons";
 import { moment } from "@/lib/format";
 import { useHistory } from "../api/claim";
 import { auditIcon } from "../auditIcons";
@@ -13,8 +15,27 @@ const HEAD = { title: "History", icon: HistoryIcon, colour: "text-violet" };
 /** The claim's audit trail. Entries are never edited, and one that was would show here. */
 export function History({ claim }: { claim: Claim }) {
   const history = useHistory(claim);
-  if (history.isError) return <Section {...HEAD}>{history.error.message}</Section>;
-  if (history.isPending) return <Loading what="the history" />;
+  if (history.isError) {
+    return (
+      <Section {...HEAD}>
+        <CouldNotLoad
+          what="The history"
+          why={history.error.message}
+          isTrying={history.isFetching}
+          onRetry={history.refetch}
+        />
+      </Section>
+    );
+  }
+  if (history.isPending) {
+    return (
+      <Section {...HEAD}>
+        <Loading what="the history">
+          <LinesSkeleton lines={4} />
+        </Loading>
+      </Section>
+    );
+  }
   const intact = history.data.every((entry) => entry.intact);
   return (
     <Section {...HEAD}>

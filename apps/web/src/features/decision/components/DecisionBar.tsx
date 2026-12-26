@@ -1,42 +1,56 @@
-import { useEffect } from "react";
+import { cn } from "cn";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/Notice";
+import { Unfold } from "@/components/Unfold";
 import type { DraftedClaim } from "@/features/claim/types";
+import { useFocusRefused } from "@/lib/useFocusRefused";
 import type { DecisionForm as Form } from "../hooks/useDecisionForm";
 import { doIt } from "../words";
 import { DecidedNote } from "./DecidedNote";
 import { DecisionForm } from "./DecisionForm";
 
-/** Always at the foot of the claim: accept the draft, decide otherwise, or see what was decided. */
-export function DecisionBar({ claim, form }: { claim: DraftedClaim; form: Form }) {
+interface Props {
+  claim: DraftedClaim;
+  form: Form;
+  aside: ReactNode; // what else can be done here, at the end of the buttons
+  className: string;
+}
+
+/** Accept the draft, decide otherwise, or see what was decided. */
+export function DecisionBar({ claim, form, aside, className }: Props) {
   const { draft, decision } = claim;
   const problem = form.error && notBesideAControl(form);
-
-  useEffect(() => {
-    if (form.error) document.querySelector<HTMLElement>("main [aria-invalid=true]")?.focus();
-  }, [form.error]);
+  useFocusRefused(form.error);
 
   return (
     <section
       aria-label="Decision"
-      className="sticky bottom-0 z-10 -mx-4 mt-auto -mb-4 bg-linear-to-t from-background from-70% to-transparent px-4 pb-4 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6"
+      className={cn(
+        "@container grid max-h-[80dvh] shrink-0 gap-3 overflow-y-auto rounded-xl border bg-popover p-3 shadow-lg sm:p-4",
+        className,
+      )}
     >
-      <div className="grid max-h-[80dvh] gap-3 overflow-y-auto rounded-xl border bg-popover p-4 shadow-lg">
-        {problem && <Notice tone="problem">{problem}</Notice>}
-        {form.isOpen ? (
-          <DecisionForm form={form} />
-        ) : decision ? (
-          <DecidedNote claim={claim} decision={decision} onChange={form.open} />
-        ) : (
-          <div className="flex flex-wrap items-center gap-3">
-            <Button busy={form.isSending} onClick={form.acceptDraft}>
-              {doIt(form.drafted.action, draft.payable)}
-            </Button>
-            <Button variant="outline" disabled={form.isSending} onClick={form.open}>
-              Decide otherwise
-            </Button>
-          </div>
-        )}
+      {problem && <Notice tone="problem">{problem}</Notice>}
+      <div>
+        <Unfold isOpen={form.isOpen}>
+          <DecisionForm claim={claim} form={form} aside={aside} />
+        </Unfold>
+        <Unfold isOpen={!form.isOpen}>
+          {decision ? (
+            <DecidedNote claim={claim} decision={decision} onChange={form.open} aside={aside} />
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button busy={form.isSending} onClick={form.acceptDraft}>
+                {doIt(form.drafted.action, draft.payable)}
+              </Button>
+              <Button variant="outline" disabled={form.isSending} onClick={form.open}>
+                Decide otherwise
+              </Button>
+              <div className="ml-auto">{aside}</div>
+            </div>
+          )}
+        </Unfold>
       </div>
     </section>
   );

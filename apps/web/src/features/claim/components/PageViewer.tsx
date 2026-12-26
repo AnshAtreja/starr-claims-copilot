@@ -1,7 +1,8 @@
 import { CopyIcon, type LucideIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/IconButton";
 import { IconText } from "@/components/IconText";
+import { BackToQueue } from "@/features/queue/components/BackToQueue";
 import { useSpotlight } from "../hooks/spotlight";
 import type { DraftedClaim } from "../types";
 import { PageImage } from "./PageImage";
@@ -10,8 +11,13 @@ import { PageTabs } from "./PageTabs";
 
 const ZOOMS = [1, 1.5, 2, 3];
 
+interface Props {
+  claim: DraftedClaim;
+  onFind: () => void; // somebody chose a place on a page, to see the value that was read there
+}
+
 /** The claim's papers, one at a time, turned to whatever value the officer asks about. */
-export function PageViewer({ claim }: { claim: DraftedClaim }) {
+export function PageViewer({ claim, onFind }: Props) {
   const { pageId, spot, turnTo } = useSpotlight();
   const [zoom, setZoom] = useState(1);
   const frame = useRef<HTMLDivElement>(null);
@@ -22,12 +28,20 @@ export function PageViewer({ claim }: { claim: DraftedClaim }) {
     if (frame.current && mark.current) centre(frame.current, mark.current);
   }, [spot, pageId, zoom]);
 
-  if (!page) return <p className="p-6">This claim has no pages.</p>;
+  if (!page) {
+    return (
+      <div className="grid justify-items-start gap-4 p-4">
+        <BackToQueue />
+        <p>This claim has no pages.</p>
+      </div>
+    );
+  }
   return (
     <section aria-label="Papers" className="flex h-full flex-col">
-      <div className="flex items-center justify-between gap-3 px-4 py-3">
+      <div className="flex items-center gap-1 py-3 pr-4 pl-1.5 sm:gap-2">
+        <BackToQueue />
         <PageTabs pages={claim.pages} current={page.id} onTurn={turnTo} />
-        <div role="group" aria-label="Zoom" className="flex">
+        <div role="group" aria-label="Zoom" className="ml-auto flex">
           <ZoomButton
             name="Zoom out"
             icon={ZoomOutIcon}
@@ -46,7 +60,7 @@ export function PageViewer({ claim }: { claim: DraftedClaim }) {
         ref={frame}
         className="relative min-h-0 grow overflow-auto border-t bg-secondary p-3 sm:p-5"
       >
-        <PageImage claim={claim} page={page} zoom={zoom} mark={mark} />
+        <PageImage claim={claim} page={page} zoom={zoom} mark={mark} onFind={onFind} />
       </div>
       <PageInEnglish page={page} />
       {page.copy_of && (
@@ -69,15 +83,9 @@ interface ZoomButtonProps {
 
 function ZoomButton({ name, icon: Icon, to, onZoom }: ZoomButtonProps) {
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={name}
-      disabled={!to}
-      onClick={() => to && onZoom(to)}
-    >
+    <IconButton label={name} disabled={!to} onClick={() => to && onZoom(to)}>
       <Icon />
-    </Button>
+    </IconButton>
   );
 }
 

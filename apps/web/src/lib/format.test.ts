@@ -1,10 +1,16 @@
 import { expect, test } from "vitest";
-import { day, duration, moment, rupees, sentence } from "./format";
+import { day, duration, moment, rupees, sentence, sumOfRupees } from "./format";
 
 test("amounts are grouped the Indian way, with paise only when there are any", () => {
   expect(rupees("83767.00")).toBe("₹83,767");
   expect(rupees("139300")).toBe("₹1,39,300");
   expect(rupees("1234567.5")).toBe("₹12,34,567.50");
+});
+
+test("the sum of many claims is written in crores, and below one crore to the rupee", () => {
+  expect(sumOfRupees("9999999.00")).toBe("₹99,99,999");
+  expect(sumOfRupees("19153736.00")).toBe("₹1.92 crore");
+  expect(sumOfRupees("3987654321")).toBe("₹399 crore");
 });
 
 test("a date stays the same day wherever the browser is, and a moment is on India's clock", () => {

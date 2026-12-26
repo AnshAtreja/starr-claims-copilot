@@ -14,6 +14,13 @@ const dayFormat = new Intl.DateTimeFormat("en-IN", {
   year: "numeric",
   timeZone: "UTC",
 });
+const weekdayFormat = new Intl.DateTimeFormat("en-IN", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+const countFormat = new Intl.NumberFormat("en-IN");
 const momentFormat = new Intl.DateTimeFormat("en-IN", {
   day: "numeric",
   month: "short",
@@ -27,9 +34,28 @@ export function rupees(amount: string | number): string {
   return rupeeFormat.format(Number(amount));
 }
 
+const CRORE = 10_000_000;
+const croreFormat = new Intl.NumberFormat("en-IN", { maximumSignificantDigits: 3 });
+
+/** For the sum of many claims: ₹19,15,37,360 is ₹19.2 crore. What is less than a crore stays exact. */
+export function sumOfRupees(amount: string | number): string {
+  const sum = Number(amount);
+  return sum < CRORE ? rupees(sum) : `₹${croreFormat.format(sum / CRORE)} crore`;
+}
+
 /** "2026-11-21" is 21 Nov 2026. */
 export function day(date: string): string {
   return dayFormat.format(new Date(`${date}T00:00:00Z`));
+}
+
+/** "2026-12-24" is Thu, 24 Dec: for days that are not long ago. */
+export function weekday(date: string): string {
+  return weekdayFormat.format(new Date(`${date}T00:00:00Z`));
+}
+
+/** 38020 claims are 38,020. */
+export function count(number: number): string {
+  return countFormat.format(number);
 }
 
 /** A moment as the office's clock shows it: 22 Dec, 9:10 pm. */

@@ -19,7 +19,7 @@ export function ClaimHeader({ claim }: { claim: DraftedClaim }) {
   const elsewhere = claim.status === "in_review" && claim.reviewer !== me?.name;
   return (
     <header className="grid gap-1">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-6">
         <h1 className="text-2xl font-semibold">
           {claim.external_id} <span className="font-normal">{value("patient_name")}</span>
         </h1>

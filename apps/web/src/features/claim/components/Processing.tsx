@@ -1,11 +1,10 @@
 import { CircleCheckIcon, CircleIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/Notice";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
-import { useRetry } from "../api/claim";
+import { BackToQueue } from "@/features/queue/components/BackToQueue";
 import type { Claim } from "../types";
+import { CouldNotRead } from "./CouldNotRead";
 
 /** What the copilot does with a claim before there is a draft, in this order. */
 const STAGES = [
@@ -21,29 +20,15 @@ const STAGES = [
 ] as const;
 
 export function Processing({ claim }: { claim: Claim }) {
-  const retry = useRetry(claim.id);
   const done = STAGES.findIndex(([stage]) => stage === claim.stage) + 1;
   return (
-    <div className="mx-auto max-w-xl p-4 sm:p-6">
-      <Card>
+    <div className="mx-auto grid max-w-xl justify-items-start gap-2 p-4 sm:p-6">
+      <BackToQueue className="-ml-2.5" />
+      <Card className="w-full">
         <CardContent className="gap-5">
           <h1 className="text-2xl font-semibold">{claim.external_id}</h1>
-          {claim.status === "failed" ? (
-            <>
-              <Notice tone="problem">
-                This claim could not be read. {claim.error && `${claim.error}.`}
-              </Notice>
-              {retry.isError && <Notice tone="problem">{retry.error.message}</Notice>}
-              <Button
-                variant="outline"
-                className="self-start"
-                busy={retry.isPending}
-                onClick={() => retry.mutate()}
-              >
-                Read it again
-              </Button>
-            </>
-          ) : (
+          {claim.status === "failed" && <CouldNotRead claim={claim} />}
+          {(claim.status === "received" || claim.status === "processing") && (
             <>
               <p role="status">
                 {claim.status === "received"

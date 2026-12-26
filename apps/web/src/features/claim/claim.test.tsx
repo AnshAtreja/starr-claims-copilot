@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { openApp } from "@/test/app";
 import { ADJUDICATION, ASHA, CLAIM, DRAFT, decided, FIELD, NO_CHAT } from "@/test/data";
@@ -85,11 +85,43 @@ test("a value and a bill line in Hindi show the words they were read from", asyn
   expect(bill.getByText("Compare with the page")).toBeVisible();
 });
 
-test("what is not sure about a page stands next to the amount, once", async () => {
-  const notes = ["no model could read some pages, so their values are less sure"];
-  open({ ...CLAIM, pages: CLAIM.pages.map((page) => ({ ...page, notes })) });
+const UNANSWERED: Claim = {
+  ...CLAIM,
+  unanswered: true,
+  pages: CLAIM.pages.map((page) => ({
+    ...page,
+    notes: ["read by text recognition alone, because the AI service did not answer"],
+  })),
+};
+
+test("what is not sure about some pages stands next to the amount, once, with their names", async () => {
+  open(UNANSWERED);
   const draft = within(await screen.findByRole("region", { name: "The copilot's draft" }));
-  expect(draft.getByText(/^No model could read some pages/)).toBeVisible();
+  expect(
+    draft.getByText(
+      "Bill and ID card: read by text recognition alone, because the AI service did not answer",
+    ),
+  ).toBeVisible();
+});
+
+test("a claim that the AI service did not answer for can be read again until it is decided", async () => {
+  const { server, user } = open(UNANSWERED);
+  await user.click(await screen.findByRole("button", { name: "Read it again" }));
+  const question = within(await screen.findByRole("alertdialog")); // the draft would go
+  await user.click(question.getByRole("button", { name: "Read it again" }));
+  expect(server.sent("POST").at(-1)?.path).toBe(`${PATH}/retry`);
+  cleanup();
+  open(decided(UNANSWERED, "60000.00"));
+  await screen.findByText(/did not answer/);
+  expect(screen.queryByRole("button", { name: "Read it again" })).not.toBeInTheDocument();
+});
+
+test("a page that does not load says so and can be asked for again", async () => {
+  const { user } = open(CLAIM);
+  fireEvent.error(await screen.findByRole("img"));
+  expect(screen.getByRole("alert")).toHaveTextContent("This page could not be shown.");
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+  expect(screen.getByRole("img")).toHaveAccessibleName("Bill, page 1 of bill.png");
 });
 
 test("the type of the claim stands at its top, and the reason for it is said once", async () => {
@@ -179,16 +211,25 @@ test("opening a claim is told to the server once", async () => {
   expect(server.sent("POST").map((call) => call.path)).toEqual([`${PATH}/open`]);
 });
 
-test("a claim that could not be read can be read again", async () => {
-  const { server, user } = open({
-    ...CLAIM,
-    status: "failed",
-    error: "unreadable PDF",
-    draft: null,
-    adjudication: null,
-  });
-  await user.click(await screen.findByRole("button", { name: "Read it again" }));
+const FAILED: Claim = { ...CLAIM, status: "failed", draft: null, adjudication: null };
+
+test("a claim that failed for no fault of its files can be read again", async () => {
+  const { server, user } = open(FAILED);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong while");
+  expect(screen.queryByRole("link", { name: "Upload it again" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Read it again" }));
   expect(server.sent("POST").map((call) => call.path)).toEqual([`${PATH}/retry`]);
+});
+
+test("a claim with a file that cannot be read says which, and leads to its upload", async () => {
+  const { user } = open({ ...FAILED, bad_file: { name: "bill.pdf", problem: "locked" } });
+  const problem = await screen.findByRole("alert");
+  expect(problem).toHaveTextContent("bill.pdf is locked with a password.");
+  expect(problem).toHaveTextContent("Ask for a copy without a password");
+  expect(screen.queryByRole("button", { name: "Read it again" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("link", { name: "Upload it again" }));
+  expect(screen.getByLabelText("Claim id")).toHaveValue(CLAIM.external_id);
+  expect(screen.getByLabelText("Policy number")).toHaveValue(CLAIM.policy_number);
 });
 
 test.each([
@@ -204,5 +245,7 @@ test.each([
 test("a claim that the server will not show says why", async () => {
   pretendServer({ "GET /api/session": ASHA, [`GET ${PATH}`]: refuse(403, "Not your claim") });
   openApp(`/claims/${CLAIM.id}`);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Not your claim");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "This claim could not be loaded. Not your claim",
+  );
 });

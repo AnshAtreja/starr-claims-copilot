@@ -19,6 +19,14 @@ test("a flag is named once, however many signals raised it", () => {
   );
 });
 
+test("a claim that failed says what was wrong with a file, and never how a program put it", () => {
+  const why = "DocumentError: unreadable PDF: Failed to load document (PDFium)";
+  const failed = (problem?: string) =>
+    describe(entry("processing_failed", { error: why, problem: problem ?? null })).what;
+  expect(failed("locked")).toBe("Could not read it: a file is locked with a password");
+  expect(failed()).toBe("Could not read it");
+});
+
 test.each([
   [{ verdict: "answered", shown: 2, left_out: 0 }, "Answered it with 2 statements"],
   [

@@ -17,13 +17,13 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
       value={[value]}
       // Pressing the one that is on would turn it off, but one of them always is.
       onValueChange={([next]) => next && onChange(next)}
-      className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg bg-secondary p-1"
+      className="flex w-fit max-w-full overflow-x-auto rounded-lg bg-secondary p-1 sm:gap-1"
     >
       {options.map((option) => (
         <Toggle
           key={option.value}
           value={option.value}
-          className="flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm sm:px-3 dark:aria-pressed:bg-input/40"
+          className="flex h-8 shrink-0 items-center gap-1 rounded-md px-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm sm:px-2.5 dark:aria-pressed:bg-input/40"
         >
           {option.name}
         </Toggle>

@@ -4,13 +4,14 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from claims_core.adjudication import FindingKind, Question
 from claims_core.categories import LineCategory
 from claims_core.contract import ClaimType, Decision, DocType, FraudFlag
 from claims_core.review import Kind, ReasonCode
 from claims_infra.db.claims_repo import NetworkFrom
+from claims_infra.errors import FileProblem
 
 
 class FromRow(BaseModel):
@@ -186,7 +187,15 @@ class RecordedDecision(BaseModel):
     decided_at: datetime
     on_another_copy: bool  # made on an earlier or later submission of the same claim id
     core_reference: str | None  # null until the core has confirmed it
+    given_up: bool  # the core did not take it, and it is not sent again by itself
     delivered_at: datetime | None
+
+
+class BadFile(BaseModel):
+    """The file that a claim could not be read for."""
+
+    name: str
+    problem: FileProblem
 
 
 class ClaimDetail(BaseModel):
@@ -199,7 +208,8 @@ class ClaimDetail(BaseModel):
     status: str
     progress: int
     stage: str | None
-    error: str | None
+    bad_file: BadFile | None  # null for a claim that failed for another reason
+    unanswered: bool  # the AI service did not answer for all of it, so it can be read again
     received_at: datetime
     reviewer: str | None
     review_started_at: datetime | None
@@ -219,3 +229,9 @@ class AuditEntry(FromRow):
     payload: dict[str, object]
     hash: str
     intact: bool
+
+    @field_validator("payload")
+    @classmethod
+    def _without_the_program_error(cls, payload: dict[str, object]) -> dict[str, object]:
+        """That is for operators, who read it on the server (ADR-0019)."""
+        return {key: value for key, value in payload.items() if key != "error"}

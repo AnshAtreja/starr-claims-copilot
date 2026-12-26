@@ -11,6 +11,7 @@ import pytest
 from claims_core.contract import Decision
 from claims_core.decision import Outcome
 from claims_core.review import Kind, Role
+from claims_core.unanswered import NO_ANSWER
 from claims_infra.db.audit import claim_events, verify_chain
 from claims_infra.db.claims_repo import (
     NewClaim,
@@ -20,13 +21,14 @@ from claims_infra.db.claims_repo import (
     save_outcome,
     set_status,
 )
-from claims_infra.db.decisions_repo import NewDecision, record_decision
+from claims_infra.db.decisions_repo import NewDecision, lock_claim, record_decision
 from claims_infra.db.drafts_repo import lock_draft
 from claims_infra.db.metrics_view import measure
+from claims_infra.db.next_claim import open_next
 from claims_infra.db.queue_view import QueueFilter, View, count_claims, list_claims
-from claims_infra.db.read_again import retry_claim
+from claims_infra.db.read_again import BadFile, fail_claim, read_again, retry_claim
 from claims_infra.db.users_repo import User, add_user, find_user
-from claims_infra.errors import NotDecidableError, NotFailedError
+from claims_infra.errors import FileProblem, NotDecidableError, NotFailedError, NotWaitingError
 from claims_infra.queue import JobQueue
 from claims_infra.rulesets import load_rulebook
 
@@ -50,11 +52,18 @@ async def received(conn: Any, external_id: str) -> UUID:
 async def drafted(conn: Any, external_id: str, decision: Decision = Decision.PARTIAL,
                   payable: int = 83767, facts: dict[str, Any] | None = None) -> UUID:  # fmt: skip
     claim_id = await received(conn, external_id)
+    await drafted_as(conn, claim_id, decision, payable, facts)
+    return claim_id
+
+
+async def drafted_as(
+    conn: Any, claim_id: UUID, decision: Decision = Decision.PARTIAL, payable: int = 83767,
+    facts: dict[str, Any] | None = None,
+) -> None:  # fmt: skip
     outcome = Outcome(decision, Decimal(payable), ("Payable as per policy",), ())
     result = {"decision": decision.value, "payable_amount": payable, "fraud_flags": []}
     await save_outcome(conn, claim_id, facts=facts or {"fields": {}}, result=result, draft=outcome,
                        adjudication_id=None, network=(None, None))  # fmt: skip
-    return claim_id
 
 
 async def opened(conn: Any, claim_id: UUID, user: User) -> None:
@@ -95,6 +104,54 @@ def test_opening_a_decided_claim_changes_nothing_but_is_recorded(db) -> None:
     asyncio.run(scenario())
 
 
+def test_the_next_claim_is_the_longest_wait_that_nobody_has_opened(db) -> None:
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as conn:
+            asha, kiran = await person(conn, "asha"), await person(conn, "kiran")
+            await conn.commit()  # or every claim would have come at the same moment
+            first = await drafted(conn, "CLM-T1")
+            query = await drafted(conn, "CLM-T2", Decision.QUERY)
+            last = await drafted(conn, "CLM-T3")
+            await received(conn, "CLM-T4")  # has no draft yet
+            anything, queries = QueueFilter(), QueueFilter(draft=Decision.QUERY)
+            assert await open_next(conn, anything, asha) == first
+            assert await open_next(conn, queries, kiran) == query
+            assert await open_next(conn, queries, kiran) is None  # the others are no queries
+            assert await open_next(conn, anything, kiran) == last
+            assert await open_next(conn, anything, asha) is None
+            rows, _ = await list_claims(conn, anything, limit=9, offset=0)
+            assert [(row.status, row.reviewer) for row in rows] == [
+                ("in_review", "Asha"), ("in_review", "Kiran"), ("in_review", "Kiran"),
+            ]  # fmt: skip
+            assert (await claim_events(conn, first))[-1].event_type == "claim_opened"
+
+    asyncio.run(scenario())
+
+
+def test_officers_who_ask_at_the_same_moment_get_a_claim_each(db) -> None:
+    async def scenario() -> None:
+        async with db() as pool:
+            async with pool.connection() as conn:
+                asha = await person(conn, "asha")
+                await conn.commit()
+                claims = [await drafted(conn, f"CLM-T{n}") for n in range(1, 5)]
+
+            async def ask() -> UUID | None:
+                async with pool.connection() as conn:
+                    return await open_next(conn, QueueFilter(), asha)
+
+            async with pool.connection() as conn, conn.transaction():
+                await lock_claim(conn, claims[0])  # somebody else is being given this one
+                async with asyncio.timeout(2):
+                    assert await ask() == claims[1]
+            given = await asyncio.gather(ask(), ask(), ask())
+            assert sorted(filter(None, given), key=claims.index) == [
+                claims[0], claims[2], claims[3],
+            ]  # fmt: skip
+
+    asyncio.run(scenario())
+
+
 def test_the_queue_puts_the_longest_wait_first_and_each_claim_in_one_view(db) -> None:
     async def scenario() -> None:
         async with db() as pool, pool.connection() as conn:
@@ -107,7 +164,9 @@ def test_the_queue_puts_the_longest_wait_first_and_each_claim_in_one_view(db) ->
                 done, (await person(conn, "asha")).actor, Decision.REJECT, Decimal(0),
                 "Not covered", Kind.OVERRIDDEN,
             ))  # fmt: skip
-            assert await count_claims(conn) == {View.OPEN: 2, View.PROCESSING: 2, View.DECIDED: 1}
+            assert await count_claims(conn) == {
+                View.OPEN: 2, View.PROCESSING: 2, View.DECIDED: 1,
+            }  # fmt: skip
             seen = {}
             for view in View:
                 rows, total = await list_claims(conn, QueueFilter(view), limit=9, offset=0)
@@ -120,6 +179,27 @@ def test_the_queue_puts_the_longest_wait_first_and_each_claim_in_one_view(db) ->
             }
             (decided,), _ = await list_claims(conn, QueueFilter(View.DECIDED), limit=9, offset=0)
             assert (decided.decision, decided.decided_by) == (Decision.REJECT, "Asha")
+
+    asyncio.run(scenario())
+
+
+def test_a_claim_that_failed_leaves_the_queue_once_it_was_sent_again(db) -> None:
+    async def scenario() -> None:
+        async with db() as pool, pool.connection() as conn:
+            failed = await received(conn, "CLM-T1")
+            await fail_claim(conn, failed, error="unreadable PDF")
+            await conn.commit()
+
+            async def being_read() -> tuple[list[UUID], int]:
+                rows, total = await list_claims(
+                    conn, QueueFilter(View.PROCESSING), limit=9, offset=0
+                )
+                assert (await count_claims(conn))[View.PROCESSING] == total
+                return [row.id for row in rows], total
+
+            assert await being_read() == ([failed], 1)
+            better = await received(conn, "CLM-T1")
+            assert await being_read() == ([better], 1)
 
     asyncio.run(scenario())
 
@@ -233,15 +313,73 @@ def test_a_failed_claim_can_be_processed_again_and_only_a_failed_one(db) -> None
                 with pytest.raises(NotFailedError):
                     await retry_claim(conn, claim_id, actor="user:asha")
                 await queue.fail(job, "unreadable PDF", retryable=False)
-                await set_status(conn, claim_id, "failed", error="unreadable PDF")
+                bad_file = BadFile("bill.pdf", FileProblem.DAMAGED)
+                await fail_claim(conn, claim_id, error="unreadable PDF", bad_file=bad_file)
+                claim = await get_claim(conn, claim_id)
+                assert claim is not None
+                assert (claim.status, claim.error) == ("failed", "unreadable PDF")
                 await retry_claim(conn, claim_id, actor="user:asha")
                 claim = await get_claim(conn, claim_id)
                 assert claim is not None
                 assert (claim.status, claim.error) == ("received", None)
-                assert (await claim_events(conn, claim_id))[-1].event_type == "retry_requested"
+                (row,) = await (await conn.execute("select bad_file from claims")).fetchall()
+                assert row["bad_file"] is None
+                failed, again = (await claim_events(conn, claim_id))[-2:]
+                assert (failed.event_type, failed.payload["problem"]) == (
+                    "processing_failed", "damaged",
+                )  # fmt: skip
+                assert again.event_type == "retry_requested"
             again = await queue.lease()
             assert again is not None
             assert (again.id, again.attempts) == (job.id, 1)
+
+    asyncio.run(scenario())
+
+
+def test_a_claim_is_read_again_only_where_a_model_was_missing(db) -> None:
+    """The type and the reading of the other pages stay, so they are neither read nor paid again."""
+
+    async def scenario() -> None:
+        async with db() as pool:
+            queue = JobQueue(pool, ["process_claim"], owner="test")
+            async with pool.connection() as conn:
+                claim_id = await received(conn, "CLM-T1")
+                job = await queue.lease()
+                assert job is not None
+                for n, (sorted_by, note) in enumerate(
+                    (("rules", "n"), ("rules", NO_ANSWER), ("guess", NO_ANSWER))
+                ):
+                    await conn.execute(
+                        "with file as (insert into claim_files (id, claim_id, position, name)"
+                        " values (gen_random_uuid(), %(claim)s, %(n)s, 'f') returning id)"
+                        " insert into pages (id, claim_id, file_id, page_index, page_key,"
+                        " image_key, width, height, sha256, doc_type, classified_by, read_by,"
+                        " notes) select gen_random_uuid(), %(claim)s, id, 0, %(n)s, 'i', 1, 1,"
+                        " 'x', 'bill', %(by)s, 'ocr', %(notes)s from file",
+                        {"claim": claim_id, "n": n, "by": sorted_by, "notes": [f"because {note}"]},
+                    )
+                with pytest.raises(NotWaitingError):  # the worker has it
+                    await read_again(conn, claim_id, actor="user:asha")
+                await drafted_as(conn, claim_id)
+                with pytest.raises(NotWaitingError):  # it is still on its last steps
+                    await read_again(conn, claim_id, actor="user:asha")
+                await queue.complete(job)
+                await conn.commit()
+                other = await received(conn, "CLM-T2")
+
+                await read_again(conn, claim_id, actor="user:asha")
+                claim = await get_claim(conn, claim_id)
+                assert claim is not None
+                assert (claim.status, claim.result) == ("received", None)
+                pages = await (await conn.execute(
+                    "select doc_type, classified_by, read_by from pages order by page_key"
+                )).fetchall()  # fmt: skip
+                assert [tuple(page.values()) for page in pages] == [
+                    ("bill", "rules", "ocr"), ("bill", "rules", None), (None, None, None),
+                ]  # fmt: skip
+                assert (await claim_events(conn, claim_id))[-1].event_type == "retry_requested"
+            leased = [await queue.lease(), await queue.lease()]
+            assert [job.payload["claim_id"] for job in leased if job] == [str(claim_id), str(other)]
 
     asyncio.run(scenario())
 

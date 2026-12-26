@@ -17,10 +17,15 @@ export function createQueryClient(): QueryClient {
     queryCache: new QueryCache({ onError }),
     mutationCache: new MutationCache({ onError }),
     defaultOptions: {
+      // Without a network a request fails at once and says so. It does not wait in silence.
+      mutations: { networkMode: "always" },
       queries: {
+        networkMode: "always",
         staleTime: 5_000,
-        // Asking again helps when the server was busy or away, not when it said no.
-        retry: (failures, error) => failures < 2 && (error.status === 0 || error.status >= 500),
+        // While the server is away we keep asking (`ServerAway` tells the officer). What went wrong
+        // on it may pass, so that is asked for twice more; where it said no, it means no.
+        retry: (failures, error) => error.isAway || (failures < 2 && error.status >= 500),
+        retryDelay: (failures) => Math.min(1_000 * 2 ** failures, 10_000),
       },
     },
   });

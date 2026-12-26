@@ -1,5 +1,6 @@
-import { type SubmitEvent, useEffect, useRef } from "react";
+import { type ReactNode, type SubmitEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Confirm } from "@/components/Confirm";
 import { DecisionIcon } from "@/components/DecisionIcon";
 import { Field } from "@/components/Field";
 import { Input } from "@/components/ui/input";
@@ -7,29 +8,33 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
+import type { DraftedClaim } from "@/features/claim/types";
 import { useSession } from "@/features/session/api/session";
 import { rupees } from "@/lib/format";
-import { REASON_CODES } from "@/lib/words";
+import { DECISIONS, REASON_CODES } from "@/lib/words";
 import type { Action, ReasonCode } from "../api/decisions";
 import type { DecisionForm as Form } from "../hooks/useDecisionForm";
 import { ACTIONS, doIt } from "../words";
 
-export function DecisionForm({ form }: { form: Form }) {
+interface Props {
+  claim: DraftedClaim;
+  form: Form;
+  aside: ReactNode;
+}
+
+export function DecisionForm({ claim, form, aside }: Props) {
   const { choice, change, error } = form;
+  const does = doIt(choice.action, choice.amount);
   const limit = useSession().data?.limit;
   const first = useRef<HTMLElement>(null);
+  const [isAsking, setAsking] = useState(false);
 
-  // It has just opened, on the officer's request. On a phone it can be higher than what the papers
-  // leave free, and its buttons must not be below the edge.
-  useEffect(() => {
-    first.current?.focus();
-    const end = first.current?.closest("section")?.getBoundingClientRect().bottom ?? 0;
-    if (end > window.innerHeight) window.scrollBy(0, end - window.innerHeight);
-  }, []);
+  // It has just opened, on the officer's request, and is still unfolding.
+  useEffect(() => first.current?.focus({ preventScroll: true }), []);
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    form.submit();
+    setAsking(true);
   }
 
   return (
@@ -105,14 +110,34 @@ export function DecisionForm({ form }: { form: Form }) {
           />
         )}
       </Field>
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" busy={form.isSending}>
-          {doIt(choice.action, choice.amount)}
+          {does}
         </Button>
         <Button variant="outline" onClick={form.close}>
           Cancel
         </Button>
+        <div className="ml-auto">{aside}</div>
       </div>
+      <Confirm
+        isOpen={isAsking}
+        title={`${does}?`}
+        about={whatFollows(claim)}
+        yes={does}
+        onYes={() => {
+          setAsking(false);
+          form.submit();
+        }}
+        onNo={() => setAsking(false)}
+      />
     </form>
   );
+}
+
+function whatFollows({ draft, decision }: DraftedClaim): string {
+  const before = decision ?? draft;
+  const was = `${DECISIONS[before.decision]}, ${rupees(before.payable)}`;
+  return decision
+    ? `It replaces the decision made before (${was}), here and in the core system.`
+    : `It goes to the core system in place of the draft (${was}).`;
 }

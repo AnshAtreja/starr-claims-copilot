@@ -3,17 +3,19 @@ import { pageName } from "@/lib/words";
 import { spotsOf } from "../fields";
 import { useSpotlight } from "../hooks/spotlight";
 import type { DraftedClaim, Page, Source, Spot } from "../types";
+import { Picture } from "./Picture";
 
 interface Props {
   claim: DraftedClaim;
   page: Page;
   zoom: number;
   mark: RefObject<HTMLDivElement | null>;
+  onFind: () => void;
 }
 
 /** A page with the highlighter on it. The places other values were read from can be chosen too,
  * which leads to the value; by keyboard, the values themselves lead to their places. */
-export function PageImage({ claim, page, zoom, mark }: Props) {
+export function PageImage({ claim, page, zoom, mark, onFind }: Props) {
   const { spot, glance, show, glanceAt } = useSpotlight();
   const spots = useMemo(
     () => spotsOf(claim).filter((s) => s.source.page_id === page.id),
@@ -24,6 +26,7 @@ export function PageImage({ claim, page, zoom, mark }: Props) {
 
   function choose(next: Spot) {
     show(next);
+    onFind();
     document.getElementById(next.key)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }
 
@@ -32,11 +35,10 @@ export function PageImage({ claim, page, zoom, mark }: Props) {
       className="relative mx-auto bg-paper shadow-md"
       style={{ width: `${zoom * 100}%`, aspectRatio: `${page.width} / ${page.height}` }}
     >
-      <img
+      <Picture
         key={page.id}
         src={`/api/claims/${claim.id}/pages/${page.id}/image`}
         alt={`${pageName(page.doc_type)}, page ${page.number} of ${page.file}`}
-        className="absolute inset-0 size-full"
       />
       {glanced?.source.box && (
         <div

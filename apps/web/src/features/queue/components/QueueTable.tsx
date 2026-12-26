@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import type { KeyboardEvent } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import {
   Table,
   TableBody,
@@ -10,6 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { QueueItem, View } from "../api/queue";
+import type { FromQueue } from "../hooks/useQueueLeft";
 import { COLUMNS, LINES } from "./columns";
 
 const CAPTIONS: Record<View, string> = {
@@ -21,6 +22,7 @@ const CAPTIONS: Record<View, string> = {
 /** A claim is a row, or a few lines where the window is too narrow for all the columns. */
 export function QueueTable({ view, items }: { view: View; items: QueueItem[] }) {
   const columns = COLUMNS[view];
+  const from: FromQueue = { queue: useLocation().search };
   return (
     <Table className="max-columns:block">
       <caption className="sr-only">{CAPTIONS[view]}</caption>
@@ -53,6 +55,7 @@ export function QueueTable({ view, items }: { view: View; items: QueueItem[] }) 
             >
               <Link
                 to={`/claims/${item.id}`}
+                state={from}
                 data-claim
                 onKeyDown={moveBetweenRows}
                 className="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"

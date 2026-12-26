@@ -1,10 +1,22 @@
-import { Spinner } from "@/components/ui/spinner";
+import { cn } from "cn";
+import type { ReactNode } from "react";
 
-/** Names what is on its way, so that a slow answer is not a blank page. */
-export function Loading({ what }: { what: string }) {
+interface Props {
+  what: string;
+  children: ReactNode; // skeletons, in the shape of what is on its way
+  className?: string;
+}
+
+/** Shows the shape of what is on its way, and tells screen readers its name. A quick answer comes
+ * before the shape does, and nothing flickers. */
+export function Loading({ what, children, className }: Props) {
   return (
-    <p role="status" className="flex items-center gap-2 p-6 text-muted-foreground">
-      <Spinner /> Loading {what}
-    </p>
+    <div
+      role="status"
+      className={cn("transition-opacity delay-150 duration-150 starting:opacity-0", className)}
+    >
+      <span className="sr-only">Loading {what}</span>
+      <div aria-hidden>{children}</div>
+    </div>
   );
 }

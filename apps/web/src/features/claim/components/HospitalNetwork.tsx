@@ -64,14 +64,14 @@ function Question({ claim, about, onCancel }: QuestionProps) {
   const answer = useNetworkAnswer(claim.id);
   return (
     <Section title="Hospital network" icon={HospitalIcon} colour="text-teal">
-      <div>
+      <div className="appear">
         <p className="font-semibold">Is {about} in Starr Health&apos;s network?</p>
         <p className="text-muted-foreground">
           The co-pay depends on it. The answer is kept for the hospital&apos;s other claims.
         </p>
       </div>
       {answer.isError && <Notice tone="problem">{answer.error.message}</Notice>}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex appear flex-wrap gap-2">
         <Button variant="outline" disabled={answer.isPending} onClick={() => answer.mutate(true)}>
           Yes, in the network
         </Button>

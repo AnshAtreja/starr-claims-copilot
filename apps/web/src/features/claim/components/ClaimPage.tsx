@@ -1,25 +1,35 @@
 import { useParams } from "react-router";
+import { CouldNotLoad } from "@/components/CouldNotLoad";
 import { Loading } from "@/components/Loading";
 import { NotFound } from "@/components/NotFound";
-import { Notice } from "@/components/Notice";
+import { BackToQueue } from "@/features/queue/components/BackToQueue";
 import { ApiError } from "@/lib/api";
 import { useClaim, useOpened } from "../api/claim";
 import { isDrafted } from "../types";
 import { ClaimDesk } from "./ClaimDesk";
+import { ClaimSkeleton } from "./ClaimSkeleton";
 import { Processing } from "./Processing";
 
 export function ClaimPage() {
   const { claimId = "" } = useParams();
-  const { data: claim, error } = useClaim(claimId);
+  const { data: claim, error, isFetching, refetch } = useClaim(claimId);
   useOpened(claim);
   if (!claim) {
     if (isUnknown(error)) return <NotFound what="claim" />;
     return error ? (
-      <div className="p-6">
-        <Notice tone="problem">{error.message}</Notice>
+      <div className="mx-auto grid max-w-xl justify-items-start gap-4 p-4 sm:p-6">
+        <BackToQueue className="-ml-2.5" />
+        <CouldNotLoad
+          what="This claim"
+          why={error.message}
+          isTrying={isFetching}
+          onRetry={refetch}
+        />
       </div>
     ) : (
-      <Loading what="the claim" />
+      <Loading what="the claim">
+        <ClaimSkeleton />
+      </Loading>
     );
   }
   return (

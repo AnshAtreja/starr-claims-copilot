@@ -35,6 +35,22 @@ def test_accepting_the_draft_records_who_did_it_and_queues_it_for_the_core(workb
     assert job["payload"]["decision_id"] == response.json()["id"]
 
 
+def test_a_decision_that_the_core_never_got_is_shown_as_that(workbench: Any) -> None:
+    workbench.sign_in()
+    claim_id = workbench.claim()
+    decide(workbench, claim_id, action="pay", amount="83767")
+
+    def given_up() -> tuple[bool, bool]:
+        (listed,) = workbench.client.get("/api/claims", params={"view": "decided"}).json()["items"]
+        detail = workbench.client.get(f"/api/claims/{claim_id}").json()
+        return listed["given_up"], detail["decision"]["given_up"]
+
+    assert given_up() == (False, False)  # it is on its way
+    push = "update jobs set status = 'dead' where kind = 'push_decision'"
+    workbench.run(lambda conn: conn.execute(push))
+    assert given_up() == (True, True)
+
+
 def test_an_override_says_what_is_missing_field_by_field(workbench: Any) -> None:
     workbench.sign_in()
     claim_id = workbench.claim(decision=Decision.QUERY, flags=(FraudFlag.TOTAL_MISMATCH,))

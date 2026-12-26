@@ -104,6 +104,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/claims/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Next Claim
+         * @description Gives the officer the claim that has waited longest and that nobody has opened. From then on
+         *     it is in review with them, as if they had opened it from the list.
+         */
+        post: operations["next_claim_api_claims_next_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/claims/{claim_id}": {
         parameters: {
             query?: never;
@@ -150,7 +171,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Retry */
+        /**
+         * Retry
+         * @description Has the claim read again: after it failed, or when the AI service did not answer for it.
+         */
         post: operations["retry_api_claims__claim_id__retry_post"];
         delete?: never;
         options?: never;
@@ -332,6 +356,18 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /**
+         * Among
+         * @description Which claims the officer is working through, as they filtered the queue.
+         */
+        Among: {
+            draft?: components["schemas"]["Decision"] | null;
+            /**
+             * Flagged
+             * @default false
+             */
+            flagged: boolean;
+        };
         /** AnswerShown */
         AnswerShown: {
             verdict: components["schemas"]["Verdict"];
@@ -380,6 +416,15 @@ export interface components {
             hash: string;
             /** Intact */
             intact: boolean;
+        };
+        /**
+         * BadFile
+         * @description The file that a claim could not be read for.
+         */
+        BadFile: {
+            /** Name */
+            name: string;
+            problem: components["schemas"]["FileProblem"];
         };
         /** Body_upload_api_claims_post */
         Body_upload_api_claims_post: {
@@ -443,8 +488,9 @@ export interface components {
             progress: number;
             /** Stage */
             stage: string | null;
-            /** Error */
-            error: string | null;
+            bad_file: components["schemas"]["BadFile"] | null;
+            /** Unanswered */
+            unanswered: boolean;
             /**
              * Received At
              * Format: date-time
@@ -664,6 +710,12 @@ export interface components {
             /** Content */
             content?: string | null;
         };
+        /**
+         * FileProblem
+         * @description What is wrong with a file of a claim. It decides what the officer has to ask for.
+         * @enum {string}
+         */
+        FileProblem: "damaged" | "locked" | "too_long" | "too_large" | "wrong_type" | "not_fetched";
         /** Finding */
         Finding: {
             kind: components["schemas"]["FindingKind"];
@@ -773,6 +825,11 @@ export interface components {
         NewQuestion: {
             /** Question */
             question: string;
+        };
+        /** NextClaim */
+        NextClaim: {
+            /** Id */
+            id: string | null;
         };
         /** Page */
         Page: {
@@ -914,8 +971,6 @@ export interface components {
             progress: number;
             /** Stage */
             stage: string | null;
-            /** Error */
-            error: string | null;
             /**
              * Received At
              * Format: date-time
@@ -937,6 +992,8 @@ export interface components {
             decided_at: string | null;
             /** Decided By */
             decided_by: string | null;
+            /** Given Up */
+            given_up: boolean;
             /**
              * Late
              * @default false
@@ -991,6 +1048,8 @@ export interface components {
             on_another_copy: boolean;
             /** Core Reference */
             core_reference: string | null;
+            /** Given Up */
+            given_up: boolean;
             /** Delivered At */
             delivered_at: string | null;
         };
@@ -1241,6 +1300,7 @@ export interface operations {
                 draft?: components["schemas"]["Decision"] | null;
                 flagged?: boolean;
                 page?: number;
+                page_size?: number;
             };
             header?: never;
             path?: never;
@@ -1288,6 +1348,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Uploaded"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    next_claim_api_claims_next_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Among"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NextClaim"];
                 };
             };
             /** @description Validation Error */

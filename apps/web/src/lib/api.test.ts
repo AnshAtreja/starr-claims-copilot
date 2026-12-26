@@ -19,7 +19,10 @@ test("files over the web server's limit get a message that says what to do", asy
 });
 
 test("an answer without words of its own is the server's problem", async () => {
-  expect((await problem(502, "")).message).toMatch(/^Something went wrong on the server/);
+  const [broken, away] = [await problem(500, ""), await problem(502, "")];
+  expect(broken.message).toMatch(/^Something went wrong on the server/);
+  expect(away.message).toMatch(/^The server does not answer just now/);
+  expect([broken.isAway, away.isAway]).toEqual([false, true]);
 });
 
 test("a form's problems are kept by field", async () => {

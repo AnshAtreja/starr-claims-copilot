@@ -40,20 +40,29 @@ _LAST_DECISION = """
           and (later.decided_at, later.id) > (d.decided_at, d.id))
 """
 
+# Once a claim that could not be read has been sent again, nothing is left to do about the first.
+SENT_AGAIN = """
+  (c.status = 'failed' and exists (
+       select 1 from claims later where later.external_id = c.external_id
+          and later.created_at > c.created_at))
+"""
+
 _ROWS = """
-select c.id, c.external_id, c.policy_number, c.claim_type, c.status, c.progress, c.stage, c.error,
+select c.id, c.external_id, c.policy_number, c.claim_type, c.status, c.progress, c.stage,
        c.created_at as received_at, c.facts #>> '{fields,patient_name,value}' as patient,
        c.draft_decision, c.draft_payable,
        coalesce(a.billed, (c.facts #>> '{fields,total_billed,value}')::numeric) as billed,
        array(select distinct s.code from fraud_signals s where s.claim_id = c.id
               order by s.code) as flags,
-       r.name as reviewer, d.decision, d.payable, d.decided_at, u.name as decided_by
+       r.name as reviewer, d.decision, d.payable, d.decided_at, u.name as decided_by,
+       coalesce(j.status = 'dead', false) as given_up
   from page join claims c using (id)
   left join adjudications a on a.id = c.adjudication_id
   left join users r on r.id = c.reviewer_id
   left join lateral (select * from decisions where claim_id = c.id
                       order by decided_at desc, id desc limit 1) d on true
   left join users u on d.actor = 'user:' || u.id
+  left join jobs j on j.idempotency_key = 'push:' || d.id
 """
 
 
@@ -66,7 +75,6 @@ class QueueRow:
     status: str
     progress: int
     stage: str | None
-    error: str | None
     received_at: datetime
     patient: str | None
     draft_decision: Decision | None
@@ -78,6 +86,7 @@ class QueueRow:
     payable: Decimal | None
     decided_at: datetime | None
     decided_by: str | None
+    given_up: bool  # the core does not have the decision, and it is not sent again by itself
 
 
 @dataclass(frozen=True)
@@ -96,18 +105,24 @@ async def list_claims(
         "statuses": STATUSES[wanted.view], "draft": wanted.draft, "search": wanted.search.strip(),
         "limit": limit, "offset": offset,
     }  # fmt: skip
-    found = "from claims c where c.status = any(%(statuses)s)"
-    if wanted.draft:
-        found += " and c.draft_decision = %(draft)s"
-    if wanted.flagged:
-        found += " and exists (select 1 from fraud_signals s where s.claim_id = c.id)"
-    if values["search"]:
-        found += " and position(lower(%(search)s) in lower(c.external_id)) > 0"
+    found = f"from claims c where c.status = any(%(statuses)s){narrowed(wanted)}"
     cursor = await conn.execute(_page(wanted.view, found, bool(values["search"])), values)
     rows = [QueueRow(**row) for row in await cursor.fetchall()]
     counted = await (await conn.execute(f"select count(*) as total {found}", values)).fetchone()
     assert counted is not None, "a count is always one row"
     return rows, counted["total"]
+
+
+def narrowed(wanted: QueueFilter) -> LiteralString:
+    """What the filter asks of a claim `c`, besides its status."""
+    conditions: LiteralString = f" and not {SENT_AGAIN}" if wanted.view is View.PROCESSING else ""
+    if wanted.draft:
+        conditions += " and c.draft_decision = %(draft)s"
+    if wanted.flagged:
+        conditions += " and exists (select 1 from fraud_signals s where s.claim_id = c.id)"
+    if wanted.search.strip():
+        conditions += " and position(lower(%(search)s) in lower(c.external_id)) > 0"
+    return conditions
 
 
 def _page(view: View, found: LiteralString, searched: bool) -> LiteralString:
@@ -125,6 +140,8 @@ def _page(view: View, found: LiteralString, searched: bool) -> LiteralString:
 
 
 async def count_claims(conn: Conn) -> dict[View, int]:
-    cursor = await conn.execute("select status, count(*) as claims from claims group by status")
+    cursor = await conn.execute(
+        f"select status, count(*) as claims from claims c where not {SENT_AGAIN} group by status"
+    )
     by_status = {row["status"]: row["claims"] for row in await cursor.fetchall()}
     return {view: sum(by_status.get(s, 0) for s in statuses) for view, statuses in STATUSES.items()}

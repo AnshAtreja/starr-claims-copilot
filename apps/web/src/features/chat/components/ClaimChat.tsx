@@ -1,50 +1,67 @@
-import { MessageCircleQuestionMarkIcon } from "lucide-react";
-import { Section } from "@/components/Section";
+import { MessageCircleQuestionMarkIcon, XIcon } from "lucide-react";
+import { useEffect, useId, useRef } from "react";
+import { IconButton } from "@/components/IconButton";
+import { CouldNotLoad } from "@/components/CouldNotLoad";
 import type { DraftedClaim } from "@/features/claim/types";
-import { useAsk, useChat } from "../api/chat";
-import { examples } from "../words";
-import { AskForm } from "./AskForm";
-import { Exchange } from "./Exchange";
+import { useChat } from "../api/chat";
+import { Conversation } from "./Conversation";
 
-const HEAD = {
-  title: "Ask about this claim",
-  icon: MessageCircleQuestionMarkIcon,
-  colour: "text-blue",
-};
+interface Props {
+  claim: DraftedClaim;
+  typed: string; // the next question, as far as it is written
+  onType: (question: string) => void;
+  onClose: () => void;
+}
 
-/** Questions about one claim, answered from its papers, the policy and the working, and each answer
- * with the words it rests on. Everybody who opens the claim sees them. */
-export function ClaimChat({ claim }: { claim: DraftedClaim }) {
+/** Questions about one claim, on a card over its working. The papers stay in sight beside it, because
+ * the words an answer rests on lead to their place there. Everybody who opens the claim sees them. */
+export function ClaimChat({ claim, typed, onType, onClose }: Props) {
+  const title = useId();
+  const card = useRef<HTMLElement>(null);
   const chat = useChat(claim.id);
-  const ask = useAsk(claim.id);
-  if (chat.isPending) return null;
-  if (chat.isError) return <Section {...HEAD}>{chat.error.message}</Section>;
-  const { open, left, questions } = chat.data;
-  if (!open && questions.length === 0) return null;
-  const latest = questions.at(-1);
-  const isBusy = ask.isPending || Boolean(latest?.waiting);
-  const canAsk = open && left > 0 && !isBusy;
+
+  // Ready to type, except where the field would bring up a keyboard over the claim.
+  useEffect(() => {
+    const field = card.current?.querySelector<HTMLElement>("textarea:enabled");
+    const types = window.matchMedia("(hover: hover)").matches;
+    (field && types ? field : card.current)?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    const closeOnEscape = ({ key, isComposing }: KeyboardEvent) => {
+      if (key === "Escape" && !isComposing) onClose();
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [onClose]);
+
   return (
-    <Section {...HEAD}>
-      {questions.map((question) => (
-        <Exchange
-          key={question.id}
-          claim={claim}
-          question={question}
-          isLatest={question === latest}
-          isMine={question.id === ask.data?.id}
-          onRepeat={canAsk ? () => ask.mutate(question.question) : null}
-        />
-      ))}
-      {open && (
-        <AskForm
-          examples={questions.length === 0 ? examples(claim) : []}
-          isBusy={isBusy}
-          left={left}
-          problem={ask.error?.message}
-          onAsk={ask.mutateAsync}
-        />
+    <section
+      ref={card}
+      tabIndex={-1}
+      aria-labelledby={title}
+      className="flex min-h-0 flex-col rounded-xl border bg-popover shadow-lg outline-none"
+    >
+      <div className="flex items-center justify-between gap-3 p-2 pl-4">
+        <h2 id={title} className="flex items-center gap-2.5 text-base font-semibold">
+          <MessageCircleQuestionMarkIcon aria-hidden className="size-5 text-blue" />
+          Ask about this claim
+        </h2>
+        <IconButton label="Close the chat" onClick={onClose}>
+          <XIcon />
+        </IconButton>
+      </div>
+      {chat.isError && !chat.data && (
+        <div className="p-4 pt-0">
+          <CouldNotLoad
+            what="What was asked so far"
+            why={chat.error.message}
+            isTrying={chat.isFetching}
+            onRetry={chat.refetch}
+          />
+        </div>
       )}
-    </Section>
+      {chat.data && <Conversation claim={claim} chat={chat.data} typed={typed} onType={onType} />}
+    </section>
   );
 }

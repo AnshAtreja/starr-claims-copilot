@@ -27,7 +27,7 @@ export function MetricsPage() {
       </div>
     );
   }
-  if (!metrics) return <Loading what="the metrics" />;
+  if (!metrics) return <Loading what="the metrics">{null}</Loading>;
 
   const { accepted = 0, settled = 0, overridden = 0 } = metrics.decided_by_kind;
   const answered = accepted + overridden;

@@ -1,5 +1,6 @@
 import { fromCode, rupees } from "@/lib/format";
 import { DECISIONS, type Decision, type Flag, FLAGS } from "@/lib/words";
+import { FILE_PROBLEMS, isProblem } from "./fileProblems";
 import type { AuditEntry } from "./types";
 
 type Payload = AuditEntry["payload"];
@@ -40,7 +41,10 @@ const EVENTS: Record<string, Words> = {
   core_confirmed: ({ reference }) => `The core system has the decision (${text(reference)})`,
   core_push_failed: () => "The core system did not take the decision",
   core_drift: () => "The core system had something else, so the decision was sent again",
-  processing_failed: ({ error }) => `Could not read it: ${text(error)}`,
+  processing_failed: ({ problem }) =>
+    isProblem(problem)
+      ? `Could not read it: a file ${FILE_PROBLEMS[problem].what}`
+      : "Could not read it",
   retry_requested: () => "Asked to have it read again",
   question_asked: () => "Asked a question about the claim",
   question_answered: ({ verdict, shown, left_out }) => {
@@ -48,7 +52,7 @@ const EVENTS: Record<string, Words> = {
     const left = left_out ? `, and left out ${left_out as number} that it could not prove` : "";
     return `Answered it with ${counted(shown as number, "statement")}${left}`;
   },
-  question_unanswered: () => "Could not answer it just then",
+  question_unanswered: () => "Could not answer it: the AI service did not answer",
   network_set: ({ network, on_claim }) => {
     const where = on_claim ? `, on claim ${text(on_claim)}` : "";
     return `Said that the hospital is ${network ? "in" : "outside"} the network${where}`;

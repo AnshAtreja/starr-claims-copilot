@@ -39,8 +39,9 @@ async def upload(
     check_room(runtime.storage)
     try:
         stored = await _store(files, runtime)
-    except FileRefError as exc:
-        raise HTTPException(422, str(exc)) from exc
+    except FileRefError as exc:  # in the shape of FastAPI's own validation errors
+        problem = {"type": "bad_file", "loc": ["body", "files"], "msg": str(exc)}
+        raise HTTPException(422, [problem]) from exc
     same = "\n".join((claim_id, policy_number, str(network), *(str(f.sha256) for f in stored)))
     claim = NewClaim(claim_id, policy_number, "upload", network,
                      "upload:" + hashlib.sha256(same.encode()).hexdigest(), stored)  # fmt: skip
@@ -58,6 +59,7 @@ async def _store(files: list[UploadFile], runtime: Runtime) -> list[NewFile]:
     for position, file in enumerate(files, start=1):
         data = await file.read(limit + 1)
         if len(data) > limit:
-            raise FileRefError(f"file {position} is larger than {settings.claim_max_file_mb} MB")
+            name = file.filename or f"file {position}"
+            raise FileRefError(f"{name} is larger than {settings.claim_max_file_mb} MB")
         stored.append(await store_new_file(data, file.filename, position, runtime.storage))
     return stored

@@ -10,6 +10,7 @@ import base64
 import io
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any, LiteralString
 from urllib.parse import urlsplit
@@ -25,11 +26,13 @@ from claims_api.workbench.demo_users import DEMO_USERS
 from claims_core.chat.answer import Exchange, Proposal, ProposedStatement
 from claims_core.chat.answer import Verdict as ChatVerdict
 from claims_core.chat.sources import ClaimSources
-from claims_core.contract import Decision
+from claims_core.contract import Decision, DocType
 from claims_core.ocr import Box, OcrPage, OcrWord
 from claims_core.ports import PageReader, PolicyDirectory
+from claims_core.readings import reading_from_text
 from claims_core.reconcile import Verdict
 from claims_core.review import Kind
+from claims_core.unanswered import NO_ANSWER
 from claims_infra.db.audit import claim_events, verify_chain
 from claims_infra.db.bills_repo import PostgresBillRegister
 from claims_infra.db.claims_repo import PROCESS_CLAIM, NewClaim, NewFile, create_claim, get_claim
@@ -135,6 +138,31 @@ class StandInOcr:
                 words.append(OcrWord(word, 0.95, Box(x, y, x + 18 * len(word), y + 36), line))
                 x += 18 * len(word) + 20
         return OcrPage(width, height, tuple(words), self.engine)
+
+
+class ReaderOutOfReach:
+    """The AI service. While it is `down`, no model answers; else it copies the page as printed."""
+
+    down = True
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+
+    async def classify(self, page_id: str, image: bytes) -> Any:
+        self._answers(page_id)
+        return DocType.OTHER
+
+    async def read(self, page_id: str, image: bytes, doc_type: Any, *, reread: bool = False) -> Any:
+        self._answers(page_id)
+        lines = (("Room Rent General Ward", "4,000.00"), ("Consultation Charges", "1,500.00"))
+        bill = doc_type is DocType.BILL
+        printed = {"printed_total": "5,500.00"} if bill else {"patient_name": "Ravi Kumar"}
+        return reading_from_text(page_id, doc_type, printed, lines if bill else ())
+
+    def _answers(self, page_id: str) -> None:
+        self.asked.append(page_id)
+        if self.down:
+            raise LlmUnavailableError("no model answers", retryable=True)
 
 
 class BrokenReader:
@@ -613,6 +641,79 @@ def test_an_officer_uploads_reviews_and_decides_a_claim_in_the_workbench(
             ("claim_opened", name),
             ("decided", name),
         ]
+
+
+def test_a_claim_read_while_no_model_answered_can_be_read_again(
+    database_url: str, db: PoolFactory, tmp_path: Path
+) -> None:
+    """The outage holds up nothing: there is a draft, which says what no model has looked at. Once
+    the service is back, the officer has those pages read, and only those."""
+    settings = settings_for(database_url, tmp_path, seed_demo_users=True)
+    username, _, _, password = DEMO_USERS[0]
+    pdfs = {"bill.pdf": BILL_PDF, "card.pdf": CARD_PDF, "letter.pdf": LETTER_PDF}
+    reader, ocr = ReaderOutOfReach(), StandInOcr()
+
+    async def arrive() -> UUID:
+        async with db() as pool:
+            return await queue_claim(pool, LocalStorage(tmp_path), "CLM-T7", pdfs, key="outage")
+
+    async def work() -> None:
+        async with db() as pool:
+            await work_one_job(settings, pool, ocr, reader)
+
+    with TestClient(create_app(settings), base_url="https://claims.example") as client:
+        client.post("/api/session", json={"username": username, "password": password})
+        claim_url = f"/api/claims/{asyncio.run(arrive())}"
+        asyncio.run(work())
+        claim = client.get(claim_url).json()
+        assert (claim["status"], claim["unanswered"]) == ("ready", True)
+        assert claim["draft"]["payable"] == "5500.00"
+        assert all(NO_ANSWER in page["notes"][0] for page in claim["pages"])
+
+        reader.down, reader.asked = False, []
+        assert client.post(f"{claim_url}/retry").status_code == 204
+        assert client.get(claim_url).json()["draft"] is None
+        asyncio.run(work())
+        claim = client.get(claim_url).json()
+        assert (claim["status"], claim["unanswered"]) == ("ready", False)
+        assert [page["read_by"] for page in claim["pages"]] == ["model+ocr", "model+ocr", "ocr"]
+        assert all(page["notes"] == [] for page in claim["pages"])
+        assert sorted(reader.asked) == ["bill.pdf#1", "card.pdf#1", "letter.pdf#1"]
+        assert ocr.calls == 3  # text recognition did not have to look again
+        assert client.post(f"{claim_url}/retry").status_code == 409  # there is nothing left to gain
+
+
+def test_an_officer_is_told_which_file_could_not_be_read(
+    database_url: str, db: PoolFactory, tmp_path: Path
+) -> None:
+    settings = settings_for(database_url, tmp_path, seed_demo_users=True)
+    username, _, _, password = DEMO_USERS[0]
+    pdfs = {"bill.pdf": BILL_PDF, "card.pdf": b"%PDF-1.7 and then nothing"}
+
+    async def scenario() -> UUID:
+        async with db() as pool, httpx2.AsyncClient(trust_env=False) as client:
+            storage, stop = LocalStorage(tmp_path), asyncio.Event()
+            claim_id = await queue_claim(pool, storage, "CLM-T8", pdfs, key="damaged")
+            deps = Deps(StandInOcr(), None, BOOK, PostgresBillRegister(pool), concurrency=1)
+            ctx = WorkerContext(pool, storage, client, deps, ClaimCallSink(), settings)
+
+            async def give_up(job: Job, failure: Failure) -> None:
+                await mark_failed(job, failure, ctx)
+                stop.set()
+
+            queue = JobQueue(pool, [PROCESS_CLAIM], owner="test")
+            work = serve(
+                queue, partial(process_claim, ctx=ctx), give_up, at_once=1, poll_s=0.01, stop=stop
+            )
+            await asyncio.wait_for(work, timeout=5)
+            return claim_id
+
+    with TestClient(create_app(settings), base_url="https://claims.example") as client:
+        client.post("/api/session", json={"username": username, "password": password})
+        claim_url = f"/api/claims/{asyncio.run(scenario())}"
+        claim = client.get(claim_url).json()
+        assert claim["status"] == "failed"  # after one try: the same file fails the same way
+        assert claim["bad_file"] == {"name": "card.pdf", "problem": "damaged"}
 
 
 def test_an_officer_is_asked_about_a_hospital_once(

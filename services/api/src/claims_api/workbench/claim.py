@@ -8,15 +8,19 @@ from pydantic import BaseModel
 
 from claims_api.runtime import RuntimeDep
 from claims_api.workbench.auth import CurrentUser, current_user
-from claims_api.workbench.claim_detail import claim_detail
+from claims_api.workbench.claim_detail import claim_detail, unanswered
 from claims_api.workbench.claim_dto import AuditEntry, ClaimDetail
 from claims_infra.db.audit import claim_events
 from claims_infra.db.claim_view import find_page_image, load_claim_record
 from claims_infra.db.claims_repo import get_claim, open_claim
 from claims_infra.db.hospitals_repo import set_network
-from claims_infra.db.read_again import retry_claim
+from claims_infra.db.queue_view import STATUSES, View
+from claims_infra.db.read_again import read_again, retry_claim
 from claims_infra.documents.render import to_jpeg
-from claims_infra.errors import NotFailedError, NotWaitingError
+from claims_infra.errors import (
+    NotFailedError,
+    NotWaitingError,
+)
 
 # A page's image never changes. "private": never kept by a shared cache such as a CDN.
 IMAGE_HEADERS = {"Cache-Control": "private, max-age=3600"}
@@ -50,11 +54,17 @@ async def opened(claim_id: UUID, runtime: RuntimeDep, user: CurrentUser) -> None
 
 @router.post("/retry", status_code=204)
 async def retry(claim_id: UUID, runtime: RuntimeDep, user: CurrentUser) -> None:
+    """Has the claim read again: after it failed, or when the AI service did not answer for it."""
     async with runtime.pool.connection() as conn:
+        record = await load_claim_record(conn, claim_id)
+        if record is None:
+            raise _unknown_claim()
+        waits = record.claim["status"] in STATUSES[View.OPEN]
+        again = read_again if waits and unanswered(record) else retry_claim
         try:
-            await retry_claim(conn, claim_id, actor=user.actor)
-        except NotFailedError as exc:
-            raise HTTPException(409, "Only a claim that failed can be processed again") from exc
+            await again(conn, claim_id, actor=user.actor)
+        except (NotFailedError, NotWaitingError) as exc:
+            raise HTTPException(409, "There is no reason to read this claim again") from exc
 
 
 @router.put("/network", status_code=204)

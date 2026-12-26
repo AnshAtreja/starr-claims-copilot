@@ -10,7 +10,7 @@ const LOOKS = {
 export function Notice({ tone, children }: { tone: keyof typeof LOOKS; children: ReactNode }) {
   const { role, Icon, colour } = LOOKS[tone];
   return (
-    <div role={role} className="flex gap-2.5 rounded-lg border bg-card px-4 py-3 text-sm">
+    <div role={role} className="flex appear gap-2.5 rounded-lg border bg-card px-4 py-3 text-sm">
       <Icon aria-hidden className={`h-lh w-4 ${colour}`} />
       <div>{children}</div>
     </div>

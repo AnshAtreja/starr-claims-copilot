@@ -1,4 +1,4 @@
-"""The queue, uploads, retries and metrics over HTTP."""
+"""The queue, uploads and retries over HTTP."""
 
 import io
 from typing import Any
@@ -8,7 +8,8 @@ import pytest
 from PIL import Image
 
 from claims_core.contract import Decision, FraudFlag
-from claims_infra.db.claims_repo import set_status
+from claims_infra.db.read_again import BadFile, fail_claim
+from claims_infra.errors import FileProblem
 
 
 def scan() -> bytes:
@@ -55,6 +56,24 @@ def test_a_claim_that_has_waited_longer_than_the_target_is_late(workbench: Any) 
     ]  # fmt: skip
 
 
+def test_the_next_claim_fits_the_officers_filter_and_is_then_in_review_with_them(
+    workbench: Any,
+) -> None:
+    first, query = workbench.claim("CLM-T1"), workbench.claim("CLM-T2", Decision.QUERY)
+    assert workbench.client.post("/api/claims/next", json={}).status_code == 401
+    workbench.sign_in()
+
+    def ask(**among: Any) -> str | None:
+        found: str | None = workbench.client.post("/api/claims/next", json=among).json()["id"]
+        return found
+
+    assert ask(flagged=True) is None
+    assert ask(draft="query") == str(query)
+    assert [ask(), ask()] == [str(first), None]
+    claim = workbench.client.get(f"/api/claims/{first}").json()
+    assert (claim["status"], claim["reviewer"]) == ("in_review", "Asha Bhide")
+
+
 def test_a_value_that_was_hard_to_read_is_pointed_out(workbench: Any) -> None:
     workbench.sign_in()
     ids = [workbench.claim("CLM-T1", confidence=c) for c in (0.8, 0.6)]
@@ -92,9 +111,9 @@ def test_spaces_around_an_id_are_dropped_and_spaces_alone_are_no_id(workbench: A
 @pytest.mark.parametrize(
     ("files", "words"),
     [
-        ([("notes.txt", b"hello")], "not a PDF"),
+        ([("notes.txt", b"hello")], "notes.txt is not a PDF"),
         ([("a.pdf", SCAN)] * 4, "at most 3"),
-        ([("a.pdf", SCAN), ("b.pdf", b"%PDF" + b"0" * 1024 * 1024)], "file 2 is larger than 1 MB"),
+        ([("a.pdf", SCAN), ("b.pdf", b"%PDF" + b"0" * 1024 * 1024)], "b.pdf is larger than 1 MB"),
     ],
 )
 def test_files_the_copilot_cannot_read_are_refused(
@@ -103,7 +122,9 @@ def test_files_the_copilot_cannot_read_are_refused(
     workbench.sign_in()
     refused = upload(workbench, *files)
     assert refused.status_code == 422
-    assert words in refused.json()["detail"]
+    (problem,) = refused.json()["detail"]
+    assert problem["loc"][-1] == "files"  # where the form shows it
+    assert words in problem["msg"]
     assert workbench.rows("select 1 from claims") == []
 
 
@@ -131,15 +152,41 @@ def test_what_does_not_exist_is_404(workbench: Any) -> None:
     assert client.get(f"/api/claims/{claim_id}/pages/{uuid4()}/image").status_code == 404
 
 
+def test_a_page_of_the_queue_is_as_long_as_the_officer_wants(workbench: Any) -> None:
+    workbench.sign_in()
+    for number in range(3):
+        workbench.claim(f"CLM-T{number}")
+
+    def ids(query: str) -> list[str]:
+        page = workbench.client.get(f"/api/claims?{query}").json()
+        assert page["total"] == 3
+        return [item["external_id"] for item in page["items"]]
+
+    assert ids("") == ["CLM-T0", "CLM-T1", "CLM-T2"]
+    assert ids("page_size=2") == ["CLM-T0", "CLM-T1"]
+    assert ids("page_size=2&page=2") == ["CLM-T2"]
+    for wrong in (0, 101):
+        assert workbench.client.get(f"/api/claims?page_size={wrong}").status_code == 422
+
+
 def test_a_failed_claim_is_processed_again_on_request(workbench: Any) -> None:
     workbench.sign_in()
     claim_id = workbench.claim(decision=None)
     retry = f"/api/claims/{claim_id}/retry"
     assert workbench.client.post(retry).status_code == 409  # it has not failed
-    workbench.run(lambda conn: set_status(conn, claim_id, "failed", error="unreadable PDF"))
-    assert workbench.client.get(f"/api/claims/{claim_id}").json()["error"] == "unreadable PDF"
+    bad_file = BadFile("bill.pdf", FileProblem.LOCKED)
+    why = "DocumentError: unreadable PDF: Failed to load document"  # for operators
+    workbench.run(lambda conn: fail_claim(conn, claim_id, error=why, bad_file=bad_file))
+    failed = workbench.client.get(f"/api/claims/{claim_id}")
+    assert failed.json()["bad_file"] == {"name": "bill.pdf", "problem": "locked"}
+    assert "Failed to load" not in failed.text
+    history = workbench.client.get(f"/api/claims/{claim_id}/audit").json()
+    assert history[-1]["event_type"] == "processing_failed"
+    assert (history[-1]["payload"], history[-1]["intact"]) == ({"problem": "locked"}, True)
     assert workbench.client.post(retry).status_code == 204
-    assert workbench.client.get(f"/api/claims/{claim_id}").json()["status"] == "received"
+    claim = workbench.client.get(f"/api/claims/{claim_id}").json()
+    assert (claim["status"], claim["bad_file"]) == ("received", None)
+    assert workbench.client.post(f"/api/claims/{uuid4()}/retry").status_code == 404
 
 
 def test_the_officer_says_whether_the_hospital_is_in_the_network(workbench: Any) -> None:

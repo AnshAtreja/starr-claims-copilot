@@ -32,7 +32,7 @@ async def store_new_file(
 ) -> NewFile:
     media_type = sniff_media_type(data)
     if media_type is None:
-        raise FileRefError(f"file {position} is not a PDF, JPEG or PNG")
+        raise FileRefError(f"{name or f'file {position}'} is not a PDF, JPEG or PNG")
     key = await storage.put(data, prefix="files")
     return NewFile(
         safe_name(name, position, _EXTENSIONS[media_type]),

@@ -97,7 +97,8 @@ export const CLAIM: Claim = {
   status: "ready",
   progress: 100,
   stage: null,
-  error: null,
+  bad_file: null,
+  unanswered: false,
   received_at: "2026-12-22T09:00:00Z",
   reviewer: null,
   review_started_at: null,
@@ -136,6 +137,7 @@ export function decided(claim: Claim, payable: string): Claim {
     on_another_copy: false,
     core_reference: null,
     delivered_at: null,
+    given_up: false,
   };
   return { ...claim, status: "decided", decision };
 }
@@ -152,6 +154,7 @@ export function queueOf(...claims: Claim[]): Schemas["Queue"] {
     payable: null,
     decided_at: null,
     decided_by: null,
+    given_up: false,
     late: false,
   }));
   return {

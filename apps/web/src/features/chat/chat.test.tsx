@@ -1,5 +1,5 @@
-import { screen, waitFor, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import type { Claim } from "@/features/claim/types";
 import { openApp } from "@/test/app";
 import { ASHA, CLAIM, DRAFT, NO_CHAT } from "@/test/data";
@@ -54,13 +54,46 @@ function open(chat: Chat, claim: Claim = CLAIM) {
   return { server, show, ...openApp(`/claims/${claim.id}`) };
 }
 
-const section = async () =>
-  within(await screen.findByRole("region", { name: "Ask about this claim" }));
+const button = () => screen.findByRole("button", { name: /^Ask about this claim/ });
+
+/** The claim with its chat opened. */
+async function openChat(questions: Chat, claim?: Claim) {
+  const { user, ...rest } = open(questions, claim);
+  await user.click(await button());
+  const chat = within(screen.getByRole("region", { name: "Ask about this claim" }));
+  return { user, chat, ...rest };
+}
+
+test("the chat is always in reach, opens over the working and closes with Escape", async () => {
+  const { user } = open({ ...EMPTY, questions: [ASKED] });
+  expect(await button()).toHaveAccessibleName("Ask about this claim 1 asked so far");
+  expect(screen.queryByRole("region", { name: "Ask about this claim" })).not.toBeInTheDocument();
+  await user.click(await button());
+  expect(await button()).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("region", { name: "Ask about this claim" })).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("region", { name: "Ask about this claim" })).not.toBeInTheDocument();
+  expect(await button()).toHaveFocus();
+});
+
+test("what lies under the chat is shown when it is needed, and what was typed stays", async () => {
+  const { user, chat } = await openChat(EMPTY);
+  await user.type(chat.getByRole("textbox", { name: "Your question" }), "Is the room");
+  await user.click(screen.getByTitle("Room rent")); // on the bill: leads to its line in the working
+  expect(screen.queryByRole("region", { name: "Ask about this claim" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Decide otherwise" }));
+  await user.type(screen.getByLabelText("In your words"), "As agreed");
+  await user.click(await button());
+  expect(screen.queryByLabelText("In your words")).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Your question" })).toHaveValue("Is the room");
+  await user.click(screen.getByRole("button", { name: "Decide otherwise" }));
+  expect(screen.queryByRole("textbox", { name: "Your question" })).not.toBeInTheDocument();
+  expect(screen.getByLabelText("In your words")).toHaveValue("As agreed");
+});
 
 test("an example is asked with one press, and its answer appears when it is there", async () => {
-  const { server, show, user } = open(EMPTY);
+  const { server, show, user, chat } = await openChat(EMPTY);
   const waiting = { ...ASKED, question: "Why does the draft not pay in full?", waiting: true };
-  const chat = await section();
   expect(chat.queryByRole("button", { name: /medicines/ })).not.toBeInTheDocument(); // no such page
   show([{ ...waiting, answer: null }]);
   await user.click(chat.getByRole("button", { name: waiting.question }));
@@ -80,8 +113,8 @@ test("an example is asked with one press, and its answer appears when it is ther
 });
 
 test("the words a statement rests on lead to their place on the page", async () => {
-  const { user } = open({ ...EMPTY, questions: [ASKED] });
-  await user.click(await screen.findByRole("button", { name: "Name: Ravi Kumar" }));
+  const { user, chat } = await openChat({ ...EMPTY, questions: [ASKED] });
+  await user.click(chat.getByRole("button", { name: "Name: Ravi Kumar" }));
   expect(screen.getByRole("img")).toHaveAccessibleName("ID card, page 1 of card.png");
   expect(screen.getByTestId("mark")).toHaveStyle({ left: "20%", top: "10%" });
 });
@@ -92,8 +125,8 @@ test("a sentence that proves two statements is printed once", async () => {
     say(room, IN_THE_WORKING, ON_THE_CARD),
     say(days, IN_THE_WORKING, ON_THE_CARD),
   ];
-  open({ ...EMPTY, questions: [{ ...ASKED, answer: { ...ANSWER, statements } }] });
-  const chat = await section();
+  const answer = { ...ANSWER, statements };
+  const { chat } = await openChat({ ...EMPTY, questions: [{ ...ASKED, answer }] });
   expect(chat.getAllByText("₹5,000 × 6 days")).toHaveLength(1);
   expect(chat.getByText("How the draft was worked out, as quoted above")).toBeVisible();
   expect(chat.getAllByRole("button", { name: /Name: Ravi Kumar/ })).toHaveLength(2);
@@ -102,8 +135,7 @@ test("a sentence that proves two statements is printed once", async () => {
 test("the clause behind a sentence of the working can be read", async () => {
   const statements = [say("The room rent is capped.", IN_THE_WORKING)];
   const answer = { ...ANSWER, statements, clauses: ["4.1"] };
-  const { user } = open({ ...EMPTY, questions: [{ ...ASKED, answer }] });
-  const chat = await section();
+  const { user, chat } = await openChat({ ...EMPTY, questions: [{ ...ASKED, answer }] });
   const clause = chat.getByText("Room rent is payable up to 1% of the sum insured per day.");
   expect(clause).not.toBeVisible();
   await user.click(chat.getByText("Read clause 4.1"));
@@ -113,8 +145,8 @@ test("the clause behind a sentence of the working can be read", async () => {
 test("words that OCR does not confirm are to be compared with the page", async () => {
   const hard = { ...ON_THE_CARD, compare: true };
   const answer = { ...ANSWER, statements: [say("The patient is Ravi Kumar.", hard)] };
-  open({ ...EMPTY, questions: [{ ...ASKED, answer }] });
-  expect(await screen.findByText(/A second reading did not confirm this/)).toBeVisible();
+  const { chat } = await openChat({ ...EMPTY, questions: [{ ...ASKED, answer }] });
+  expect(chat.getByText(/A second reading did not confirm this/)).toBeVisible();
 });
 
 test.each<[string, Partial<Answer>]>([
@@ -136,22 +168,21 @@ test.each<[string, Partial<Answer>]>([
     { verdict: "not_proven", left_out: 2 },
   ],
 ])("what an answer lacks is said in our own words: %s", async (words, answer) => {
-  open({ ...EMPTY, questions: [{ ...ASKED, answer: { ...ANSWER, ...answer } }] });
-  expect(await screen.findByText(words)).toBeVisible();
+  const given = { ...ANSWER, ...answer };
+  const { chat } = await openChat({ ...EMPTY, questions: [{ ...ASKED, answer: given }] });
+  expect(chat.getByText(words)).toBeVisible();
 });
 
 test("the page an unproven statement was about can be looked at", async () => {
   const answer = { ...ANSWER, verdict: "not_proven" as const, left_out: 1, look_at: [CARD] };
-  const { user } = open({ ...EMPTY, questions: [{ ...ASKED, answer }] });
-  const chat = await section();
+  const { user, chat } = await openChat({ ...EMPTY, questions: [{ ...ASKED, answer }] });
   await user.click(chat.getByRole("button", { name: "ID card" }));
   expect(screen.getByRole("img")).toHaveAccessibleName("ID card, page 1 of card.png");
 });
 
 test("a question that cannot be asked stays in its field, with the reason", async () => {
-  const { server, user } = open(EMPTY);
+  const { server, user, chat } = await openChat(EMPTY);
   server.routes[ASK] = refuse(409, "The question before this one is still being answered.");
-  const chat = await section();
   const field = chat.getByRole("textbox", { name: "Your question" });
   await user.type(field, "Who signed the bill?{Enter}");
   expect(await chat.findByRole("alert")).toHaveTextContent("is still being answered");
@@ -165,38 +196,54 @@ test("a question that cannot be asked stays in its field, with the reason", asyn
 
 test("where no answer came or the draft has changed since, the same can be asked again", async () => {
   const outdated = { ...ASKED, id: "9e522222-2222-4222-8222-222222222222", outdated: true };
-  const { server, show, user } = open({ ...EMPTY, questions: [{ ...ASKED, answer: null }] });
-  const chat = await section();
-  expect(chat.getByText("The copilot could not answer this just now.")).toBeVisible();
-  show([{ ...ASKED, answer: null }, outdated]);
+  const unanswered = { ...ASKED, answer: null };
+  const { server, show, user, chat } = await openChat({ ...EMPTY, questions: [unanswered] });
+  expect(chat.getByText(/^The AI service did not answer. Your question is kept/)).toBeVisible();
+  show([unanswered, outdated]);
   await user.click(chat.getByRole("button", { name: "Ask again" }));
   expect(server.sent("POST").at(-1)).toMatchObject({ body: { question: ASKED.question } });
   expect(await chat.findByText("The draft has been worked out again since.")).toBeVisible();
 });
 
+test("an answer that takes long says that nobody has to wait for it", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { chat } = await openChat({
+    ...EMPTY,
+    questions: [{ ...ASKED, waiting: true, answer: null }],
+  });
+  expect(chat.getByText("Looking through the claim")).toBeVisible();
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+  expect(chat.getByText(/^This takes longer than usual/)).toBeVisible();
+  vi.useRealTimers();
+});
+
 test("earlier questions fold away, whoever asked them", async () => {
   const second = { ...ASKED, id: "9e522222-2222-4222-8222-222222222222", question: "How old?" };
-  const { user } = open({ ...EMPTY, questions: [ASKED, second] });
-  const chat = await section();
-  const [first, last] = chat.getAllByRole("group");
-  expect(first).not.toHaveAttribute("open");
-  expect(last).toHaveAttribute("open");
-  await user.click(chat.getByText(ASKED.question));
-  expect(first).toHaveAttribute("open");
+  const { user, chat } = await openChat({ ...EMPTY, questions: [ASKED, second] });
+  const [first, last] = [ASKED, second].map(({ question }) =>
+    chat.getByText(question).closest("button"),
+  );
   expect(first).toHaveTextContent("Kiran Rao, 24 Dec, 2:30 pm");
+  expect(first).toHaveAttribute("aria-expanded", "false");
+  expect(last).toHaveAttribute("aria-expanded", "true");
+  const [firstAnswer, lastAnswer] = chat.getAllByText("The patient is Ravi Kumar.");
+  expect(firstAnswer).not.toBeVisible();
+  expect(lastAnswer).toBeVisible();
+  await user.click(chat.getByText(ASKED.question));
+  expect(first).toHaveAttribute("aria-expanded", "true");
+  expect(firstAnswer).toBeVisible();
 });
 
 test("the last questions are counted down, and then there are none", async () => {
-  open({ ...EMPTY, left: 0, questions: [{ ...ASKED, answer: null }] });
-  const chat = await section();
+  const questions = [{ ...ASKED, answer: null }];
+  const { chat } = await openChat({ ...EMPTY, left: 0, questions });
   expect(chat.getByText(/You have no questions left for now/)).toBeVisible();
   expect(chat.getByRole("textbox", { name: "Your question" })).toBeDisabled();
   expect(chat.queryByRole("button", { name: "Ask again" })).not.toBeInTheDocument();
 });
 
 test("without a model nothing can be asked, but what was asked can be read", async () => {
-  open({ ...NO_CHAT, questions: [ASKED] });
-  const chat = await section();
+  const { chat } = await openChat({ ...NO_CHAT, questions: [ASKED] });
   expect(chat.getByText("The patient is Ravi Kumar.")).toBeVisible();
   expect(chat.queryByRole("textbox")).not.toBeInTheDocument();
 });
@@ -204,13 +251,13 @@ test("without a model nothing can be asked, but what was asked can be read", asy
 test("without a model and without questions the claim shows no chat", async () => {
   open(NO_CHAT);
   await screen.findByRole("region", { name: "History" });
-  expect(screen.queryByRole("region", { name: "Ask about this claim" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Ask about/ })).not.toBeInTheDocument();
 });
 
 test("the examples fit the claim", async () => {
   const pages = CLAIM.pages.map((page) => ({ ...page, doc_type: "prescription" as const }));
-  open(EMPTY, { ...CLAIM, pages, draft: { ...DRAFT, decision: "query" } });
-  const chat = await section();
+  const query: Claim = { ...CLAIM, pages, draft: { ...DRAFT, decision: "query" } };
+  const { chat } = await openChat(EMPTY, query);
   expect(chat.getByRole("button", { name: "What has to be settled first?" })).toBeVisible();
   expect(chat.getByRole("button", { name: "Which medicines were prescribed?" })).toBeVisible();
 });

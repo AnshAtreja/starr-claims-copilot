@@ -13,9 +13,12 @@ export interface Choice {
 export type DecisionForm = ReturnType<typeof useDecisionForm>;
 
 /** What the officer is about to decide. The server judges it and says what is missing; nothing is
- * checked here, so the rules are in one place. */
-export function useDecisionForm(claim: DraftedClaim) {
-  const [isOpen, setOpen] = useState(false);
+ * checked here, so the rules are in one place. What was typed stays while the form is closed. */
+export function useDecisionForm(
+  claim: DraftedClaim,
+  isOpen: boolean,
+  setOpen: (isOpen: boolean) => void,
+) {
   const [checkedFlags, setCheckedFlags] = useState<readonly Flag[]>([]);
   const drafted = asDrafted(claim);
   const [choice, setChoice] = useState(drafted);

@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type SyntheticEvent, useState } from "react";
+import type { KeyboardEvent, SyntheticEvent } from "react";
 import { Notice } from "@/components/Notice";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -8,20 +8,22 @@ interface Props {
   isBusy: boolean; // a question is on its way, or waits for its answer
   left: number;
   problem: string | undefined;
+  question: string;
+  onType: (question: string) => void;
   onAsk: (question: string) => Promise<unknown>;
 }
 
 const FEW = 5; // questions left, from which on the officer is told
 
-export function AskForm({ examples, isBusy, left, problem, onAsk }: Props) {
-  const [question, setQuestion] = useState("");
+export function AskForm(props: Props) {
+  const { examples, isBusy, left, problem, question, onType, onAsk } = props;
 
   /** What was typed stays until the server has it. What went wrong stands below. */
   async function send(event: SyntheticEvent) {
     event.preventDefault();
     if (isBusy || !question.trim()) return;
     await onAsk(question).then(
-      () => setQuestion(""),
+      () => onType(""),
       () => undefined,
     );
   }
@@ -55,7 +57,7 @@ export function AskForm({ examples, isBusy, left, problem, onAsk }: Props) {
           maxLength={500}
           value={question}
           disabled={left === 0}
-          onChange={(event) => setQuestion(event.target.value)}
+          onChange={(event) => onType(event.target.value)}
           onKeyDown={onKeyDown}
           className="min-h-9 resize-none py-1.5"
         />

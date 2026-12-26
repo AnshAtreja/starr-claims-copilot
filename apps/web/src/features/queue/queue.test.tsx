@@ -1,12 +1,14 @@
-import { screen, waitFor } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { cleanup, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, test } from "vitest";
 import { openApp } from "@/test/app";
 import { ASHA, CLAIM, queueOf, TOTAL_FLAG } from "@/test/data";
-import { pretendServer } from "@/test/server";
+import { outOfReach, pretendServer } from "@/test/server";
 import { COLUMNS, LINES } from "./components/columns";
 
 const OTHER = { ...CLAIM, id: "c1a22222-2222-4222-8222-222222222222", external_id: "CLM-T2" };
 const QUEUE = queueOf({ ...CLAIM, flags: [TOTAL_FLAG] }, OTHER);
+
+beforeEach(() => localStorage.clear());
 
 test("each claim is shown with its draft, its amount and its flags", async () => {
   pretendServer({ "GET /api/session": ASHA, "GET /api/claims": QUEUE });
@@ -38,6 +40,50 @@ test("what is looked for is in the address and is asked of the server", async ()
   expect(router.state.location.search).toBe("?search=T1&draft=query");
   await waitFor(() => expect(server.calls.at(-1)?.query.get("search")).toBe("T1"));
   expect(server.calls.at(-1)?.query.get("page")).toBe("1");
+});
+
+test("claims to decide never stand in the list of the decided ones", async () => {
+  const server = pretendServer({ "GET /api/session": ASHA, "GET /api/claims": QUEUE });
+  const { user } = openApp("/");
+  await screen.findByRole("link", { name: CLAIM.external_id });
+  server.routes["GET /api/claims"] = outOfReach;
+  await user.click(screen.getByRole("button", { name: /^Decided/ }));
+  expect(await screen.findByText("Loading the queue")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: CLAIM.external_id })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "To decide 2" })).toBeInTheDocument();
+});
+
+test("the officer chooses how many claims a page has, and finds it so the next time", async () => {
+  const server = pretendServer({
+    "GET /api/session": ASHA,
+    "GET /api/claims": { ...QUEUE, total: 120 },
+  });
+  const { user, router } = openApp("/?page=6");
+  const choice = await screen.findByRole("combobox", { name: "Claims per page" });
+  expect(screen.getByText("51 to 60 of 120")).toBeVisible();
+  await user.selectOptions(choice, "25");
+  expect(router.state.location.search).toBe("?page=3"); // the 51st claim is still at the top
+  expect(screen.getByText("51 to 75 of 120")).toBeVisible();
+  await waitFor(() => expect(server.calls.at(-1)?.query.get("page_size")).toBe("25"));
+
+  cleanup();
+  openApp("/");
+  expect(await screen.findByRole("combobox", { name: "Claims per page" })).toHaveValue("25");
+});
+
+test("a short list has no pages to choose", async () => {
+  pretendServer({ "GET /api/session": ASHA, "GET /api/claims": QUEUE });
+  openApp("/");
+  await screen.findByRole("link", { name: "CLM-T1" });
+  expect(screen.queryByRole("combobox", { name: "Claims per page" })).not.toBeInTheDocument();
+});
+
+test("a decision that the core system did not take stands out in the list", async () => {
+  const { items, ...rest } = queueOf(CLAIM);
+  const listed = items.map((item) => ({ ...item, status: "sync_retrying", given_up: true }));
+  pretendServer({ "GET /api/session": ASHA, "GET /api/claims": { ...rest, items: listed } });
+  openApp("/?view=decided");
+  expect(await screen.findByText("Did not take it")).toBeVisible();
 });
 
 // A column that is missing there would push the others out of their places on a phone or a tablet.

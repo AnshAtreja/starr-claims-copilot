@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { claimKey } from "@/features/claim/api/claim";
 import { api, send } from "@/lib/api";
+import { refetch } from "@/lib/refetch";
 import type { Chat } from "../types";
 
 const chatKey = (claimId: string) => [...claimKey(claimId), "questions"];
@@ -30,7 +31,6 @@ export function useAsk(claimId: string) {
   return useMutation({
     mutationFn: (question: string) =>
       send(api.POST("/api/claims/{claim_id}/questions", { ...path(claimId), body: { question } })),
-    // Also when it was refused: a colleague may have asked in the meantime.
-    onSettled: () => client.invalidateQueries({ queryKey: chatKey(claimId) }),
+    onSettled: refetch(client, chatKey(claimId)),
   });
 }

@@ -1,24 +1,25 @@
-import { CircleCheckIcon, RefreshCwIcon, SendIcon } from "lucide-react";
-import { Link } from "react-router";
+import { CircleAlertIcon, CircleCheckIcon, RefreshCwIcon, SendIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { DecisionBadge } from "@/components/DecisionBadge";
 import { IconText } from "@/components/IconText";
-import { buttonVariants } from "@/components/ui/button";
+import { Notice } from "@/components/Notice";
 import type { DraftedClaim } from "@/features/claim/types";
-import { useNextClaim } from "@/features/queue/api/queue";
+import { useNextClaim } from "@/features/queue/hooks/useNextClaim";
 import { moment, rupees } from "@/lib/format";
 
 interface Props {
   claim: DraftedClaim;
   decision: NonNullable<DraftedClaim["decision"]>;
   onChange: () => void;
+  aside: ReactNode;
 }
 
 /** What was decided, whether the core system has it, and the way to the next claim. */
-export function DecidedNote({ claim, decision, onChange }: Props) {
-  const next = useNextClaim(claim.id).data;
+export function DecidedNote({ claim, decision, onChange, aside }: Props) {
+  const next = useNextClaim();
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+    <div className="grid gap-3 appear">
       <div role="status">
         <p className="flex flex-wrap items-center gap-x-3 text-lg font-semibold">
           <DecisionBadge decision={decision.decision} />
@@ -31,15 +32,21 @@ export function DecidedNote({ claim, decision, onChange }: Props) {
         <p>{delivery(claim, decision)}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="ghost" onClick={onChange}>
+        <Button busy={next.isPending} onClick={next.open}>
+          Next claim
+        </Button>
+        <Button variant="outline" onClick={onChange}>
           Change the decision
         </Button>
-        {next && (
-          <Link to={`/claims/${next.id}`} className={buttonVariants()}>
-            Next claim: {next.external_id}
-          </Link>
-        )}
+        <div className="ml-auto">{aside}</div>
       </div>
+      {next.problem ? (
+        <Notice tone="problem">{next.problem}</Notice>
+      ) : (
+        <p role="status" className="text-xs text-muted-foreground">
+          {next.says}
+        </p>
+      )}
     </div>
   );
 }
@@ -49,6 +56,13 @@ function delivery(claim: DraftedClaim, decision: Props["decision"]) {
     return (
       <IconText icon={CircleCheckIcon} colour="text-green">
         The core system has it: {decision.core_reference}
+      </IconText>
+    );
+  }
+  if (decision.given_up) {
+    return (
+      <IconText icon={CircleAlertIcon} colour="text-red">
+        The core system did not take it, and we have stopped trying. Tell IT support.
       </IconText>
     );
   }

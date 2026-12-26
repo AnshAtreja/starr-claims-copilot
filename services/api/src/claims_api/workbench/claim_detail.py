@@ -27,6 +27,7 @@ from claims_core.deductions import deductions
 from claims_core.hindi.script import is_hindi
 from claims_core.merge import NEEDS_A_LOOK_BELOW
 from claims_core.policy import RuleBook
+from claims_core.unanswered import NO_ANSWER
 from claims_infra.db.adjudication_codec import steps_from
 from claims_infra.db.claim_view import ClaimRecord, Row
 
@@ -70,8 +71,9 @@ def claim_detail(record: ClaimRecord, rulebook: RuleBook) -> ClaimDetail:
     return ClaimDetail(
         **{name: claim[name] for name in (
             "id", "external_id", "policy_number", "claim_type", "network", "network_from",
-            "status", "progress", "stage", "error", "reviewer", "review_started_at",
+            "status", "progress", "stage", "bad_file", "reviewer", "review_started_at",
         )},
+        unanswered=unanswered(record),
         received_at=claim["created_at"],
         pages=[_page(row) for row in record.pages],
         fields=[_field(name, value, read) for name, value in fields.items()],
@@ -80,6 +82,15 @@ def claim_detail(record: ClaimRecord, rulebook: RuleBook) -> ClaimDetail:
         adjudication=_adjudication(record, read, rulebook),
         decision=_decision(record.decision, claim["id"]),
     )  # fmt: skip
+
+
+def unanswered(record: ClaimRecord) -> bool:
+    """Whether the AI service did not answer when it was needed for this claim."""
+    notes = [note for page in record.pages for note in page["notes"]]
+    notes += [line["note"] for line in record.lines]
+    if record.adjudication is not None:
+        notes += [answer["note"] for answer in record.adjudication["answers"]]
+    return any(NO_ANSWER in note for note in notes)
 
 
 def _page(row: Row) -> Page:
