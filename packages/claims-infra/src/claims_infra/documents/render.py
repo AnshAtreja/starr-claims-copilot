@@ -11,10 +11,11 @@ from dataclasses import dataclass
 from io import BytesIO
 
 import pypdfium2 as pdfium
+import pypdfium2.raw as pdfium_c
 from PIL import Image, ImageOps
 
 from claims_infra.documents.deskew import deskew
-from claims_infra.errors import DocumentError
+from claims_infra.errors import DocumentError, FileProblem
 
 RENDER_DPI = 200  # A4 at 200 DPI is 1654 x 2339 px: sharp enough for OCR, cheap for models
 MAX_SIDE_PX = 2400  # phone photos are scaled down to this, so they cost the same as a scan
@@ -48,7 +49,7 @@ def render_file(data: bytes) -> list[RenderedPage]:
         return _pdf_pages(data)
     if media_type is not None:
         return [_page(0, _photo(data))]
-    raise DocumentError("unsupported file type: only PDF, JPEG and PNG are accepted")
+    raise DocumentError("neither a PDF nor a JPEG or PNG image", FileProblem.WRONG_TYPE)
 
 
 def _pdf_pages(data: bytes) -> list[RenderedPage]:
@@ -58,11 +59,14 @@ def _pdf_pages(data: bytes) -> list[RenderedPage]:
         try:
             pdf = pdfium.PdfDocument(data)
         except pdfium.PdfiumError as exc:
-            raise DocumentError(f"unreadable PDF: {exc}") from exc
+            locked = exc.err_code == pdfium_c.FPDF_ERR_PASSWORD
+            problem = FileProblem.LOCKED if locked else FileProblem.DAMAGED
+            raise DocumentError(f"unreadable PDF: {exc}", problem) from exc
         count = len(pdf)
     try:
         if count > MAX_PAGES_PER_FILE:
-            raise DocumentError(f"PDF has {count} pages; the limit is {MAX_PAGES_PER_FILE}")
+            message = f"PDF has {count} pages; the limit is {MAX_PAGES_PER_FILE}"
+            raise DocumentError(message, FileProblem.TOO_LONG)
         return [_page(index, _fit(_draw(pdf, index))) for index in range(count)]
     finally:
         with PDFIUM_LOCK:
@@ -80,7 +84,7 @@ def _photo(data: bytes) -> Image.Image:
         with Image.open(BytesIO(data)) as image:
             return _fit(ImageOps.exif_transpose(image))  # phone photos carry their rotation in EXIF
     except (OSError, Image.DecompressionBombError) as exc:
-        raise DocumentError(f"unreadable image: {exc}") from exc
+        raise DocumentError(f"unreadable image: {exc}", FileProblem.DAMAGED) from exc
 
 
 def _fit(image: Image.Image) -> Image.Image:

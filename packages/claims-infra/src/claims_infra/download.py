@@ -24,7 +24,7 @@ from urllib.parse import urljoin, urlsplit
 import httpx2
 
 from claims_infra.documents.render import sniff_media_type
-from claims_infra.errors import InfraError
+from claims_infra.errors import FileError, FileProblem
 
 MAX_REDIRECTS = 3
 LIMIT_S = 120.0  # for one file, its redirects included
@@ -34,10 +34,11 @@ _NAT64 = ipaddress.ip_network("64:ff9b::/96")  # IPv6 addresses that carry an IP
 type Resolver = Callable[[str, int], Awaitable[list[str]]]
 
 
-class DownloadError(InfraError):
-    def __init__(self, message: str, *, retryable: bool) -> None:
-        super().__init__(message)
-        self.retryable = retryable
+class DownloadError(FileError):
+    def __init__(
+        self, message: str, problem: FileProblem = FileProblem.NOT_FETCHED, *, retryable: bool
+    ) -> None:
+        super().__init__(message, problem, retryable=retryable)
 
 
 async def resolve(host: str, port: int) -> list[str]:
@@ -127,7 +128,8 @@ async def _download(
         except httpx2.TransportError as exc:
             raise DownloadError(f"network error: {type(exc).__name__}", retryable=True) from exc
         if sniff_media_type(data) is None:
-            raise DownloadError("not a PDF, JPEG or PNG file", retryable=False)
+            problem = FileProblem.WRONG_TYPE
+            raise DownloadError("not a PDF, JPEG or PNG file", problem, retryable=False)
         return data
     raise DownloadError("too many redirects", retryable=False)
 
@@ -139,14 +141,15 @@ def _check_status(status: int) -> None:
 
 
 async def _read_limited(response: httpx2.Response, max_bytes: int) -> bytes:
+    message = f"file larger than {max_bytes} bytes"
     declared = response.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > max_bytes:
-        raise DownloadError(f"file larger than {max_bytes} bytes", retryable=False)
+        raise DownloadError(message, FileProblem.TOO_LARGE, retryable=False)
     chunks: list[bytes] = []
     size = 0
     async for chunk in response.aiter_bytes():
         size += len(chunk)
         if size > max_bytes:
-            raise DownloadError(f"file larger than {max_bytes} bytes", retryable=False)
+            raise DownloadError(message, FileProblem.TOO_LARGE, retryable=False)
         chunks.append(chunk)
     return b"".join(chunks)

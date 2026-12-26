@@ -32,19 +32,13 @@ from claims_core.reconcile import Verdict
 from claims_core.review import Kind
 from claims_infra.db.audit import claim_events, verify_chain
 from claims_infra.db.bills_repo import PostgresBillRegister
-from claims_infra.db.claims_repo import (
-    PROCESS_CLAIM,
-    NewClaim,
-    NewFile,
-    create_claim,
-    get_claim,
-    retry_claim,
-)
+from claims_infra.db.claims_repo import PROCESS_CLAIM, NewClaim, NewFile, create_claim, get_claim
 from claims_infra.db.decisions_repo import PUSH_DECISION, NewDecision, record_decision
 from claims_infra.db.hospitals_repo import PostgresHospitalDirectory
 from claims_infra.db.pages_repo import load_pages
 from claims_infra.db.pool import Pool
 from claims_infra.db.questions_repo import ANSWER_QUESTION
+from claims_infra.db.read_again import retry_claim
 from claims_infra.errors import LlmUnavailableError
 from claims_infra.queue import Job, JobQueue
 from claims_infra.rulesets import load_rulebook
@@ -53,7 +47,7 @@ from claims_infra.storage import LocalStorage
 from claims_worker.calls import ClaimCallSink
 from claims_worker.chat import answer_question, serve_questions
 from claims_worker.context import Deps
-from claims_worker.jobs import serve
+from claims_worker.jobs import Failure, serve
 from claims_worker.process import WorkerContext, mark_failed, process_claim
 from claims_worker.push import SyncContext, push_decision
 from claims_worker.reconcile import reconcile
@@ -413,7 +407,7 @@ def test_a_retried_claim_resumes_from_its_last_checkpoint(
             assert isinstance(UUID(str(bill.id)), UUID)
             letter = next(p for p in pages if p.page_key == "letter.pdf#1")
             assert letter.classified_by == "guess"
-            assert "could not be recognised" in letter.notes[0]  # told before the crash, and kept
+            assert "not recognised" in letter.notes[0]  # told before the crash, and kept
 
     asyncio.run(scenario())
 
@@ -438,8 +432,8 @@ def test_a_claim_that_takes_its_worker_down_every_time_is_given_up_until_a_perso
             async def run(job: Job) -> None:
                 raise AssertionError("it would only take this worker down as well")
 
-            async def give_up(job: Job, error: str) -> None:
-                await mark_failed(job, error, WorkerContext(pool, *[None] * 5))  # type: ignore[arg-type]
+            async def give_up(job: Job, failure: Failure) -> None:
+                await mark_failed(job, failure, WorkerContext(pool, *[None] * 5))  # type: ignore[arg-type]
                 stop.set()
 
             work = serve(queue, run, give_up, at_once=1, poll_s=0.01, stop=stop)

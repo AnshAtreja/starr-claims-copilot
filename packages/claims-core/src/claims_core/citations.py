@@ -12,6 +12,7 @@ from claims_core.adjudication import BillLine, ClauseAnswer, PricedLine, Questio
 from claims_core.categories import LineCategory
 from claims_core.policy import Citation, Ruleset
 from claims_core.terms import TermTable
+from claims_core.unanswered import NO_ANSWER
 
 MIN_CONFIDENCE = 0.7
 
@@ -92,7 +93,7 @@ def verify_answer(
     question: Question, proposal: AnswerProposal | None, ruleset: Ruleset
 ) -> ClauseAnswer:
     if proposal is None:
-        return ClauseAnswer(question, None, source="model unavailable", note="no answer")
+        return ClauseAnswer(question, None, source="no answer", note=NO_ANSWER)
     clause = expected_clause(question, ruleset)
     problems = _citation_problems(ruleset, proposal.clause_id, proposal.quote, None)
     if proposal.clause_id != clause:

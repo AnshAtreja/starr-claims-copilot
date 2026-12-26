@@ -1,5 +1,9 @@
 """Errors raised by the adapters in `claims_infra` (AGENTS.md, section 6)."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from enum import StrEnum
+
 
 class InfraError(Exception):
     """Base class for every `claims_infra` error."""
@@ -37,11 +41,40 @@ class LlmUnavailableError(LlmError):
         self.retryable = retryable
 
 
-class DocumentError(InfraError):
-    """A claim file that cannot be read: unsupported type, corrupt, too large or too many pages.
+class FileProblem(StrEnum):
+    """What is wrong with a file of a claim. It decides what the officer has to ask for."""
 
-    Not retryable: the same bytes fail the same way. The claim goes to an officer instead.
-    """
+    DAMAGED = "damaged"
+    LOCKED = "locked"  # it asks for a password
+    TOO_LONG = "too_long"  # more pages than one file may have
+    TOO_LARGE = "too_large"
+    WRONG_TYPE = "wrong_type"  # neither a PDF nor a JPEG or PNG image
+    NOT_FETCHED = "not_fetched"  # it came as a link, and the link does not lead to it
+
+
+class FileError(InfraError):
+    """A file of a claim that cannot be used. The message is for operators: officers are told the
+    problem, and which file has it."""
+
+    def __init__(self, message: str, problem: FileProblem, *, retryable: bool = False) -> None:
+        super().__init__(message)
+        self.problem, self.retryable = problem, retryable
+        self.file = ""  # its name in the claim (`about_file`)
+
+
+@contextmanager
+def about_file(name: str) -> Iterator[None]:
+    """Says which file an error is about, where the name is known."""
+    try:
+        yield
+    except FileError as exc:
+        exc.file = name
+        raise
+
+
+class DocumentError(FileError):
+    """A file that cannot be opened as a document. Not retryable: the same bytes fail the same
+    way. The claim goes to an officer instead."""
 
 
 class WorkerLostError(InfraError):

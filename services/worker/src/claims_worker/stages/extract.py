@@ -15,12 +15,14 @@ from claims_core.merge import merge_readings
 from claims_core.ocr_reader import read_page_with_ocr
 from claims_core.ports import PageReader
 from claims_core.readings import PageReading
+from claims_core.unanswered import NO_ANSWER
 from claims_infra.errors import LlmUnavailableError
 from claims_worker.context import Page, StageContext, StageResult
 from claims_worker.stages._pages import for_each_page
 
-OCR_ALONE = "no model could read some pages, so their values are less sure"
-NO_REREAD = "a bill that does not add up could not be read a second time: no model answered"
+# The officer reads these behind the names of the pages that they are about.
+OCR_ALONE = f"read by text recognition alone, because {NO_ANSWER}, so the values are less sure"
+NO_REREAD = f"lines that do not add up could not be read a second time, because {NO_ANSWER}"
 
 
 async def run(ctx: StageContext) -> StageResult:

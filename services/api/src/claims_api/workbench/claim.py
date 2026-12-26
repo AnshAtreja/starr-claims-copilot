@@ -12,8 +12,9 @@ from claims_api.workbench.claim_detail import claim_detail
 from claims_api.workbench.claim_dto import AuditEntry, ClaimDetail
 from claims_infra.db.audit import claim_events
 from claims_infra.db.claim_view import find_page_image, load_claim_record
-from claims_infra.db.claims_repo import get_claim, open_claim, retry_claim
+from claims_infra.db.claims_repo import get_claim, open_claim
 from claims_infra.db.hospitals_repo import set_network
+from claims_infra.db.read_again import retry_claim
 from claims_infra.documents.render import to_jpeg
 from claims_infra.errors import NotFailedError, NotWaitingError
 

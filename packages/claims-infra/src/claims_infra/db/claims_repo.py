@@ -14,7 +14,6 @@ from psycopg.types.json import Jsonb
 
 from claims_core.decision import Outcome
 from claims_infra.db.audit import append_event
-from claims_infra.errors import NotFailedError
 from claims_infra.queue import enqueue, requeue
 
 type Conn = AsyncConnection[dict[str, Any]]
@@ -108,7 +107,7 @@ async def create_claim(
                  file.size_bytes, file.storage_key),
             )  # fmt: skip
         payload = {"claim_id": str(claim_id)}
-        await enqueue(conn, PROCESS_CLAIM, payload, idempotency_key=_process_key(claim_id))
+        await enqueue(conn, PROCESS_CLAIM, payload, idempotency_key=process_key(claim_id))
         await append_event(
             conn, actor=actor or f"system:{claim.source}", event_type="claim_received",
             payload={"files": len(claim.files), "source": claim.source}, claim_id=claim_id,
@@ -242,22 +241,6 @@ async def open_claim(conn: Conn, claim_id: UUID, *, user_id: UUID, actor: str) -
             )  # fmt: skip
 
 
-async def retry_claim(conn: Conn, claim_id: UUID, *, actor: str) -> None:
-    """Puts a claim whose processing failed back in the queue. It resumes after its last stage."""
-    async with conn.transaction():
-        cursor = await conn.execute(
-            "update claims set status = 'received', error = null, updated_at = now()"
-            " where id = %s and status = 'failed' returning id",
-            (claim_id,),
-        )
-        if await cursor.fetchone() is None:
-            raise NotFailedError("only a failed claim can be processed again")
-        await requeue(conn, _process_key(claim_id))
-        await append_event(
-            conn, actor=actor, event_type="retry_requested", claim_id=claim_id, payload={}
-        )
-
-
 async def work_out_again(
     conn: Conn,
     claim_id: UUID,
@@ -268,7 +251,7 @@ async def work_out_again(
     """Takes back the draft of a claim that waits for a decision, and queues the claim with what is
     now said about its hospital. Its pages have been read, so that part is not done again. False,
     and nothing changes, when the job that made the draft has not ended yet."""
-    if not await requeue(conn, _process_key(claim_id), first=first):
+    if not await requeue(conn, process_key(claim_id), first=first):
         return False
     await conn.execute(
         "update claims set network = %s, network_from = %s, status = 'received', progress = 0,"
@@ -279,5 +262,5 @@ async def work_out_again(
     return True
 
 
-def _process_key(claim_id: UUID) -> str:
+def process_key(claim_id: UUID) -> str:
     return f"process:{claim_id}"

@@ -28,11 +28,12 @@ from claims_core.engine import adjudicate
 from claims_core.inputs import bill_lines, says_day_care, stay, treatment
 from claims_core.policy import Ruleset
 from claims_core.screening import Screening, screen
+from claims_core.unanswered import NO_ANSWER, NOT_SET_UP
 from claims_infra.errors import LlmUnavailableError
 from claims_worker.context import ClaimRun, Deps, StageContext, StageResult
 
 NO_PLAN = "The plan could not be read from the documents"
-UNAVAILABLE = "model unavailable"
+NOT_LISTED = "our word list does not have it"
 
 
 async def run(ctx: StageContext) -> StageResult:
@@ -93,12 +94,12 @@ async def _categorise(
     if not unplaced:
         return none, ""
     if deps.categoriser is None:
-        return none, "no table entry; no model configured"
+        return none, f"{NOT_LISTED}, and {NOT_SET_UP}"
     _count(claim, "categorise_lines")
     try:
         return await deps.categoriser.categorise(unplaced, ruleset), ""
     except LlmUnavailableError:
-        return none, f"no table entry; {UNAVAILABLE}"
+        return none, f"{NOT_LISTED}, and {NO_ANSWER}"
 
 
 async def _ask(
@@ -114,6 +115,8 @@ async def _ask(
             except LlmUnavailableError:
                 proposal = None
         answer = verify_answer(question, proposal, ruleset)
+        if deps.interpreter is None:
+            answer = replace(answer, note=NOT_SET_UP)
         hint = screening.hints.get(question)
         if answer.applies is None and answer.item is None and hint:
             answer = replace(answer, item=hint)  # the officer sees what the table spotted

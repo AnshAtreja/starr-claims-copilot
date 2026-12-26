@@ -17,6 +17,7 @@ from claims_core.hindi.reading import Charge, HindiPage, Written
 from claims_core.merge import DOUBTFUL
 from claims_core.ocr import OcrPage
 from claims_core.readings import Method, PageReading, WrittenLine, reading_from_text
+from claims_core.unanswered import NO_ANSWER, NOT_SET_UP
 from claims_infra.bills import InMemoryBillRegister
 from claims_infra.errors import LlmUnavailableError
 from claims_infra.rulesets import load_rulebook
@@ -159,11 +160,12 @@ def test_a_line_that_only_one_model_saw_is_not_left_out_in_silence(monkeypatch) 
 
 
 def test_without_a_second_model_code_translates_and_the_officer_is_told() -> None:
-    for run in (processed(SecondReader(down=True)), processed(None)):
+    for reader, why in ((SecondReader(down=True), NO_ANSWER), (None, NOT_SET_UP)):
+        run = processed(reader)
         assert run.outcome is not None  # one model's word is not enough to draft a payment
         assert (run.outcome.decision, run.outcome.payable) == (Decision.QUERY, Decimal(40_000))
-        assert run.pages[0].notes == [READ_ONCE, UNSURE]
-        assert run.pages[1].notes == [READ_ONCE]
+        assert run.pages[0].notes == [f"{READ_ONCE} {why}", UNSURE]
+        assert run.pages[1].notes == [f"{READ_ONCE} {why}"]
 
 
 def test_a_bill_that_adds_up_for_one_model_only_is_a_question() -> None:

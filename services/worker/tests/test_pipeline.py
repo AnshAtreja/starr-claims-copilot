@@ -11,6 +11,7 @@ from PIL import Image
 from claims_core.contract import Decision, DocType, FraudFlag
 from claims_core.ocr import Box, OcrPage, OcrWord
 from claims_core.readings import PageReading, reading_from_text
+from claims_core.unanswered import NO_ANSWER, NOT_SET_UP
 from claims_infra.bills import InMemoryBillRegister
 from claims_infra.errors import LlmUnavailableError
 from claims_infra.rulesets import load_rulebook
@@ -209,8 +210,8 @@ def test_a_model_sorts_the_page_that_the_rules_are_unsure_about() -> None:
 @pytest.mark.parametrize(
     ("words", "guess", "note"),
     [
-        (ONE_KNOWN_WORD, DocType.PRESCRIPTION, "is filed under prescription as a guess"),
-        (NO_KNOWN_WORD, DocType.OTHER, "could not be recognised and is not counted"),
+        (ONE_KNOWN_WORD, DocType.PRESCRIPTION, "filed under prescription as a guess, because {}"),
+        (NO_KNOWN_WORD, DocType.OTHER, "not recognised, because {}, and not counted"),
     ],
 )
 def test_a_page_no_model_can_sort_is_a_guess_and_does_not_stop_the_claim(
@@ -220,7 +221,7 @@ def test_a_page_no_model_can_sort_is_a_guess_and_does_not_stop_the_claim(
     asyncio.run(run_pipeline(run, deps(reader, words)))
     page = run.pages[2]
     assert (page.doc_type, page.classified_by) == (guess, "guess")
-    assert page.notes[0].startswith(f"page 1 of photo.png {note}")
+    assert page.notes[0] == note.format(NO_ANSWER if reader else NOT_SET_UP)
     assert run.outcome is not None
     assert run.facts is not None
     assert run.facts.value("patient_name") == "Kiran Bhosale"

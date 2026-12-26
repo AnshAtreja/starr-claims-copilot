@@ -3,6 +3,7 @@
 import asyncio
 
 from claims_infra.documents.render import RenderedPage, render_file
+from claims_infra.errors import about_file
 from claims_worker.context import ClaimFile, Page, StageContext, StageResult
 
 
@@ -14,7 +15,8 @@ async def run(ctx: StageContext) -> StageResult:
 
     async def render(claim_file: ClaimFile) -> list[RenderedPage]:
         async with slots:
-            return await asyncio.to_thread(render_file, claim_file.data)
+            with about_file(claim_file.name):
+                return await asyncio.to_thread(render_file, claim_file.data)
 
     rendered = await asyncio.gather(*(render(claim_file) for claim_file in claim.files))
     for claim_file, pages in zip(claim.files, rendered, strict=True):

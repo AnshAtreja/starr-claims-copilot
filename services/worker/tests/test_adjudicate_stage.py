@@ -16,6 +16,7 @@ from claims_core.member import PolicyRecord
 from claims_core.policy import Ruleset
 from claims_core.readings import reading_from_text
 from claims_core.resolve import resolve_claim
+from claims_core.unanswered import NO_ANSWER
 from claims_infra.bills import InMemoryBillRegister
 from claims_infra.errors import CoreUnavailableError, LlmUnavailableError
 from claims_infra.rulesets import load_rulebook
@@ -161,7 +162,7 @@ def test_a_model_outage_sends_the_line_to_an_officer_and_the_claim_still_finishe
                      categoriser=Categoriser(down=True))  # fmt: skip
     assert run.outcome is not None
     assert run.outcome.decision is Decision.QUERY
-    assert any("model unavailable" in reason for reason in run.outcome.reasons)
+    assert any(NO_ANSWER in reason for reason in run.outcome.reasons)
 
 
 def test_without_a_readable_plan_the_claim_is_undecided() -> None:

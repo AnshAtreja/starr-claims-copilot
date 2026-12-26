@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 from claims_infra.documents import render
 from claims_infra.documents.deskew import skew_angle
 from claims_infra.documents.render import render_file, sniff_media_type
-from claims_infra.errors import DocumentError
+from claims_infra.errors import DocumentError, FileProblem, about_file
 
 
 def text_lines_image(angle: float = 0.0) -> Image.Image:
@@ -36,9 +36,45 @@ def test_file_type_comes_from_the_bytes_not_the_name() -> None:
     assert sniff_media_type(b"MZ\x90\x00 not a document") is None
 
 
-def test_unsupported_files_are_refused() -> None:
-    with pytest.raises(DocumentError):
-        render_file(b"<html>not a claim document</html>")
+def locked_pdf() -> bytes:
+    """An empty PDF that asks for a password: the one PDFium tries by itself does not fit."""
+    parts = [b"1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj",
+             b"2 0 obj <</Type /Pages /Kids [] /Count 0>> endobj",
+             b"3 0 obj <</Filter /Standard /V 1 /R 2 /P -4 /O <%s> /U <%s>>> endobj"
+             % (b"00" * 32, b"11" * 32)]  # fmt: skip
+    body, places = b"%PDF-1.4\n", list[int]()
+    for part in parts:
+        places.append(len(body))
+        body += part + b"\n"
+    table = b"".join(b"%010d 00000 n \n" % place for place in places)
+    return body + (
+        b"xref\n0 4\n0000000000 65535 f \n%strailer <</Size 4 /Root 1 0 R /Encrypt 3 0 R"
+        b" /ID [<00> <00>]>>\nstartxref\n%d\n%%%%EOF" % (table, len(body))
+    )
+
+
+def pdf_of(pages: int) -> bytes:
+    page, buffer = Image.new("L", (20, 20)), BytesIO()
+    page.save(buffer, format="PDF", save_all=True, append_images=[page] * (pages - 1))
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("data", "problem"),
+    [
+        (b"<html>not a claim document</html>", FileProblem.WRONG_TYPE),
+        (b"%PDF-1.7 and then nothing", FileProblem.DAMAGED),
+        (encode(text_lines_image(), "JPEG")[:400], FileProblem.DAMAGED),
+        (locked_pdf(), FileProblem.LOCKED),
+        (pdf_of(61), FileProblem.TOO_LONG),
+    ],
+)
+def test_a_file_that_cannot_be_read_says_what_is_wrong_with_it(
+    data: bytes, problem: FileProblem
+) -> None:
+    with pytest.raises(DocumentError) as refused, about_file("bill.pdf"):
+        render_file(data)
+    assert (refused.value.problem, refused.value.file) == (problem, "bill.pdf")
 
 
 def test_a_pdf_renders_one_png_per_page_deterministically() -> None:

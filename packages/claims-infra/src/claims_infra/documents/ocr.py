@@ -8,7 +8,7 @@ import structlog
 from PIL import Image
 
 from claims_core.ocr import Box, OcrPage, OcrWord
-from claims_infra.errors import DocumentError
+from claims_infra.errors import InfraError
 
 log = structlog.get_logger()
 
@@ -21,7 +21,7 @@ class TesseractOcr:
         try:
             version = pytesseract.get_tesseract_version()
         except pytesseract.TesseractNotFoundError as exc:
-            raise DocumentError("tesseract is not installed (brew install tesseract)") from exc
+            raise InfraError("tesseract is not installed (brew install tesseract)") from exc
         self._engine = f"tesseract-{version}-{lang}-psm{psm}"
 
     @property

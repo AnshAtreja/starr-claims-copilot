@@ -14,7 +14,8 @@ from claims_api.files import FileRefError, check_room
 from claims_api.runtime import RuntimeDep
 from claims_core.contract import EvalStatus
 from claims_core.eval_result import eval_status
-from claims_infra.db.claims_repo import NewClaim, create_claim, get_claim, retry_claim
+from claims_infra.db.claims_repo import NewClaim, create_claim, get_claim
+from claims_infra.db.read_again import retry_claim
 from claims_infra.errors import NotFailedError
 
 log = structlog.get_logger()

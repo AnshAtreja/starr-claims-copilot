@@ -11,6 +11,7 @@ from claims_core.classify import classify_text
 from claims_core.contract import DocType
 from claims_core.ports import PageReader
 from claims_core.resolve import DOC_NAMES
+from claims_core.unanswered import NO_ANSWER, NOT_SET_UP
 from claims_infra.errors import LlmUnavailableError
 from claims_worker.context import Page, StageContext, StageResult
 from claims_worker.stages._pages import for_each_page
@@ -45,7 +46,7 @@ async def _settle(page: Page, reader: PageReader | None) -> None:
         page.doc_type, page.classified_by = answer, "model"
         return
     page.doc_type, page.classified_by = page.classification.doc_type, "guess"
-    page.notes.append(_note(page, page.doc_type))
+    page.notes.append(_note(page.doc_type, NOT_SET_UP if reader is None else NO_ANSWER))
 
 
 async def _ask(page: Page, reader: PageReader | None) -> DocType | None:
@@ -57,9 +58,7 @@ async def _ask(page: Page, reader: PageReader | None) -> DocType | None:
         return None
 
 
-def _note(page: Page, guess: DocType) -> str:
-    which = f"page {page.rendered.index + 1} of {page.file_name}"
-    why = "because no model could look at it"
+def _note(guess: DocType, why: str) -> str:
     if guess is DocType.OTHER:
-        return f"{which} could not be recognised and is not counted, {why}"
-    return f"{which} is filed under {DOC_NAMES[guess]} as a guess, {why}"
+        return f"not recognised, because {why}, and not counted"
+    return f"filed under {DOC_NAMES[guess]} as a guess, because {why}"

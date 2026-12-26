@@ -19,13 +19,15 @@ from claims_core.hindi.script import is_hindi
 from claims_core.merge import NEEDS_A_LOOK_BELOW
 from claims_core.ports import HindiReader
 from claims_core.readings import PageReading
+from claims_core.unanswered import NO_ANSWER, NOT_SET_UP
 from claims_infra.errors import LlmUnavailableError
 from claims_worker.context import Page, StageContext, StageResult
 from claims_worker.stages._pages import for_each_page
 
 DONE = "hindi"  # in `read_by`, so that a retry does not read the page again
-READ_ONCE = "a page in Hindi could be read only once, because no second model answered"
-UNSURE = "some lines or the total of a bill in Hindi are not certain: compare them with the page"
+# The officer reads these behind the names of the pages that they are about.
+READ_ONCE = "in Hindi, and read only once, because"
+UNSURE = "in Hindi, and some lines or the total are not certain, so compare them with the page"
 
 
 async def run(ctx: StageContext) -> StageResult:
@@ -37,7 +39,8 @@ async def run(ctx: StageContext) -> StageResult:
         again = await _read_again(page, ctx.deps.hindi)
         page.reading = in_english(page.reading, again, book.hindi, book.terms)
         page.read_by += f", {DONE}"
-        page.notes += [READ_ONCE] if again is None else []
+        if again is None:
+            page.notes.append(f"{READ_ONCE} {NO_ANSWER if ctx.deps.hindi else NOT_SET_UP}")
         if _is_unsure_bill(page.reading):
             page.notes.append(UNSURE)
 

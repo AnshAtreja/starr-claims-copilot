@@ -11,23 +11,33 @@ import socket
 import tempfile
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
+from dataclasses import dataclass
 from pathlib import Path
 
 import structlog
 from structlog.contextvars import bind_contextvars
 
-from claims_infra.errors import DocumentError, LlmConfigError, ResidencyError, WorkerLostError
+from claims_infra.errors import LlmConfigError, ResidencyError, WorkerLostError
 from claims_infra.logs import configure_logging
 from claims_infra.queue import Job, JobQueue
 from claims_infra.settings import Settings
 
 log = structlog.get_logger()
 
+
+@dataclass(frozen=True)
+class Failure:
+    """What ended a job for good."""
+
+    error: str  # as it is recorded, for operators
+    exc: Exception
+
+
 type Work = Callable[[Job], Awaitable[None]]
-type GiveUp = Callable[[Job, str], Awaitable[None]]  # the job, and its last error
+type GiveUp = Callable[[Job, Failure], Awaitable[None]]
 type HasRoom = Callable[[], bool]  # on the disk, for what a job writes
 
-_NEVER_RETRY = (DocumentError, LlmConfigError, ResidencyError)  # the same input fails the same way
+_NEVER_RETRY = (LlmConfigError, ResidencyError)  # the same input fails the same way
 
 # Every step has its own, shorter limit. This one is for a hang nobody thought of, which would hold
 # up the claims behind it. Forty pages take half an hour when every model hangs on each of them.
@@ -107,7 +117,7 @@ async def _run(job: Job, queue: JobQueue, work: Work, give_up: GiveUp, limit_s: 
         dead = await queue.fail(job, error, retryable=retryable)
         log.warning("job_failed", error_type=type(exc).__name__, retryable=retryable, dead=dead)
         if dead:
-            await give_up(job, error)
+            await give_up(job, Failure(error, exc))
     finally:
         beat.cancel()
 

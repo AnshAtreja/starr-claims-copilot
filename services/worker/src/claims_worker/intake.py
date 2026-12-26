@@ -14,6 +14,7 @@ from psycopg_pool import AsyncConnectionPool
 from claims_infra.db.claims_repo import get_files, store_file
 from claims_infra.documents.render import sniff_media_type
 from claims_infra.download import download
+from claims_infra.errors import about_file
 from claims_infra.storage import LocalStorage
 from claims_worker.context import ClaimFile
 
@@ -32,7 +33,8 @@ async def fetch_files(
     for row in rows:
         if row.storage_key is None:
             assert row.source_url is not None, "an uploaded file is stored when received"
-            data = await download(row.source_url, client, max_bytes=max_bytes)
+            with about_file(row.name):
+                data = await download(row.source_url, client, max_bytes=max_bytes)
             key = await storage.put(data, prefix="files")
             async with pool.connection() as conn:
                 await store_file(

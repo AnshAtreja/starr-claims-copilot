@@ -15,6 +15,7 @@ from claims_infra.db.decisions_repo import SYNC, mark_delivered, mark_waiting, u
 from claims_infra.db.pool import Pool
 from claims_infra.errors import CoreError
 from claims_infra.queue import Job
+from claims_worker.jobs import Failure
 
 log = structlog.get_logger()
 
@@ -41,7 +42,7 @@ async def push_decision(job: Job, ctx: SyncContext) -> None:
         await mark_delivered(conn, decision_id, receipt)
 
 
-async def push_given_up(job: Job, error: str, ctx: SyncContext) -> None:
+async def push_given_up(job: Job, failure: Failure, ctx: SyncContext) -> None:
     """The core refused the decision, or did not answer for a day. The decision stands and the
     claim still shows as not synced; after a fix, `make reconcile` sends it again."""
     log.error("decision_not_delivered")
@@ -49,6 +50,6 @@ async def push_given_up(job: Job, error: str, ctx: SyncContext) -> None:
         await append_event(
             conn, actor=SYNC, event_type="core_push_failed",
             claim_id=UUID(job.payload["claim_id"]),
-            payload={"decision_id": job.payload["decision_id"], "error": error,
+            payload={"decision_id": job.payload["decision_id"], "error": failure.error,
                      "attempts": job.attempts},
         )  # fmt: skip

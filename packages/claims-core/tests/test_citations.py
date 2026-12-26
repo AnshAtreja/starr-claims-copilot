@@ -12,6 +12,7 @@ from claims_core.citations import (
     verify_line,
 )
 from claims_core.policy import RuleBook, Ruleset
+from claims_core.unanswered import NO_ANSWER
 
 LINE = BillLine("bill.pdf#1", 3, "Attendant food & beverages", Decimal(450))
 
@@ -103,4 +104,4 @@ def test_a_cited_no_is_a_settled_answer(book: RuleBook) -> None:
 
 def test_no_model_answer_is_unsettled(book: RuleBook) -> None:
     answer = verify_answer(Question.ACCIDENT, None, smart(book))
-    assert (answer.applies, answer.source) == (None, "model unavailable")
+    assert (answer.applies, answer.note) == (None, NO_ANSWER)

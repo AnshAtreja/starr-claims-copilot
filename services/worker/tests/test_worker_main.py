@@ -12,6 +12,7 @@ from claims_infra.errors import (
     CoreRejectedError,
     CoreUnavailableError,
     DocumentError,
+    FileProblem,
     LlmConfigError,
     ProviderError,
     ResidencyError,
@@ -21,14 +22,14 @@ from claims_infra.queue import Job
 from claims_infra.settings import Settings
 from claims_worker import jobs
 from claims_worker.calls import ClaimCallSink, current_claim
-from claims_worker.jobs import is_retryable, serve
+from claims_worker.jobs import Failure, is_retryable, serve
 from claims_worker.main import _deps, _gateway
 
 
 @pytest.mark.parametrize(
     ("error", "retryable"),
     [
-        (DocumentError("corrupt PDF"), False),
+        (DocumentError("corrupt PDF", FileProblem.DAMAGED), False),
         (LlmConfigError("unknown model"), False),
         (ResidencyError("region not allowed"), False),
         (DownloadError("HTTP 404", retryable=False), False),
@@ -90,8 +91,8 @@ def test_log_lines_written_during_a_job_name_its_claim_and_no_other() -> None:
         if len(named) == 2:
             stop.set()
 
-    async def give_up(job: Job, error: str) -> None:
-        raise AssertionError(error)
+    async def give_up(job: Job, failure: Failure) -> None:
+        raise AssertionError(failure.error)
 
     async def scenario() -> None:
         await serve(TwoJobs(), work, give_up, at_once=2, poll_s=0.01, stop=stop)  # type: ignore[arg-type]
@@ -114,8 +115,8 @@ def test_a_job_that_hangs_is_cut_off_and_tried_again() -> None:
     async def hang(job: Job) -> None:
         await asyncio.Event().wait()
 
-    async def give_up(job: Job, error: str) -> None:
-        raise AssertionError(error)
+    async def give_up(job: Job, failure: Failure) -> None:
+        raise AssertionError(failure.error)
 
     async def scenario() -> None:
         await serve(OneJob(), hang, give_up, at_once=1, poll_s=0.01, stop=stop, limit_s=0.02)  # type: ignore[arg-type]
