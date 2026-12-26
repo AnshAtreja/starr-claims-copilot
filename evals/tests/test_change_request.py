@@ -11,10 +11,12 @@ import pytest
 
 from claims_core.contract import ClaimType, Decision
 from claims_core.decision import Outcome
+from claims_evals.bad_photo import photographed
 from claims_evals.budget import SpendGuard
 from claims_evals.change_cases import Case, Tried, load_change
 from claims_evals.change_request import main, run_case, run_cases, without
 from claims_evals.configs import OCR_ONLY, RULESETS, CallCollector, build_deps
+from claims_evals.papers import draw_claim
 from claims_evals.report_change import write_report
 from claims_infra.rulesets import load_rulebook
 from claims_infra.settings import Settings
@@ -52,6 +54,14 @@ def test_every_made_up_claim_ends_as_worked_out_by_hand() -> None:
     assert [(one.case.id, one.after) for one in tried if not one.right] == []
 
 
+def test_a_bad_photo_shows_the_same_paper_under_its_own_name() -> None:
+    files = draw_claim(CHANGE.claims[0], "Family Floater")
+    photos = photographed("DAY-1", files)
+    assert [photo.name for photo in photos] == ["bill.jpg", "summary.jpg", "card.jpg"]
+    assert photos == photographed("DAY-1", files)  # the same photo every time
+    assert all(photo.data != file.data for photo, file in zip(photos, files, strict=True))
+
+
 def test_nothing_more_is_tried_once_the_money_is_spent() -> None:
     guard = SpendGuard(Decimal(0), dearest_claim_usd=Decimal("0.01"))
     tried = asyncio.run(run_cases(CHANGE, ocr_only(), guard, CallCollector()))
@@ -72,7 +82,17 @@ def test_the_report_counts_and_points_out_what_is_not_as_it_should_be(tmp_path: 
     path = write_report(CHANGE, tried, tmp_path, date(2026, 12, 24), OCR_ONLY)
     text = path.read_text()
     assert path.name == "2026-12-24-cr-001.md"
+    assert "clean prints" in text
     assert "| Before | 1/2 | 0/2 | not said |" in text
     assert "| After | 2/2 | 1/2 | 2/2 |" in text
     assert "approve, INR 43,000 | as it should be |" in text
     assert "no answer | **daycare, approve, INR 43,000** |" in text
+
+
+def test_the_report_on_bad_photos_says_so_and_has_a_name_of_its_own(tmp_path: Path) -> None:
+    path = write_report(CHANGE, [], tmp_path, date(2026, 12, 27), "default", bad_photos=True)
+    text = path.read_text()
+    assert path.name == "2026-12-27-cr-001-bad-photos-default.md"
+    assert "bad phone photos" in text
+    assert "clean prints" not in text
+    assert 'make eval-change ARGS="--bad-photos --config default"' in text

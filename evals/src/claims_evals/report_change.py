@@ -11,32 +11,51 @@ from claims_evals.configs import OCR_ONLY
 
 NETWORK = {True: "in", False: "outside", None: "not known"}
 NO_ANSWER = "no answer"
+PRINTS = "The papers are clean prints, so this says nothing about how bad photos are read."
+PHOTOS = (
+    "All papers are bad phone photos: crooked, small, out of focus and in poor light "
+    "(`bad_photo.py`). A person can still read them, but OCR reads next to nothing."
+)
 
 
 def write_report(
-    change: ChangeRequest, tried: Sequence[Tried], out: Path, today: date, config: str
+    change: ChangeRequest,
+    tried: Sequence[Tried],
+    out: Path,
+    today: date,
+    config: str,
+    *,
+    bad_photos: bool = False,
 ) -> Path:
     name = change.change_request
     out.mkdir(parents=True, exist_ok=True)
-    stem = f"{today.isoformat()}-{name.lower()}" + ("" if config == OCR_ONLY else f"-{config}")
-    lines = [*_header(name, today, config), *_scores(tried), *_claims(tried), *_working(tried)]
+    stem = f"{today.isoformat()}-{name.lower()}" + ("-bad-photos" if bad_photos else "")
+    stem += "" if config == OCR_ONLY else f"-{config}"
+    lines = [
+        *_header(name, today, config, bad_photos),
+        *_scores(tried),
+        *_claims(tried),
+        *_working(tried),
+    ]
     path = out / f"{stem}.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
 
-def _header(name: str, today: date, config: str) -> list[str]:
-    options = "" if config == OCR_ONLY else f' ARGS="--config {config}"'
+def _header(name: str, today: date, config: str, bad_photos: bool) -> list[str]:
+    given = ["--bad-photos"] if bad_photos else []
+    given += [] if config == OCR_ONLY else [f"--config {config}"]
+    options = f' ARGS="{" ".join(given)}"' if given else ""
     reader = ": OCR alone reads the papers" if config == OCR_ONLY else ""
     return [
-        f"# {name} on made-up claims, {today.isoformat()}",
+        f"# {name} on made-up claims{', badly photographed' if bad_photos else ''}, "
+        f"{today.isoformat()}",
         "",
         f"The claims pack has no claim of 2027 and no same-day stay, so {name} is tried on made-up "
         f"claims (`evals/labels/{name.lower()}.yaml`), whose answers were worked out by hand "
         "first. Each is drawn as a bill, a discharge summary and an ID card, and goes through the "
         "worker's own stages twice. *Before* is without the rulesets that the change added, "
-        "*after* is with them. The papers are clean prints, so this says nothing about how bad "
-        "photos are read.",
+        f"*after* is with them. {PHOTOS if bad_photos else PRINTS}",
         "",
         f"Configuration `{config}`{reader}. Reproduce with `make eval-change{options}`.",
         "",
