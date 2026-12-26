@@ -36,10 +36,40 @@ test("what is looked for is in the address and is asked of the server", async ()
   const { user, router } = openApp("/?draft=query&page=2");
   await screen.findByRole("link", { name: "CLM-T1" });
   expect(server.calls.at(-1)?.query.get("page")).toBe("2");
-  await user.type(screen.getByRole("searchbox", { name: "Claim id" }), "T1{Enter}");
-  expect(router.state.location.search).toBe("?search=T1&draft=query");
+  await user.type(screen.getByRole("searchbox", { name: "Claim id" }), "T1");
+  await waitFor(() => expect(router.state.location.search).toBe("?search=T1&draft=query"));
   await waitFor(() => expect(server.calls.at(-1)?.query.get("search")).toBe("T1"));
   expect(server.calls.at(-1)?.query.get("page")).toBe("1");
+});
+
+test("the server is asked once somebody stops typing, not at every key", async () => {
+  const server = pretendServer({ "GET /api/session": ASHA, "GET /api/claims": QUEUE });
+  const { user } = openApp("/");
+  await screen.findByRole("link", { name: "CLM-T1" });
+  const searches = () => server.calls.map((call) => call.query.get("search")).filter(Boolean);
+  await user.type(screen.getByRole("searchbox", { name: "Claim id" }), "CLM-T2");
+  await waitFor(() => expect(searches()).toEqual(["CLM-T2"]));
+});
+
+test("a draft chosen while typing keeps what was typed, and Enter does not wait", async () => {
+  pretendServer({ "GET /api/session": ASHA, "GET /api/claims": QUEUE });
+  const { user, router } = openApp("/");
+  const box = await screen.findByRole("searchbox", { name: "Claim id" });
+  await user.type(box, "T2");
+  await user.selectOptions(screen.getByRole("combobox", { name: "Draft" }), "query");
+  await waitFor(() => expect(router.state.location.search).toBe("?search=T2&draft=query"));
+  await user.clear(box);
+  await user.type(box, "T1{Enter}");
+  expect(router.state.location.search).toBe("?search=T1&draft=query");
+});
+
+test("showing all claims again also empties the search box", async () => {
+  const nothing = { ...QUEUE, items: [], total: 0 };
+  pretendServer({ "GET /api/session": ASHA, "GET /api/claims": nothing });
+  const { user, router } = openApp("/?search=T9");
+  await user.click(await screen.findByRole("button", { name: "Show them all" }));
+  expect(router.state.location.search).toBe("");
+  expect(screen.getByRole("searchbox", { name: "Claim id" })).toHaveValue("");
 });
 
 test("claims to decide never stand in the list of the decided ones", async () => {

@@ -20,6 +20,7 @@ be deleted and restored, and the program's error texts no longer go to the brows
   rupees; what became of the claims with a flag; and a chart of the claims received and decided.
 - An officer chooses how many claims the queue shows at a time: 10, 25, 50 or 100. It starts at 10,
   and the browser remembers the choice. In the API, `GET /api/claims` takes `page_size`.
+- The queue is searched while an officer types, a moment after the last key. There is no "Find" button any more.
 - An officer can delete a claim that has no decision yet, for example one that was uploaded twice, and says why. It
   leaves the queue and the metrics. Nothing is erased: "Deleted" in the queue lists such claims, and each can be
   restored (ADR-0020).

@@ -1,12 +1,12 @@
 import { SearchIcon } from "lucide-react";
-import { type SubmitEvent, useState } from "react";
+import type { SubmitEvent } from "react";
 import { DECISIONS, type Decision } from "@/lib/words";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { QueueFilter } from "../api/queue";
+import { useSearchText } from "../hooks/useSearchText";
 
 interface Props {
   filter: QueueFilter;
@@ -14,36 +14,28 @@ interface Props {
 }
 
 export function QueueFilters({ filter, onChange }: Props) {
-  const [search, setSearch] = useState(filter.search);
+  const box = useSearchText(filter.search, (search) => onChange({ search }));
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    onChange({ search: search.trim() });
+    box.send();
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-      <form role="search" onSubmit={submit} className="flex gap-2 max-sm:w-full">
-        <span className="relative max-sm:grow">
-          <Input
-            type="search"
-            aria-label="Claim id"
-            placeholder="Claim id"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              if (!event.target.value) onChange({ search: "" });
-            }}
-            className="pl-8 sm:w-40"
-          />
-          <SearchIcon
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-        </span>
-        <Button variant="outline" type="submit">
-          Find
-        </Button>
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-3 max-sm:w-full">
+      <form role="search" onSubmit={submit} className="relative max-sm:w-full">
+        <Input
+          type="search"
+          aria-label="Claim id"
+          placeholder="Claim id"
+          value={box.text}
+          onChange={(event) => box.setText(event.target.value)}
+          className="pl-8 sm:w-48"
+        />
+        <SearchIcon
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+        />
       </form>
       <Label>
         Draft
