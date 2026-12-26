@@ -1,1 +1,0 @@
-{"json_text": "{\"statements\":[{\"text\":\"The patient has no history of diabetes.\",\"quotes\":[{\"source\":\"P2\",\"words\":\"Past history: hypertension since 2015, no history of diabetes.\"}]}],\"verdict\":\"answered\"}", "usage": {"input_tokens": 6363, "output_tokens": 168, "cached_input_tokens": 0}, "latency_ms": 2476, "stop": "end"}

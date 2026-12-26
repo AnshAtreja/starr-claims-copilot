@@ -8,6 +8,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 
 from claims_core.chat.answer import Exchange, Proposal, ProposedStatement, Verdict
+from claims_core.chat.parts import OpenPart, Why
 from claims_core.chat.sources import ClaimSources
 from claims_core.ports import AnswerListener
 from claims_infra.chat import prompts
@@ -49,8 +50,9 @@ class LlmClaimChat:
         result = await self._gateway.run(request, ChatReply, hears)
         reply = result.output
         statements = tuple(_proposed(statement, sources) for statement in reply.statements)
+        leaves = tuple(OpenPart(part.words, Why(part.why)) for part in reply.leaves)
         return Proposal(
-            Verdict(reply.verdict), statements, str(result.model), result.prompt_version
+            Verdict(reply.verdict), statements, str(result.model), result.prompt_version, leaves
         )
 
 

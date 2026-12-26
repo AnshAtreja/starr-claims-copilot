@@ -25,6 +25,7 @@ from claims_api.main import create_app
 from claims_api.workbench.demo_users import DEMO_USERS
 from claims_core.chat.answer import Exchange, Proposal, ProposedStatement
 from claims_core.chat.answer import Verdict as ChatVerdict
+from claims_core.chat.parts import OpenPart, Why
 from claims_core.chat.sources import ClaimSources
 from claims_core.contract import Decision, DocType
 from claims_core.ocr import Box, OcrPage, OcrWord
@@ -812,7 +813,10 @@ class ScriptedChat:
             for statement in statements[: 3 if model else 1]:
                 await listener.proposes(statement)
                 self.on_screen.append(self.look())
-        return Proposal(ChatVerdict.ANSWERED, statements, "scripted", "chat-test")
+        return Proposal(
+            ChatVerdict.ANSWERED, statements, "scripted", "chat-test",
+            (OpenPart("the room", Why.NOT_FOUND),),
+        )  # fmt: skip
 
 
 def test_an_officer_asks_about_a_claim_and_sees_only_what_it_says(
@@ -875,6 +879,7 @@ def test_an_officer_asks_about_a_claim_and_sees_only_what_it_says(
         assert (question["steps"][0]["pages"], question["so_far"]) == (3, [])
         assert (question["waiting"], question["outdated"]) == (False, False)
         assert (answer["verdict"], answer["left_out"], len(answer["look_at"])) == ("partly", 2, 1)
+        assert answer["leaves"] == [{"words": "the room", "why": "not_found"}]
         (statement,) = answer["statements"]
         on_page, worked_out = statement["quotes"]
         assert answer["clauses"] == ["4.1"]  # the working names it, so it can be read as well

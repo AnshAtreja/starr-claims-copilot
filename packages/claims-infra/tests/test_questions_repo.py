@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from claims_core.chat.answer import Answer, Exchange, Proposal, Statement, Verdict
+from claims_core.chat.parts import OpenPart, Why
 from claims_core.chat.quotes import Quote, Standing
 from claims_core.chat.sources import MOST_PAGES, Page, Passage, PassageKind
 from claims_core.chat.steps import Step, StepKind
@@ -46,7 +47,8 @@ STATEMENT = Statement(
     (Quote(PAGE, "Room rent", Standing.COMPARE, Box(1, 2, 3, 4)), Quote(CLAUSE, "Room rent limit."),
      Quote(WORKING, "Length of stay: 6 days.")),
 )  # fmt: skip
-ANSWER = Answer(Verdict.PARTLY, (STATEMENT,), (CLAUSE,), left_out=1, look_at=("page-1",))
+LEAVES = (OpenPart("not all of it", Why.NOT_FOUND),)
+ANSWER = Answer(Verdict.PARTLY, (STATEMENT,), (CLAUSE,), 1, ("page-1",), LEAVES)
 PROPOSAL = Proposal(Verdict.ANSWERED, (), "fake:model", "chat-v1")
 
 
@@ -97,6 +99,7 @@ def test_a_question_goes_to_the_worker_and_is_answered_once(db: PoolFactory) -> 
             (row,) = await claim_questions(conn, claim_id)
             assert (row["waiting"], row["outdated"]) == (False, False)
             assert row["answer"]["clauses"] == ["4.1"]
+            assert row["answer"]["leaves"] == [{"words": "not all of it", "why": "not_found"}]
             assert row["answer"]["statements"][0]["quotes"] == [
                 {"words": "Room rent", "compare": True, "clause_id": None,
                  "page": {"page_id": "page-1", "box": {"x0": 1, "y0": 2, "x1": 3, "y1": 4}}},

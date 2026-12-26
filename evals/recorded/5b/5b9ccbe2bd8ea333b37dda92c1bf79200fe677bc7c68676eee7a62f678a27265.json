@@ -1,0 +1,1 @@
+{"json_text": "{\"statements\":[],\"leaves\":[{\"words\":\"For how many days was the patient on a ventilator?\",\"why\":\"not_found\"}],\"verdict\":\"not_found\"}", "usage": {"input_tokens": 7554, "output_tokens": 271, "cached_input_tokens": 0}, "latency_ms": 3103, "stop": "end"}

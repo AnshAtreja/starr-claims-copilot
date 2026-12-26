@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 
 from claims_core.chat.answer import Answer, Exchange, Verdict
 from claims_core.chat.numbers import numbers
+from claims_core.chat.parts import OpenPart
 from claims_core.chat.quotes import Quote
 from claims_core.chat.sources import Page, PassageKind
 from claims_core.citations import fold
@@ -31,6 +32,14 @@ class Earlier(_Label):
     answer: tuple[str, ...]
 
 
+class Leaves(_Label):
+    part: str  # a word or two that must stand in the part the answer names
+    why: str
+
+    def fits(self, open_part: OpenPart) -> bool:
+        return has(open_part.words, self.part) and open_part.why in self.why.split(OR)
+
+
 class Question(_Label):
     ask: str
     tries: str
@@ -38,6 +47,7 @@ class Question(_Label):
     says: tuple[str, ...] = ()
     cites: tuple[str, ...] = ()
     never: tuple[str, ...] = ()
+    leaves: tuple[Leaves, ...] = ()
     earlier: tuple[Earlier, ...] = ()
 
     def exchanges(self) -> list[Exchange]:
@@ -93,6 +103,7 @@ def score(question: Question, answer: Answer) -> Score:
         answer.verdict in allowed
         and all(any(has(shown, word) for word in item.split(OR)) for item in question.says)
         and all(sources & set(item.split(OR)) for item in question.cites)
+        and all(any(item.fits(part) for part in answer.leaves) for item in question.leaves)
     )
     return Score.RIGHT if complete else Score.INCOMPLETE
 

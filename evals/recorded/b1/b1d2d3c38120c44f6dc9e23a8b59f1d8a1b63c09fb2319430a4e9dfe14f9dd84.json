@@ -1,1 +1,0 @@
-{"json_text": "{\n  \"statements\": [],\n  \"verdict\": \"declined\"\n}", "usage": {"input_tokens": 5549, "output_tokens": 300, "cached_input_tokens": 0}, "latency_ms": 1555, "stop": "end"}

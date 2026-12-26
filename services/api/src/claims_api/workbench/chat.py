@@ -14,6 +14,7 @@ from claims_api.runtime import Runtime, RuntimeDep
 from claims_api.workbench.auth import CurrentUser
 from claims_api.workbench.claim_dto import FromRow, Source
 from claims_core.chat.answer import Verdict
+from claims_core.chat.parts import Why
 from claims_core.chat.steps import StepKind
 from claims_infra.db.claims_repo import get_claim
 from claims_infra.db.questions_repo import ask, asked_lately, claim_questions
@@ -44,9 +45,17 @@ class StatementShown(BaseModel):
     quotes: list[QuoteShown]
 
 
+class OpenPartShown(BaseModel):
+    """A part of the question that no statement answers."""
+
+    words: str  # as they stand in the question; empty: which part is not known
+    why: Why
+
+
 class AnswerShown(BaseModel):
     verdict: Verdict
     statements: list[StatementShown]
+    leaves: list[OpenPartShown] = []  # answers from before 26 Dec 2026 have none
     clauses: list[str]  # those that the quoted working names, to be read with it
     left_out: int  # statements whose quotes or numbers were not found in the claim
     look_at: list[UUID]  # the pages those named

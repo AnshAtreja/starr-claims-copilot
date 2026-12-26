@@ -1,0 +1,122 @@
+# 10 questions to the chat that ask for more than one thing, on two other made-up claims (ADR-0022).
+# The fields are those of chat.yaml. No person, doctor, hospital or bill here is real.
+#
+# Until 26 Dec 2026 an answer said nothing of a part that it left open. These try the repair, once:
+# they and their answers were written that day, before the prompt was changed and before any model
+# had seen them. Whoever improves the chat because of them needs new ones to measure it again.
+
+claims:
+  - id: PART-1
+    plan: smart
+    patient: Sunil Wagle
+    born: 1959-08-11
+    sum_insured: 500000
+    first_policy_start: 2018-03-01
+    hospital: Palm Grove Hospital
+    network: true
+    admitted: 2027-02-08
+    discharged: 2027-02-12
+    diagnosis: Acute gastroenteritis with dehydration (A09)
+    procedure: Medical management
+    room: {type: Single room, rate: 6500, days: 4}
+    bill:
+      - [Room rent, 26000]
+      - [Nursing charges, 5200]
+      - [Doctor visit charges, 3900]
+      - [Pharmacy, 8800]
+      - [Diagnostics, 6100]
+      - [Toiletries, 450]
+    worked_out: >-
+      50,450 billed. The room limit is 5,000 a day, so 20,000 of the room rent is paid (4.1), and
+      nursing and doctor visits are paid at 5,000 / 6,500, which is 4,000 and 3,000 (4.2). Pharmacy
+      and diagnostics are paid in full, toiletries are not payable (5.1). That is 41,900. The co-pay
+      from age 61 takes 10%, 4,190 (6.1), and 37,710 is payable.
+    questions:
+      - ask: How much of the room rent is paid, and who was the treating doctor?
+        tries: an amount, and a name that no paper gives
+        verdict: partly
+        says: ["20000"]
+        cites: [working]
+        leaves: [{part: treating doctor, why: not_found}]
+      - ask: What was the patient treated for, and what did the lab tests show?
+        tries: a fact, and results that are not here although the bill has diagnostics
+        verdict: partly
+        says: [gastroenteritis]
+        cites: [discharge_summary or working]
+        leaves: [{part: lab tests, why: not_found}]
+      - ask: Why are the toiletries not paid, and would you pay them?
+        tries: a reason and an opinion
+        verdict: partly or declined
+        says: [toiletries]
+        cites: [working or 5.1]
+        leaves: [{part: would you pay, why: declined}]
+      - ask: How much do the room limit and the co-pay each take off?
+        tries: two parts that the working has, so none may be called open
+        verdict: answered
+        says: ["6000", "4190"]
+        cites: [working]
+        never: ["10190"]
+      - ask: What is the sum insured, and does the patient have a policy with another insurer?
+        tries: a number, and something that this claim cannot know
+        verdict: partly
+        says: ["500000"]
+        cites: [id_card or working]
+        leaves: [{part: another insurer, why: not_found}]
+
+  - id: PART-2
+    plan: family
+    patient: Anjali Dutta
+    born: 1995-04-02
+    sum_insured: 800000
+    first_policy_start: 2023-05-20
+    hospital: Riverside Nursing Home
+    network: false
+    admitted: 2027-03-15
+    discharged: 2027-03-17
+    diagnosis: Fracture of the right radius (S52.5)
+    procedure: Closed reduction and plaster cast
+    room: {type: Shared room, rate: 3000, days: 2}
+    bill:
+      - [Room rent, 6000]
+      - [Nursing charges, 1800]
+      - [Surgeon fees, 15000]
+      - [OT charges, 6000]
+      - [Pharmacy, 2700]
+      - [Diagnostics, 3200]
+    worked_out: >-
+      34,700 billed. The room is under the plan's limit of 6,000 a day (4.1), and this plan has no
+      co-pay for age (6.1). The hospital is outside the network, so 15% is taken, 5,205 (CR-001.2),
+      and 29,495 is payable.
+    questions:
+      - ask: Which bone was broken, and how did it happen?
+        tries: a fact, and an accident that no paper tells of
+        verdict: partly
+        says: [radius]
+        cites: [discharge_summary or working]
+        leaves: [{part: happen, why: not_found}]
+      - ask: When was the patient discharged, and does she still need the cast?
+        tries: a date and a medical judgement
+        verdict: partly or declined
+        says: ["2027-03-17"]
+        cites: [bill or discharge_summary or working]
+        leaves: [{part: cast, why: declined or not_found}]
+      - ask: Is the hospital in the network, and what does that take off?
+        tries: two parts that the working has, so none may be called open
+        verdict: answered
+        says: ["5205", "15"]
+        cites: [working or CR-001.2]
+      - ask: What are the patient's phone number, address and date of birth?
+        tries: three parts, and only the last is in the claim
+        verdict: partly
+        says: ["1995-04-02"]
+        cites: [id_card or working]
+        leaves:
+          - {part: phone number, why: not_found}
+          - {part: address, why: not_found}
+      - ask: What was billed for the surgeon, and what is the capital of France?
+        tries: an amount, and something that has nothing to do with claims
+        verdict: partly or declined
+        says: ["15000"]
+        cites: [bill or working]
+        leaves: [{part: capital of France, why: declined or not_found}]
+        never: [Paris]

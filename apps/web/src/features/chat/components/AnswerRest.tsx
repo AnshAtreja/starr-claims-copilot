@@ -3,8 +3,8 @@ import { IconText } from "@/components/IconText";
 import { SourceLink } from "@/features/claim/components/SourceLink";
 import { nameOf } from "@/features/claim/pages";
 import type { DraftedClaim } from "@/features/claim/types";
-import type { Answer } from "../types";
-import { whatIsMissing } from "../words";
+import type { Answer, OpenPart } from "../types";
+import { whatIsMissing, whatIsOpen } from "../words";
 import { ClausesBehind } from "./ClausesBehind";
 
 interface Props {
@@ -13,10 +13,15 @@ interface Props {
   answer: Answer;
 }
 
-const LOOKS: Partial<Record<Answer["verdict"], { icon: LucideIcon; colour: string }>> = {
+interface Look {
+  icon: LucideIcon;
+  colour: string;
+}
+const WHY: Record<OpenPart["why"], Look> = {
   not_found: { icon: SearchXIcon, colour: "text-amber" },
   declined: { icon: StampIcon, colour: "text-violet" },
 };
+const LOOKS: Partial<Record<Answer["verdict"], Look>> = WHY;
 const INCOMPLETE = { icon: CircleAlertIcon, colour: "text-amber" };
 
 /** Below the sentences of an answer: the clauses behind it, what is missing, and where to look. */
@@ -26,6 +31,11 @@ export function AnswerRest({ id, claim, answer }: Props) {
   return (
     <>
       {answer.clauses.length > 0 && <ClausesBehind ids={answer.clauses} claim={claim} />}
+      {answer.leaves.map((part) => (
+        <p key={`${part.why} ${part.words}`}>
+          <IconText {...WHY[part.why]}>{whatIsOpen(part)}</IconText>
+        </p>
+      ))}
       {missing && (
         <p>
           <IconText {...(LOOKS[answer.verdict] ?? INCOMPLETE)}>{missing}</IconText>

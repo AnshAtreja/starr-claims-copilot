@@ -10,12 +10,13 @@ import pytest
 from PIL import Image
 
 from claims_core.chat.answer import Exchange, ProposedStatement, Verdict, prove
+from claims_core.chat.parts import Why
 from claims_core.chat.sources import ClaimSources, gather
 from claims_core.contract import DocType
 from claims_core.ocr import Box, OcrPage, OcrWord
 from claims_infra.chat.model import LlmClaimChat
 from claims_infra.chat.prompts import CHAT_VERSION
-from claims_infra.chat.schemas import ChatReply, finished_statements
+from claims_infra.chat.schemas import ChatReply, OpenPart, finished_statements
 from claims_infra.llm.cache import InMemoryReplyCache
 from claims_infra.llm.gateway import LlmGateway
 from claims_infra.llm.pricing import Price, PriceTable
@@ -66,22 +67,25 @@ def chat_with(*replies: Reply, route: str = "fake:model") -> tuple[LlmClaimChat,
     return LlmClaimChat(gateway), provider
 
 
+QUESTION = "Why is the room not paid in full?"
+
+
 def ask(reply: dict[str, object], *earlier: Exchange) -> tuple[Verdict, int, LlmRequest]:
     chat, provider = chat_with(Reply(json.dumps(reply), Usage(900, 120)))
-    question = "Why is the room not paid in full?"
-    proposal = asyncio.run(chat.answer(question, sources(), picture_of, earlier))
+    proposal = asyncio.run(chat.answer(QUESTION, sources(), picture_of, earlier))
     assert (proposal.model, proposal.prompt_version) == ("fake:model", CHAT_VERSION)
-    answer = prove(proposal, sources())
+    answer = prove(proposal, sources(), QUESTION)
     return answer.verdict, len(answer.statements), provider.calls[0][1]
 
 
 QUOTE = {"source": "W1", "words": "Room rent: billed INR 1,08,000, payable INR 60,000."}
 STATEMENT = {"text": "Of \u20b91,08,000 for the room, \u20b960,000 is payable.", "quotes": [QUOTE]}
-GOOD = {"statements": [STATEMENT], "verdict": "answered"}
+GOOD = {"statements": [STATEMENT], "leaves": [], "verdict": "answered"}
 
 
 def test_the_schema_suits_gemini_and_knows_every_verdict_but_ours() -> None:
     gemini_schema(ChatReply)
+    assert set(typing.get_args(OpenPart.model_fields["why"].annotation)) == set(Why)
     verdicts = set(typing.get_args(ChatReply.model_fields["verdict"].annotation))
     assert verdicts == {verdict.value for verdict in Verdict} - {Verdict.NOT_PROVEN.value}
 
@@ -90,6 +94,11 @@ def test_a_reply_becomes_a_proposal_that_code_can_check() -> None:
     verdict, shown, request = ask(GOOD)
     assert (verdict, shown) == (Verdict.ANSWERED, 1)
     assert request.task is LlmTask.CHAT
+
+
+def test_a_part_of_the_question_that_the_model_leaves_open_reaches_the_check() -> None:
+    leaves = [{"words": "not paid in full", "why": "not_found"}]
+    assert ask(GOOD | {"leaves": leaves})[:2] == (Verdict.PARTLY, 1)
 
 
 def test_the_policy_is_an_instruction_and_everything_from_the_claim_is_data() -> None:

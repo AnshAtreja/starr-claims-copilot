@@ -164,6 +164,7 @@ Phase 7 hardens a running system instead of deploying for the first time.
   all the way from an officer's question to the answer that the workbench gets. Of 12 questions that it had
   never met (`make eval-chat`), Gemini Helium gets 12 right. Its stand-in Flash-Lite gets 9, with 2 incomplete
   and 1 wrong. Of the 25 that it was improved with, they get 25 and 24. A question costs ₹1.25 and ₹0.22.
+  Since 26 Dec an answer also names the parts of a question that it leaves open (ADR-0022, with newer results).
   Papers in Hindi are built as well (ADR-0017). Seven made-up claims with 13 pages in Hindi go through them in
   every test run, read by scripted models that copy the pages without a mistake, and one test goes all the way
   from the test hook to the workbench. Read by Gemini (`make eval-hindi`), all seven end as they should. As

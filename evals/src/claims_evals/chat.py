@@ -84,7 +84,7 @@ async def ask(question: Question, material: Material, chat: ClaimChat) -> tuple[
         return None, "no recorded reply: run with --allow-spend"
     except LlmUnavailableError:
         return None, "no model replied"
-    return prove(proposal, material.sources), ""
+    return prove(proposal, material.sources, question.ask), ""
 
 
 async def ask_all(

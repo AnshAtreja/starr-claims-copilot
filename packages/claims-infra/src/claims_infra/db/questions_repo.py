@@ -180,6 +180,7 @@ def _answer_json(answer: Answer) -> dict[str, Any]:
     return {
         "verdict": answer.verdict.value,
         "statements": _statements_json(answer.statements),
+        "leaves": [asdict(part) for part in answer.leaves],
         "clauses": [clause.label for clause in answer.clauses],
         "left_out": answer.left_out,
         "look_at": list(answer.look_at),

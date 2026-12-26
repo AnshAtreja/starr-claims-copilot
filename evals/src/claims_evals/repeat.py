@@ -26,6 +26,8 @@ MADE_UP = {  # a report's name without its date, and the eval that makes it
     "chat-gemini-3.5-flash-lite": ("chat", "--config", LITE),
     "chat-unseen-gemini-helium": ("chat", "--questions", "chat-unseen", "--config", HELIUM),
     "chat-unseen-gemini-3.5-flash-lite": ("chat", "--questions", "chat-unseen", "--config", LITE),
+    "chat-parts-gemini-helium": ("chat", "--questions", "chat-parts", "--config", HELIUM),
+    "chat-parts-gemini-3.5-flash-lite": ("chat", "--questions", "chat-parts", "--config", LITE),
     "hindi": ("hindi",),
     "hindi-bad-photos": ("hindi", "--bad-photos"),
 }

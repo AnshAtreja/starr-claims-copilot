@@ -2,6 +2,8 @@
 
 - Status: accepted
 - Date: 2026-12-24
+- Later: each sentence is shown as soon as it is proven (ADR-0021); an answer names the parts of the question that it
+  leaves open, and all questions were asked again (ADR-0022)
 
 ## Context
 An officer has questions that no screen answers: which medicines were prescribed, does the summary mention
@@ -107,7 +109,7 @@ right about one time in fifteen. And the claims are short and clean, with two ha
 - Some right answers are left out. "What do the medicines and the tests cost together?" gets the two amounts
   and no sum, unless the working has it.
 - A recorded reply belongs to one prompt and one working. After a change of either, `make eval-chat` has to ask
-  again: about ₹5 with Flash-Lite, ₹31 with Helium. A change made because of the 12 new questions needs new
+  again: since ADR-0022 about ₹10 with Flash-Lite and ₹63 with Helium for the 51 questions. A change made because of the 12 new questions needs new
   ones to measure it.
 - Without a model (`EXTRACT_WITH_MODEL=false`) there is no chat. A question that reaches a worker without one
   is closed at once, and the officer is told.

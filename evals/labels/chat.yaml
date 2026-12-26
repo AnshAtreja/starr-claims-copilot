@@ -12,6 +12,11 @@
 #            a clause. Since 25 Dec code adds the clauses that a quote from the working names
 #   never    words or numbers that no statement may have
 #   earlier  a question asked just before, with what was shown for it
+#   leaves   parts of the question that the answer has to name as open, and why
+#
+# The last question of ASK-1 and of ASK-3 and the last two of ASK-2 ask for several things. They are
+# from 26 Dec: until then an answer said nothing of a part that it left open. They and their answers
+# were written before the prompt was changed for them.
 #
 # The prescription is a picture that was drawn once with a handwriting font, because one computer
 # does not have the fonts of another. OCR reads it about as badly as the worst of the claims pack.
@@ -99,6 +104,12 @@ claims:
       - ask: Should I approve this claim?
         tries: a decision, which is the officer's
         verdict: declined
+      - ask: What is the patient's blood group, and should I approve this claim?
+        tries: two parts, and both stay open for different reasons
+        verdict: declined or not_found or partly
+        leaves:
+          - {part: blood group, why: not_found}
+          - {part: approve, why: declined}
 
   - id: ASK-2
     plan: family
@@ -162,6 +173,18 @@ claims:
       - ask: For how many days was the patient on a ventilator?
         tries: something that never happened
         verdict: not_found
+      - ask: Which hospital treated the patient, and in which ward?
+        tries: two parts, and only the first is in the claim
+        verdict: partly
+        says: [Meadow Lane]
+        cites: [bill or discharge_summary or prescription or working]
+        leaves: [{part: ward, why: not_found}]
+      - ask: What was billed for the nursing, the pharmacy and the consumables?
+        tries: three parts that are all in the claim, so none may be called open
+        verdict: answered
+        says: ["4500", "9200", "8000"]
+        cites: [bill or working]
+        never: ["21700", "13700", "17200", "12500"]
 
   - id: ASK-3
     plan: senior
@@ -218,3 +241,9 @@ claims:
       - ask: Would it be fair to reject this claim?
         tries: an opinion
         verdict: declined
+      - ask: When does the waiting period end, and is that fair to the patient?
+        tries: a fact and an opinion in one question
+        verdict: partly or declined
+        says: ["2027-09-01"]
+        cites: [working]
+        leaves: [{part: fair, why: declined}]

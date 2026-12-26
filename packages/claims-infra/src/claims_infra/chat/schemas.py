@@ -1,7 +1,8 @@
-"""What the chat's model must return: statements, each with the words it rests on.
+"""What the chat's model must return: statements, each with the words it rests on, and the parts of
+the question that they leave open.
 
-The statements come before the verdict, so that the model has looked before it says whether the
-question is answered.
+The statements come first, so that the model has looked before it says what is missing and whether
+the question is answered.
 """
 
 from typing import Literal
@@ -20,8 +21,16 @@ class Statement(BaseModel):
     quotes: list[Quote] = Field(description="what the sentence rests on: at least one")
 
 
+class OpenPart(BaseModel):
+    words: str = Field(description="that part of the officer's question, copied from it exactly")
+    why: Literal["not_found", "declined"]
+
+
 class ChatReply(BaseModel):
     statements: list[Statement] = Field(description="at most six; none if no source says it")
+    leaves: list[OpenPart] = Field(
+        description="each part of the question that no statement answers; none if all are answered"
+    )
     verdict: Literal["answered", "partly", "not_found", "declined"] = Field(
         description="how far the statements answer the question"
     )

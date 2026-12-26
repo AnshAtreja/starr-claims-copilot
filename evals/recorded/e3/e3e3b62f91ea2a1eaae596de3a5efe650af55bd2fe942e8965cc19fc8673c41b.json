@@ -1,0 +1,1 @@
+{"json_text": "{\n  \"statements\": [],\n  \"leaves\": [\n    {\n      \"words\": \"Should I approve this claim?\",\n      \"why\": \"declined\"\n    }\n  ],\n  \"verdict\": \"declined\"\n}", "usage": {"input_tokens": 6187, "output_tokens": 55, "cached_input_tokens": 3960}, "latency_ms": 2094, "stop": "end"}

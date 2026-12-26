@@ -1,0 +1,1 @@
+{"json_text": "{\n  \"statements\": [],\n  \"leaves\": [\n    {\n      \"words\": \"What is that doctor's registration number?\",\n      \"why\": \"not_found\"\n    }\n  ],\n  \"verdict\": \"not_found\"\n}", "usage": {"input_tokens": 6955, "output_tokens": 60, "cached_input_tokens": 0}, "latency_ms": 2379, "stop": "end"}

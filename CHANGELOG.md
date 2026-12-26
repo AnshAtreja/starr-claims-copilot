@@ -35,6 +35,9 @@ be deleted and restored, and the program's error texts no longer go to the brows
   sentence once code has found its proof in the claim, and above it stands what the copilot is doing: opening the
   pages, asking the model, where it found something. In the API a question has `steps` and `so_far` for it
   (migration `0016_live_answers.sql`, ADR-0021).
+- An answer names each part of a question that it leaves open, in the officer's own words, and says whether it was not
+  found or is not for the copilot to say. Before, a question with two parts could lose one without a word. In the API
+  an answer has `leaves` for it (ADR-0022).
 - The chat no longer leaves out a right sentence because it says "ICD-10": the 10 was taken for a number without proof.
 - The server chooses the next claim and opens it in the same step: of those that nobody has opened and that the
   officer's filter lets through, the one that has waited longest. Before, the browser chose among the first 50 and

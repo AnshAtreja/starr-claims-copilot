@@ -59,7 +59,7 @@ async def answer_question(job: Job, ctx: WorkerContext, chat: ClaimChat | None) 
     live = LiveAnswer(ctx.pool, asked, material.sources)
     async with calls_filed(ctx.pool, ctx.sink, asked.claim_id):
         proposal = await chat.answer(asked.question, material.sources, picture, earlier, live)
-    answer = prove(proposal, material.sources)
+    answer = prove(proposal, material.sources, asked.question)
     async with ctx.pool.connection() as conn:
         await save_answer(conn, asked, answer, proposal, material.adjudication_id)
 

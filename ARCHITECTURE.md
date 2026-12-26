@@ -402,7 +402,9 @@ cookie never leaves the site.
 - **Questions (ADR-0016):** an officer can ask about the claim: which medicines were prescribed, why
   the nursing was cut. The chat opens above the decision, beside the papers. A model sees the pages,
   the policy's clauses and the working, and answers in statements, each with the words it rests on. Code
-  looks up every quote and every number before anything is shown (`claims_core.chat`). What it cannot prove is left out, and the officer is told how much and where to look.
+  looks up every quote and every number before anything is shown (`claims_core.chat`). What it cannot prove is
+  left out, and the officer is told how much and where to look. A part of the question that stays open is named in
+  the officer's own words, with the reason: not found, or not for the copilot to say (ADR-0022).
   The reply is read while the model writes it: each statement is checked as soon as it is finished, and shown then,
   under what the copilot has done so far (ADR-0021).
   A quote leads to its place on the page, and the clauses that the quoted working names can be opened under
@@ -485,7 +487,7 @@ erDiagram
 | `bill_register` | Every bill presented, in the order first presented: the sender's claim id and the bill's position in it, hospital, bill no, policy no, stay, total; indexed by bill no and by policy and stay. Seeded bills have no `claims` row |
 | `hospitals` | What officers have said about a hospital: its name, in the network or not, who said it and when |
 | `llm_replies` | Record/replay cache: one stored reply per request hash, so a retried claim pays nothing |
-| `questions` | What officers asked about a claim: who, when and the words; what the copilot did for the answer; while it is written, the statements proven so far; the answer as it was shown (JSONB: statements with their quotes, the clauses to read with them, how many were left out), the adjudication it rests on, model and prompt version. At most one open question per claim |
+| `questions` | What officers asked about a claim: who, when and the words; what the copilot did for the answer; while it is written, the statements proven so far; the answer as it was shown (JSONB: statements with their quotes, the clauses to read with them, the parts of the question left open, how many statements were left out), the adjudication it rests on, model and prompt version. At most one open question per claim |
 | `audit_events` | Append-only, hash-chained: time, actor, claim, event type, payload, previous hash, hash; triggers refuse UPDATE, DELETE and TRUNCATE |
 | `users` | Officers and supervisors: username, name, role, password hash (scrypt), when they were locked out |
 | `sessions` | Who is signed in: the SHA-256 of the browser's token, the user, when it ends |
@@ -548,7 +550,7 @@ therefore read only what they show: each order has its index, and a test counts 
 - **Evals** ([`evals/`](evals/README.md)) put claims whose right answers are known through the worker's own
   stages. What a model answers is recorded under a hash of the model, the prompt, the schema and the page, so a
   report can be made again without a key, word for word. The answers about made-up claims are in the repo, and
-  CI makes their nine reports again at every push. Those about the claims pack stay out, because they repeat
+  CI makes their eleven reports again at every push. Those about the claims pack stay out, because they repeat
   what stands in its documents.
 
 ## 15. Deployment

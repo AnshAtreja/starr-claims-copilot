@@ -14,7 +14,7 @@ from claims_core.chat.answer import Exchange
 from claims_core.chat.sources import ClaimSources, Page, Passage
 from claims_core.resolve import DOC_NAMES
 
-CHAT_VERSION = "chat-v4"
+CHAT_VERSION = "chat-v5"
 
 _RULES = """\
 You help a claims officer of an Indian health insurer to find things in one claim. You answer from
@@ -40,7 +40,17 @@ Statements:
    partly.
 4. If pages say different things, say what each of them says.
 
-Verdict:
+Parts left open:
+A question can ask for several things at once. Go through them one by one. List each one that no
+statement answers, so that the officer knows what is missing. Copy its words from the question
+exactly as they stand, only the words of that part, and say why it is open:
+- not_found: no source says it.
+- declined: it asks for a judgement, for advice, or for something that has nothing to do with
+  claims.
+If the question asks for one thing and that is open, copy the whole question. If every part is
+answered, the list is empty. Never list what the question did not ask for.
+
+Verdict, for the question as a whole:
 - answered: the statements answer the whole question.
 - partly: they answer a part of it.
 - not_found: no source says it. Give no statements then: never guess, and never answer a

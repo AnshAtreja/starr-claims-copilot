@@ -1,0 +1,1 @@
+{"json_text": "{\n  \"statements\": [],\n  \"leaves\": [\n    {\n      \"words\": \"What was the patient's platelet count?\",\n      \"why\": \"not_found\"\n    }\n  ],\n  \"verdict\": \"not_found\"\n}", "usage": {"input_tokens": 6826, "output_tokens": 240, "cached_input_tokens": 0}, "latency_ms": 4783, "stop": "end"}

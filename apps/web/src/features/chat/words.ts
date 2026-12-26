@@ -2,7 +2,7 @@ import { nameOf } from "@/features/claim/pages";
 import type { DraftedClaim, Page } from "@/features/claim/types";
 import { sentence } from "@/lib/format";
 import type { Decision } from "@/lib/words";
-import type { Answer, Step } from "./types";
+import type { Answer, OpenPart, Step } from "./types";
 
 const ABOUT_THE_DRAFT: Record<Decision, string> = {
   approve: "Why does the draft approve the claim?",
@@ -62,8 +62,22 @@ export function whatWasDone({ kind, pages, page_id, clause_id }: Step, papers: P
   }
 }
 
-/** What an answer lacks. These sentences are ours: a model's are shown only with their proof. */
-export function whatIsMissing({ verdict, left_out }: Answer): string | null {
+/** A part of the question that stays open, in the officer's own words. */
+export function whatIsOpen({ words, why }: OpenPart): string {
+  if (why === "not_found")
+    return words
+      ? `Not found in the claim: “${words}”.`
+      : "A part of this was not found in the claim.";
+  const ours = "The copilot does not decide or advise.";
+  return words ? `Not answered: “${words}”. ${ours}` : `A part of this is not answered. ${ours}`;
+}
+
+/** What an answer lacks beside its open parts. These sentences are ours: a model's are shown only
+ * with their proof. */
+export function whatIsMissing({ verdict, left_out, leaves }: Answer): string | null {
+  const isSaid =
+    verdict === "declined" ? leaves.some(({ why }) => why === "declined") : leaves.length > 0;
+  if (isSaid && verdict !== "not_proven") return left_out ? leftOut(left_out) : null;
   switch (verdict) {
     case "answered":
       return null;

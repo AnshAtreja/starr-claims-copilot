@@ -1063,6 +1063,14 @@
       "type": "array",
       "title": "Statements"
      },
+     "leaves": {
+      "items": {
+       "$ref": "#/components/schemas/OpenPartShown"
+      },
+      "type": "array",
+      "title": "Leaves",
+      "default": []
+     },
      "clauses": {
       "items": {
        "type": "string"
@@ -2626,6 +2634,24 @@
     ],
     "title": "NextClaim"
    },
+   "OpenPartShown": {
+    "properties": {
+     "words": {
+      "type": "string",
+      "title": "Words"
+     },
+     "why": {
+      "$ref": "#/components/schemas/Why"
+     }
+    },
+    "type": "object",
+    "required": [
+     "words",
+     "why"
+    ],
+    "title": "OpenPartShown",
+    "description": "A part of the question that no statement answers."
+   },
    "Outcome": {
     "properties": {
      "decision": {
@@ -3704,6 +3730,14 @@
      "deleted"
     ],
     "title": "View"
+   },
+   "Why": {
+    "type": "string",
+    "enum": [
+     "not_found",
+     "declined"
+    ],
+    "title": "Why"
    }
   }
  }

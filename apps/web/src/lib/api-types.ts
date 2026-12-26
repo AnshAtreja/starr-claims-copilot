@@ -410,6 +410,11 @@ export interface components {
             verdict: components["schemas"]["Verdict"];
             /** Statements */
             statements: components["schemas"]["StatementShown"][];
+            /**
+             * Leaves
+             * @default []
+             */
+            leaves: components["schemas"]["OpenPartShown"][];
             /** Clauses */
             clauses: string[];
             /** Left Out */
@@ -895,6 +900,15 @@ export interface components {
             /** Id */
             id: string | null;
         };
+        /**
+         * OpenPartShown
+         * @description A part of the question that no statement answers.
+         */
+        OpenPartShown: {
+            /** Words */
+            words: string;
+            why: components["schemas"]["Why"];
+        };
         /** Outcome */
         Outcome: {
             decision: components["schemas"]["Decision"] | null;
@@ -1256,6 +1270,11 @@ export interface components {
          * @enum {string}
          */
         View: "open" | "processing" | "decided" | "deleted";
+        /**
+         * Why
+         * @enum {string}
+         */
+        Why: "not_found" | "declined";
     };
     responses: never;
     parameters: never;

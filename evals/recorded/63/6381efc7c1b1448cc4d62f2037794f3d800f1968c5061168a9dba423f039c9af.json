@@ -1,0 +1,1 @@
+{"json_text": "{\"statements\":[{\"text\":\"The prescription was signed by Dr. S. Menon.\",\"quotes\":[{\"source\":\"P4\",\"words\":\"Dr. S. Menon, MBBS, MD (Medicine)\"},{\"source\":\"P4\",\"words\":\"S. Menon\"}]}],\"leaves\":[],\"verdict\":\"answered\"}", "usage": {"input_tokens": 7548, "output_tokens": 165, "cached_input_tokens": 0}, "latency_ms": 4422, "stop": "end"}

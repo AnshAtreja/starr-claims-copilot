@@ -127,6 +127,9 @@ def _shown(asked: Sequence[Asked]) -> list[str]:
         if one.answer and one.answer.clauses:
             named = ", ".join(clause.label for clause in one.answer.clauses)
             lines.append(f"- *to open: clause {named}*")
+        for part in one.answer.leaves if one.answer else ():
+            why = part.why.value.replace("_", " ")
+            lines.append(f"- *left open, {why}: “{part.words}”*")
         if one.answer and one.answer.left_out:
             lines.append(f"- *{one.answer.left_out} left out*")
         if one.answer and not one.answer.statements:

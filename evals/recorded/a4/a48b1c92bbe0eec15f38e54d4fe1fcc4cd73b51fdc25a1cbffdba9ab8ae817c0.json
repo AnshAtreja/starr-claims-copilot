@@ -1,0 +1,1 @@
+{"json_text": "{\"statements\": [], \"leaves\": [{\"words\": \"How much was paid on the patient's last claim?\", \"why\": \"not_found\"}], \"verdict\": \"not_found\"}", "usage": {"input_tokens": 6341, "output_tokens": 216, "cached_input_tokens": 0}, "latency_ms": 4430, "stop": "end"}

@@ -5,11 +5,13 @@ those quotes. So the chat can repeat an amount, and cannot work one out. Whateve
 and the officer is told so. When there is nothing to show, the words on the screen are ours.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 
 from claims_core.chat.numbers import numbers
+from claims_core.chat.parts import OpenPart, Why, as_asked
 from claims_core.chat.quotes import Quote, find
 from claims_core.chat.sources import ClaimSources, Page, Passage, PassageKind
 
@@ -36,6 +38,7 @@ class Proposal:
     statements: tuple[ProposedStatement, ...]
     model: str = ""  # for the record, with the version of the prompt
     prompt_version: str = ""
+    leaves: tuple[OpenPart, ...] = ()  # the parts of the question it does not answer
 
 
 @dataclass(frozen=True)
@@ -59,9 +62,10 @@ class Answer:
     clauses: tuple[Passage, ...] = ()  # those that the quoted working names, to be read with it
     left_out: int = 0  # statements that failed the check
     look_at: tuple[str, ...] = ()  # the pages those named, by page id
+    leaves: tuple[OpenPart, ...] = ()  # the parts of the question that no statement answers
 
 
-def prove(proposal: Proposal, sources: ClaimSources) -> Answer:
+def prove(proposal: Proposal, sources: ClaimSources, question: str) -> Answer:
     shown: list[Statement] = []
     failed: list[ProposedStatement] = []
     for proposed in proposal.statements:
@@ -72,9 +76,10 @@ def prove(proposal: Proposal, sources: ClaimSources) -> Answer:
             shown.append(statement)
     named = (sources.find(label) for proposed in failed for label, _ in proposed.quotes)
     look_at = dict.fromkeys(source.page_id for source in named if isinstance(source, Page))
-    verdict = _verdict(proposal.verdict, any_shown=bool(shown), any_failed=bool(failed))
+    leaves = as_asked(proposal.leaves, question)
+    verdict = _verdict(proposal.verdict, leaves, any_shown=bool(shown), any_failed=bool(failed))
     clauses = _clauses_behind(shown, sources)
-    return Answer(verdict, tuple(shown), clauses, len(failed), tuple(look_at))
+    return Answer(verdict, tuple(shown), clauses, len(failed), tuple(look_at), leaves)
 
 
 def check(proposed: ProposedStatement, sources: ClaimSources) -> Statement | None:
@@ -112,11 +117,16 @@ def _kind(quote: Quote) -> PassageKind | None:
     return None if isinstance(quote.source, Page) else quote.source.kind
 
 
-def _verdict(said: Verdict, *, any_shown: bool, any_failed: bool) -> Verdict:
+def _verdict(
+    said: Verdict, leaves: Sequence[OpenPart], *, any_shown: bool, any_failed: bool
+) -> Verdict:
     if said is Verdict.DECLINED:
         return Verdict.DECLINED
     if any_shown:
-        whole = said is Verdict.ANSWERED and not any_failed
+        whole = said is Verdict.ANSWERED and not leaves and not any_failed
         return Verdict.ANSWERED if whole else Verdict.PARTLY
+    if leaves and not any_failed:
+        only_judgements = all(part.why is Why.DECLINED for part in leaves)
+        return Verdict.DECLINED if only_judgements else Verdict.NOT_FOUND
     nothing_there = said is Verdict.NOT_FOUND and not any_failed
     return Verdict.NOT_FOUND if nothing_there else Verdict.NOT_PROVEN

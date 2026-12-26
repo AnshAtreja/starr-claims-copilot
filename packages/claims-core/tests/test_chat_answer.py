@@ -4,7 +4,9 @@ from collections.abc import Callable
 
 import pytest
 
-from claims_core.chat.answer import Proposal, ProposedStatement, Verdict, prove
+from claims_core.chat.answer import Answer, Proposal, ProposedStatement, Verdict
+from claims_core.chat.answer import prove as prove_for
+from claims_core.chat.parts import OpenPart, Why
 from claims_core.chat.quotes import Standing
 from claims_core.chat.sources import ClaimSources, gather
 from claims_core.contract import DocType
@@ -22,6 +24,13 @@ def sources(make_page: Callable[..., OcrPage]) -> ClaimSources:
 
 def says(text: str, *quotes: tuple[str, str]) -> ProposedStatement:
     return ProposedStatement(text, quotes)
+
+
+QUESTION = "How long was the stay, and should I approve this claim?"
+
+
+def prove(proposal: Proposal, sources: ClaimSources) -> Answer:
+    return prove_for(proposal, sources, QUESTION)
 
 
 def answered(*statements: ProposedStatement) -> Proposal:
@@ -108,3 +117,43 @@ def test_the_verdict_is_the_models_only_as_far_as_the_check_agrees(
 ) -> None:
     good = says("The stay was 6 days.", ("W2", "Length of stay: 6 days."))
     assert prove(Proposal(said, (good,) if shown else ()), sources).verdict is expected
+
+
+STAY = says("The stay was 6 days.", ("W2", "Length of stay: 6 days."))
+APPROVE = OpenPart("should I approve this claim", Why.DECLINED)
+
+
+@pytest.mark.parametrize(
+    ("said", "statements", "leaves", "expected"),
+    [
+        # A model that calls the answer whole and names a part it left open contradicts itself.
+        (Verdict.ANSWERED, (STAY,), (APPROVE,), Verdict.PARTLY),
+        (Verdict.ANSWERED, (STAY,), (), Verdict.ANSWERED),
+        (Verdict.DECLINED, (STAY,), (APPROVE,), Verdict.DECLINED),
+        (Verdict.PARTLY, (), (APPROVE,), Verdict.DECLINED),
+        (Verdict.PARTLY, (), (APPROVE, OpenPart("How long", Why.NOT_FOUND)), Verdict.NOT_FOUND),
+    ],
+)
+def test_an_answer_that_leaves_a_part_open_is_not_a_whole_one(
+    sources: ClaimSources, said: Verdict, statements: tuple[ProposedStatement, ...],
+    leaves: tuple[OpenPart, ...], expected: Verdict,
+) -> None:  # fmt: skip
+    answer = prove(Proposal(said, statements, leaves=leaves), sources)
+    assert (answer.verdict, answer.leaves) == (expected, leaves)
+
+
+@pytest.mark.parametrize(
+    ("named", "shown"),
+    [
+        ("Should I approve this claim?", ["should I approve this claim"]),  # as it was asked
+        ("the claim is a fraud", [""]),  # not the officer's words, so they are not shown
+        ("", [""]),
+        (QUESTION, []),  # all of it: the verdict says that already
+    ],
+)
+def test_a_part_left_open_is_named_in_the_words_of_the_question(
+    sources: ClaimSources, named: str, shown: list[str]
+) -> None:
+    part = OpenPart(named, Why.DECLINED)
+    answer = prove(Proposal(Verdict.DECLINED, (), leaves=(part, part)), sources)
+    assert [part.words for part in answer.leaves] == shown

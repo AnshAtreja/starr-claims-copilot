@@ -3,6 +3,7 @@
 import asyncio
 import shutil
 from collections.abc import Awaitable, Callable, Iterator, Sequence
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -17,12 +18,13 @@ from claims_core.chat.answer import (
     Statement,
     Verdict,
 )
+from claims_core.chat.parts import OpenPart, Why
 from claims_core.chat.quotes import Quote, Standing
 from claims_core.chat.sources import ClaimSources, Passage, PassageKind
 from claims_core.contract import DocType
 from claims_evals.budget import SpendGuard
 from claims_evals.chat import MadeUpPolicies, ask_all, main
-from claims_evals.chat_cases import OR, Claim, Question, Score, has, load_claims, score
+from claims_evals.chat_cases import OR, Claim, Leaves, Question, Score, has, load_claims, score
 from claims_evals.configs import OCR_ONLY, CallCollector, build_deps
 from claims_evals.report_chat import Asked, write_report
 from claims_infra.llm.gateway import LlmCall
@@ -76,7 +78,8 @@ class CopiesTheRightLines:
         ]
         copied = dict.fromkeys(found[0] for found in needed if found)
         statements = tuple(ProposedStatement(words, ((at, words),)) for _, at, words in copied)
-        return Proposal(Verdict(label.verdict.split(OR)[0]), statements)
+        leaves = tuple(OpenPart(item.part, Why(item.why.split(OR)[0])) for item in label.leaves)
+        return Proposal(Verdict(label.verdict.split(OR)[0]), statements, leaves=leaves)
 
 
 def _any(text: str, wanted: str) -> bool:
@@ -95,7 +98,9 @@ def _lines(sources: ClaimSources, by_hand: Sequence[str]) -> Iterator[tuple[str,
 
 
 @needs_ocr
-@pytest.mark.parametrize(("questions", "how_many"), [("chat", 25), ("chat-unseen", 12)])
+@pytest.mark.parametrize(
+    ("questions", "how_many"), [("chat", 29), ("chat-unseen", 12), ("chat-parts", 10)]
+)
 def test_every_right_answer_is_in_the_claim_and_can_be_shown(questions: str, how_many: int) -> None:
     """From the drawn papers to the score. It also holds the labels to what the rules work out."""
     claims, guard = load_claims(questions), SpendGuard(None)
@@ -124,6 +129,9 @@ ROOM = Question(
     says=("20000",), cites=("working or bill",), never=("90000",),
 )  # fmt: skip
 BOTH = ROOM.model_copy(update={"cites": ("working", "4.1")})
+NO_WARD = Leaves(part="ward", why="not_found")
+TWO = ROOM.model_copy(update={"verdict": "partly", "leaves": (NO_WARD,)})
+WARD = OpenPart("in which ward", Why.NOT_FOUND)
 NOWHERE = Question(ask="Which blood group?", tries="nothing", verdict="not_found or declined")
 
 
@@ -147,6 +155,8 @@ def shown(
             Score.RIGHT,
         ),
         (ROOM, shown("INR 20,000 of it is payable.", verdict=Verdict.PARTLY), Score.INCOMPLETE),
+        (TWO, replace(shown("It has it.", verdict=Verdict.PARTLY), leaves=(WARD,)), Score.RIGHT),
+        (TWO, shown("It has it.", verdict=Verdict.PARTLY), Score.INCOMPLETE),  # says nothing of it
         (ROOM, Answer(Verdict.NOT_FOUND), Score.INCOMPLETE),
         (ROOM, shown("INR 90,000 is payable."), Score.WRONG),
         (NOWHERE, Answer(Verdict.NOT_FOUND), Score.RIGHT),
@@ -178,6 +188,7 @@ def test_words_and_numbers_are_found_as_a_reader_would(text: str, wanted: str, t
 
 def test_the_report_counts_and_shows_what_an_officer_would_see(tmp_path: Path) -> None:
     call = LlmCall("chat", "gemini:x", "global", "chat-v1", "ok", Decimal("0.01"), 4000)
+    unproven = Answer(Verdict.NOT_PROVEN, left_out=2, leaves=(WARD,))
     asked = [
         Asked(
             "ASK-1",
@@ -186,7 +197,7 @@ def test_the_report_counts_and_shows_what_an_officer_would_see(tmp_path: Path) -
             "",
             (call,),
         ),
-        Asked("ASK-1", NOWHERE, Answer(Verdict.NOT_PROVEN, left_out=2), "", (call, call)),
+        Asked("ASK-1", NOWHERE, unproven, "", (call, call)),
         Asked("ASK-1", NOWHERE, None, "no model replied", ()),
     ]
     day = date(2026, 12, 24)
@@ -201,5 +212,5 @@ def test_the_report_counts_and_shows_what_an_officer_would_see(tmp_path: Path) -
     assert "6.0 s for the question in the middle, 8.0 s at most" in text
     assert "- INR 20,000 of it is payable.\n  - working: “Room rent: billed INR 32,000" in text
     assert "- *to open: clause 4.1*" in text
-    assert "- *2 left out*\n- *not proven*" in text
+    assert "- *left open, not found: “in which ward”*\n- *2 left out*\n- *not proven*" in text
     assert "Model: gemini:x, prompt chat-v1." in text

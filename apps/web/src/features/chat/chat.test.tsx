@@ -23,6 +23,7 @@ const IN_THE_WORKING: Quote = { ...QUOTE, words: "INR 5,000 x 6 days" };
 const ANSWER: Answer = {
   verdict: "answered",
   statements: [],
+  leaves: [],
   clauses: [],
   left_out: 0,
   look_at: [],
@@ -173,6 +174,42 @@ test.each<[string, Partial<Answer>]>([
   const given = { ...ANSWER, ...answer };
   const { chat } = await openChat({ ...EMPTY, questions: [{ ...ASKED, answer: given }] });
   expect(chat.getByText(words)).toBeVisible();
+});
+
+test.each<[string[], Partial<Answer>]>([
+  [
+    [
+      "Not found in the claim: “the patient's blood group”.",
+      "Not answered: “should I approve this claim”. The copilot does not decide or advise.",
+    ],
+    {
+      verdict: "declined",
+      leaves: [
+        { words: "the patient's blood group", why: "not_found" },
+        { words: "should I approve this claim", why: "declined" },
+      ],
+    },
+  ],
+  [
+    // Which part was declined is not named, so the usual sentence says it.
+    [
+      "Not found in the claim: “the ward”.",
+      "The copilot only says what is in this claim. It does not decide or advise.",
+    ],
+    { verdict: "declined", leaves: [{ words: "the ward", why: "not_found" }] },
+  ],
+  [
+    [
+      "A part of this was not found in the claim.",
+      "One statement was left out, because the copilot could not prove it.",
+    ],
+    { verdict: "partly", left_out: 1, leaves: [{ words: "", why: "not_found" }] },
+  ],
+])("each part of a question that stays open is named: %s", async (words, answer) => {
+  const given = { ...ANSWER, ...answer };
+  const { chat } = await openChat({ ...EMPTY, questions: [{ ...ASKED, answer: given }] });
+  for (const sentence of words) expect(chat.getByText(sentence)).toBeVisible();
+  expect(chat.queryByText("The rest was not found in the claim.")).not.toBeInTheDocument();
 });
 
 test("the page an unproven statement was about can be looked at", async () => {
