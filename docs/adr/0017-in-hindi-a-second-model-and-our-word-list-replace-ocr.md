@@ -27,13 +27,15 @@ bill, with "Meena Rawat" on the ID card, letter by letter, and raised `name_age_
 2. **Both models copy the page, and code compares the copies.** A value is sure (0.80) when both copied the same
    words and code knows what they mean. Everything else is unsure (0.60), and the workbench says "compare with
    the page". If they did not read one number of a page alike, no number of that page is sure: it is hard to
-   read, and elsewhere on it they may have made the same mistake.
+   read, and elsewhere on it they may have made the same mistake. The same number on another page in Hindi does
+   not make it sure either: the same two models read that page.
 3. **What code can read, no model translates.** Digits (७,२४०), months (सितंबर) and "male" or "female" are read by
    code. The name of a person or a hospital is spelled by its sound.
-4. **Our own list of words checks the translation** (`rulesets/hindi-2026.1.yaml`, 127 entries). It has a word for
-   everything that the policy names, and a test makes sure of that. Where the list knows a word, it counts: a
-   model that says something else is overruled, and the officer sees both. A text with a word that the list lacks
-   keeps the model's English and is marked. The list only translates. What a line is to the policy is said by the
+4. **Our own list of words checks the translation** (`rulesets/hindi-2026.1.yaml`, 191 entries). It has a word for
+   everything that the policy names, and a test makes sure of that. On what the policy names, and on a text whose
+   every word it knows, the list counts: a model that says something else is overruled, and the officer sees both.
+   Any other text with a word that the list lacks keeps the model's English and is marked: to know "lack" in "lack
+   of water" is not enough to correct "dehydration". The list only translates. What a line is to the policy is said by the
    wording table, as for any other line, so "दस्ताने" is priced exactly like "Gloves".
 5. **The printed total helps to choose between two amounts, and proves nothing.** Digits are what readers of
    handwriting get wrong most. Where the two models read an amount differently, or only one of them saw a line, and

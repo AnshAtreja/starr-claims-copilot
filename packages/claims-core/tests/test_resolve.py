@@ -2,7 +2,7 @@ from dataclasses import replace
 
 from claims_core.checks import ProblemCode
 from claims_core.contract import DocType
-from claims_core.merge import AGREED, DOUBTFUL
+from claims_core.merge import AGREED, DOUBTFUL, GROUNDED
 from claims_core.readings import Method, PageReading, WrittenLine, reading_from_text
 from claims_core.resolve import resolve_claim
 
@@ -77,6 +77,29 @@ def test_a_total_in_doubt_is_not_said_to_agree() -> None:
     assert resolve_claim([hindi]).fields["total_billed"].reason == (
         "sum of the lines on the bill; the printed total could not be read for certain"
     )
+
+
+def test_a_number_in_doubt_on_one_page_in_hindi_is_not_made_sure_by_another() -> None:
+    # On HI-10 both models read a discharge on "11/8" as "17/8", on the bill and on the summary.
+    hindi = (WrittenLine("छुट्टी: 17/8/2026", "Discharge: 17/8/2026"),)
+    dates = {"admission_date": "2026-08-14", "discharge_date": "2026-08-17"}
+
+    def read(page: PageReading, confidence: float, lines: tuple[WrittenLine, ...]) -> PageReading:
+        fields = {n: replace(found, confidence=confidence) for n, found in page.fields.items()}
+        return replace(page, fields=fields, lines=lines)
+
+    sure = read(summary(**dates), GROUNDED, hindi)
+    facts = resolve_claim([sure, read(bill(**dates), DOUBTFUL, hindi)])
+    assert facts.value("discharge_date") == "2026-08-17"
+    assert facts.fields["discharge_date"].confidence == DOUBTFUL
+    assert facts.fields["patient_name"].confidence == GROUNDED  # a name is compared by its sound
+    # A bill in English is another hand, and OCR has read it: it takes nothing away.
+    facts = resolve_claim([sure, read(bill(**dates), DOUBTFUL, ())])
+    assert facts.fields["discharge_date"].confidence == GROUNDED
+    facts = resolve_claim(
+        [read(summary(**dates), AGREED, ()), read(bill(**dates), DOUBTFUL, hindi)]
+    )
+    assert facts.fields["discharge_date"].confidence == AGREED
 
 
 def test_copies_of_one_bill_count_once() -> None:

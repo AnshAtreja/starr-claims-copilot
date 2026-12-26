@@ -167,11 +167,12 @@ claim is given up, and an officer can have it read again (ADR-0018).
   reader. Both models copy the page as it stands. A value is sure (0.80) when both copied the same words and code
   knows what they mean, else it is one to compare with the page (0.60). Code reads the digits and the months by
   itself, spells names by their sound (as the ID card does, if that sounds the same), and checks every other word
-  against our own list, `rulesets/hindi-2026.1.yaml`: where the list knows a word, a model that says something
-  else is overruled. Where the two read an amount differently, the one that makes the bill add up is taken, and it
-  stays marked. If they differ on one number of a page, every number on it is marked, and the fraud checks use none
-  of them. If they do not agree on the bill's total, the claim is a question. Without a second model, all of the
-  page's Hindi is marked for the officer.
+  against our own list, `rulesets/hindi-2026.1.yaml`: a model that says something else is overruled on what the
+  policy names, and on a text whose every word the list knows. Where the two read an amount differently, the one
+  that makes the bill add up is taken, and it stays marked. If they differ on one number of a page, every number on
+  it is marked, the fraud checks use none of them, and another page in Hindi with the same number does not make it
+  sure. If they do not agree on the bill's total, the claim is a question. Without a second model, all of the page's
+  Hindi is marked for the officer.
 - **What an officer is asked to check:** a value below 0.70 is pointed out in the workbench, with
   the page beside it. A bill whose lines add up to its printed total confirms its own reading, so
   the total billed is as sure as a value on which both readers agree, even if OCR misread a line.

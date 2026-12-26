@@ -13,7 +13,7 @@ from decimal import Decimal
 
 from claims_core.checks import Problem, ProblemCode, check_page, total_in_doubt
 from claims_core.contract import EVAL_RESULT_FIELDS, DocType
-from claims_core.fields import Kind, same_value
+from claims_core.fields import NUMBERS, Kind, same_value
 from claims_core.merge import AGREED
 from claims_core.normalise import split_diagnosis
 from claims_core.policy import inr
@@ -140,10 +140,22 @@ def vote(name: str, readings: Sequence[PageReading]) -> ResolvedField:
     best = max(clusters, key=lambda c: (len({x.page_id for x in c}), -c[0].rank))
     chosen = best[0]
     confidence = chosen.confidence if len(clusters) == 1 else min(chosen.confidence, 0.6)
+    if kind in NUMBERS:
+        confidence = min([confidence, *_in_the_same_hand(best, readings)])
     return ResolvedField(
         name, chosen.value, chosen.page_id, confidence, _reason(best, clusters), tuple(candidates),
         chosen.source,
     )  # fmt: skip
+
+
+def _in_the_same_hand(best: list[Candidate], readings: Sequence[PageReading]) -> list[float]:
+    """How sure each page in Hindi is of the chosen number, if that comes from such a page. The same
+    two models read them all, so they can misread a hand alike on each: a number that is in doubt on
+    one page is not made sure by the next (ADR-0017)."""
+    in_hindi = {reading.page_id for reading in readings if reading.in_hindi}
+    if best[0].page_id not in in_hindi:
+        return []
+    return [candidate.confidence for candidate in best if candidate.page_id in in_hindi]
 
 
 def _candidates(name: str, reading: PageReading) -> list[Candidate]:
