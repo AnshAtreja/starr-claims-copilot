@@ -101,10 +101,13 @@ class WordList(BaseModel):
         said = [_said(word, model, terms) for word in known]
         same = terms.sees(" ".join(s or word[0] for s, word in zip(said, known, strict=True)))
         there = terms.sees(model)
-        if same - there or not any(said):
+        knows_all = self.knows_all(text)
+        # The list overrules a model on what the policy names, and on what it can read in full. One
+        # word that it knows is not enough: "lack of water" is dehydration, and not "lack".
+        if same - there or (knows_all and not any(said)):
             return Meaning(ours, sure=False, instead=model)
         same_numbers = numbers(model) == numbers(text)
-        nothing_new = self.knows_all(text) and not there - same
+        nothing_new = knows_all and not there - same
         for name, word in zip(said, known, strict=True):
             if name and terms.sees(word[0]) - terms.sees(name):  # to the policy a "test" is nothing
                 model = _named(name).sub(word[0], model)  # but it knows "investigations"

@@ -14,6 +14,7 @@ LINES = {
     "दवाइयाँ": "pharmacy", "इम्प्लांट": "implants", "जाँच शुल्क": "diagnostics",
     "दस्ताने": "gloves", "एडमिशन किट": "admission kit", "टेलीफोन शुल्क": "telephone charges",
     "परिचारक का भोजन": "diet charges for attendant", "दस्तावेज़ शुल्क": "documentation charges",
+    "साथ वाले का खाना": "diet charges for attendant", "नर्स चार्ज": "nursing",
 }  # fmt: skip
 
 
@@ -60,6 +61,39 @@ def test_where_the_list_knows_better_it_counts_and_the_officer_sees_both(
     book: RuleBook, hindi: str, model: str, ours: str
 ) -> None:
     assert book.hindi.translate(hindi, model, book.terms) == Meaning(ours, False, model)
+
+
+@pytest.mark.parametrize(
+    ("hindi", "model"),
+    [("कम सुनाई देना", "Hard of hearing"), ("नाक की हड्डी टेढ़ी", "Deviated septum")],
+)
+def test_a_known_word_among_unknown_ones_does_not_overrule_the_model(
+    book: RuleBook, hindi: str, model: str
+) -> None:
+    """The list has "low" and "nose", which say too little about the whole."""
+    assert book.hindi.known(hindi)
+    assert book.hindi.translate(hindi, model, book.terms) == Meaning(model, sure=False)
+
+
+@pytest.mark.parametrize(
+    ("hindi", "model"),
+    [
+        ("खून की कमी", "Anaemia"),  # and not "blood" with "low"
+        ("शरीर में पानी की कमी", "Dehydration of the body"),
+        ("शुगर की जाँच", "Sugar investigations"),  # not everybody who is tested has diabetes
+        ("बेहोशी", "Unconsciousness"),
+        ("बेहोशी का चार्ज", "Anaesthesia"),
+    ],
+)
+def test_words_that_mean_something_else_together_or_in_two_ways(
+    book: RuleBook, hindi: str, model: str
+) -> None:
+    assert book.hindi.translate(hindi, model, book.terms).english == model
+
+
+def test_a_text_that_denies_something_is_always_one_to_look_at(book: RuleBook) -> None:
+    for model in ("No cataract", "Cataract"):
+        assert not book.hindi.translate("मोतियाबिंद नहीं है", model, book.terms).sure
 
 
 def test_what_the_model_adds_to_the_policy_makes_it_unsure(book: RuleBook) -> None:
