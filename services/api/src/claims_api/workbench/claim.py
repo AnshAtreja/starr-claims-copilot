@@ -63,7 +63,8 @@ async def opened(claim_id: UUID, runtime: RuntimeDep, user: CurrentUser) -> None
 
 @router.post("/retry", status_code=204)
 async def retry(claim_id: UUID, runtime: RuntimeDep, user: CurrentUser) -> None:
-    """Has the claim read again: after it failed, or when the AI service did not answer for it."""
+    """Has the claim read again: after it failed, or when the AI service or the core system did not
+    answer for it."""
     async with runtime.pool.connection() as conn:
         record = await load_claim_record(conn, claim_id)
         if record is None:

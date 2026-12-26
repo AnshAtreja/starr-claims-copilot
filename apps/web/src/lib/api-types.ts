@@ -173,7 +173,8 @@ export interface paths {
         put?: never;
         /**
          * Retry
-         * @description Has the claim read again: after it failed, or when the AI service did not answer for it.
+         * @description Has the claim read again: after it failed, or when the AI service or the core system did not
+         *     answer for it.
          */
         post: operations["retry_api_claims__claim_id__retry_post"];
         delete?: never;

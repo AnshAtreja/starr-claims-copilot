@@ -26,8 +26,8 @@ export function Caveats({ claim }: { claim: DraftedClaim }) {
       {canBeReadAgain && (
         <>
           <p>
-            The AI service was away for a part of this claim. Once it is back, have the claim read
-            again: you get a new draft.
+            A service that the copilot needs was away while it read this claim. Once it is back,
+            have the claim read again: you get a new draft.
           </p>
           <ReadAgain claimId={claim.id} hasDraft />
         </>

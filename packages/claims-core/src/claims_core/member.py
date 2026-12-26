@@ -13,6 +13,7 @@ from enum import StrEnum
 
 from claims_core.checks import Problem, ProblemCode
 from claims_core.normalise import same_person
+from claims_core.unanswered import NO_ANSWER_FROM_CORE
 
 
 @dataclass(frozen=True)
@@ -33,7 +34,7 @@ class NoRecord(StrEnum):
     """Why there is no record from the core, as the officer reads it."""
 
     NOT_ASKED = "core system not consulted"
-    NO_ANSWER = "the core system did not answer"
+    NO_ANSWER = NO_ANSWER_FROM_CORE
     UNKNOWN_POLICY = "the core system has no policy with this number"
 
 

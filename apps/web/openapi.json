@@ -458,7 +458,7 @@
      "claims"
     ],
     "summary": "Retry",
-    "description": "Has the claim read again: after it failed, or when the AI service did not answer for it.",
+    "description": "Has the claim read again: after it failed, or when the AI service or the core system did not\nanswer for it.",
     "operationId": "retry_api_claims__claim_id__retry_post",
     "parameters": [
      {

@@ -5,6 +5,8 @@
 - A claim that was read while the AI service did not answer has not failed: it has a draft from what
   could be read without a model, and says so. Once the service is back it can be read properly. What
   a model did answer is in the reply cache, so only the rest is asked, and paid for.
+- The same goes for a claim whose policy the core system did not answer for: no page is forgotten,
+  and the policy is looked up again.
 """
 
 from dataclasses import dataclass

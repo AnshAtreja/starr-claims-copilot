@@ -10,6 +10,7 @@ import base64
 import io
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from datetime import date
 from functools import partial
 from pathlib import Path
 from typing import Any, LiteralString
@@ -28,6 +29,7 @@ from claims_core.chat.answer import Verdict as ChatVerdict
 from claims_core.chat.parts import OpenPart, Why
 from claims_core.chat.sources import ClaimSources
 from claims_core.contract import Decision, DocType
+from claims_core.member import PolicyRecord
 from claims_core.ocr import Box, OcrPage, OcrWord
 from claims_core.ports import AnswerListener, PageReader, PolicyDirectory
 from claims_core.readings import reading_from_text
@@ -43,7 +45,7 @@ from claims_infra.db.pages_repo import load_pages
 from claims_infra.db.pool import Pool
 from claims_infra.db.questions_repo import ANSWER_QUESTION
 from claims_infra.db.read_again import retry_claim
-from claims_infra.errors import LlmUnavailableError
+from claims_infra.errors import CoreUnavailableError, LlmUnavailableError
 from claims_infra.queue import Job, JobQueue
 from claims_infra.rulesets import load_rulebook
 from claims_infra.settings import Settings
@@ -678,6 +680,54 @@ def test_a_claim_read_while_no_model_answered_can_be_read_again(
         assert sorted(reader.asked) == ["bill.pdf#1", "card.pdf#1", "letter.pdf#1"]
         assert ocr.calls == 3  # text recognition did not have to look again
         assert client.post(f"{claim_url}/retry").status_code == 409  # there is nothing left to gain
+
+
+def test_a_claim_read_while_the_core_was_away_can_have_its_policy_looked_up(
+    database_url: str, db: PoolFactory, tmp_path: Path
+) -> None:
+    """Only the core knows when a policy began. Without it the draft pays, and says what it
+    could not check. With it the claim turns out to lie in the first 30 days,
+    which only pay for an accident: a question for the officer."""
+
+    class Core:
+        away = True
+
+        async def policy(self, policy_number: str) -> PolicyRecord | None:
+            if self.away:
+                raise CoreUnavailableError("no answer")
+            began = date(2026, 11, 1)  # nine days before the admission
+            return PolicyRecord(policy_number, "SMART", "Ravi Kumar", None, None, None, None, began)
+
+    settings = settings_for(database_url, tmp_path, seed_demo_users=True)
+    username, _, _, password = DEMO_USERS[0]
+    pdfs = {"bill.pdf": BILL_PDF, "card.pdf": CARD_PDF}
+    core, ocr = Core(), StandInOcr()
+
+    async def arrive() -> UUID:
+        async with db() as pool:
+            return await queue_claim(pool, LocalStorage(tmp_path), "CLM-T8", pdfs, key="core")
+
+    async def work() -> None:
+        async with db() as pool:
+            await work_one_job(settings, pool, ocr, policies=core)
+
+    with TestClient(create_app(settings), base_url="https://claims.example") as client:
+        client.post("/api/session", json={"username": username, "password": password})
+        claim_url = f"/api/claims/{asyncio.run(arrive())}"
+        asyncio.run(work())
+        claim = client.get(claim_url).json()
+        assert (claim["status"], claim["unanswered"]) == ("ready", True)
+        assert not [r for r in claim["draft"]["reasons"] if "within 30 days" in r]
+        assert "did not answer" in claim["adjudication"]["member"]["notes"][0]
+
+        core.away = False
+        assert client.post(f"{claim_url}/retry").status_code == 204
+        asyncio.run(work())
+        claim = client.get(claim_url).json()
+        assert (claim["status"], claim["unanswered"]) == ("ready", False)
+        assert [r for r in claim["draft"]["reasons"] if "admitted within 30 days" in r]
+        assert ocr.calls == 2  # no page was read a second time
+        assert client.post(f"{claim_url}/retry").status_code == 409
 
 
 def test_an_officer_is_told_which_file_could_not_be_read(

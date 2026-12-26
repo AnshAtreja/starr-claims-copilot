@@ -209,7 +209,7 @@ class ClaimDetail(BaseModel):
     progress: int
     stage: str | None
     bad_file: BadFile | None  # null for a claim that failed for another reason
-    unanswered: bool  # the AI service did not answer for all of it, so it can be read again
+    unanswered: bool  # the AI service or the core did not answer for it, so it can be read again
     received_at: datetime
     reviewer: str | None
     review_started_at: datetime | None

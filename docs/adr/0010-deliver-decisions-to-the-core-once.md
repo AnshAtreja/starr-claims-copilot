@@ -47,8 +47,9 @@ a page of text that leaves some details of the replies open.
 - Run exactly one core-sync process. Two could deliver two decisions on one claim in the wrong
   order. At about 4 seconds each, one process delivers over 6,000 decisions in a working day, and
   40,000 claims a month are about 2,000.
-- A claim read while the core is down is not looked up again later. Its draft says that the waiting
-  periods were not verified, and the officer has to check them.
+- A claim read while the core is down is not looked up again by itself. Its draft says that the waiting
+  periods were not verified. Since 27 Dec the officer can have it read again once the core is back:
+  no page is read a second time, and the policy is looked up.
 - A person must act on two things: a dead delivery (an error in the log and an audit event; the
   claim keeps the status `sync_retrying`) and a difference that reconciliation reports.
 - Reconciliation runs on demand. Scheduling it belongs to the deployment.

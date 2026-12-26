@@ -27,7 +27,7 @@ from claims_core.deductions import deductions
 from claims_core.hindi.script import is_hindi
 from claims_core.merge import NEEDS_A_LOOK_BELOW
 from claims_core.policy import RuleBook
-from claims_core.unanswered import NO_ANSWER
+from claims_core.unanswered import NO_ANSWER, NO_ANSWER_FROM_CORE
 from claims_infra.db.adjudication_codec import steps_from
 from claims_infra.db.claim_view import ClaimRecord, Row
 
@@ -85,12 +85,13 @@ def claim_detail(record: ClaimRecord, rulebook: RuleBook) -> ClaimDetail:
 
 
 def unanswered(record: ClaimRecord) -> bool:
-    """Whether the AI service did not answer when it was needed for this claim."""
+    """Whether the AI service or the core system did not answer when this claim needed it."""
     notes = [note for page in record.pages for note in page["notes"]]
     notes += [line["note"] for line in record.lines]
     if record.adjudication is not None:
         notes += [answer["note"] for answer in record.adjudication["answers"]]
-    return any(NO_ANSWER in note for note in notes)
+        notes += record.adjudication["member"]["notes"]
+    return any(said in note for note in notes for said in (NO_ANSWER, NO_ANSWER_FROM_CORE))
 
 
 def _page(row: Row) -> Page:
