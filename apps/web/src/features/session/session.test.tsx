@@ -57,7 +57,9 @@ test("signing out shows the sign-in form and leaves nothing of the queue behind"
   });
   const { user } = openApp("/");
   await screen.findByRole("link", { name: "CLM-T1" });
-  await user.click(screen.getByRole("button", { name: "Sign out" }));
+  await user.click(screen.getByRole("button", { name: "Your account" }));
+  expect(await screen.findByText(ASHA.name)).toBeVisible();
+  await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
   expect(await screen.findByLabelText("Password")).toBeVisible();
   expect(screen.queryByText("CLM-T1")).not.toBeInTheDocument();
 });

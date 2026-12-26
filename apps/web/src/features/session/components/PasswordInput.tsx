@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 import type { ComponentProps } from "react";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/IconButton";
 import { Input } from "@/components/ui/input";
 
 interface Props extends Omit<ComponentProps<typeof Input>, "type"> {
@@ -23,16 +23,15 @@ export function PasswordInput({ isShown, onShow, className, ...props }: Props) {
         className={cn("pr-12", className)}
         {...props}
       />
-      <Button
-        variant="ghost"
+      <IconButton
+        label="Show password"
         size="icon"
-        aria-label="Show password"
         aria-pressed={isShown}
         onClick={() => onShow(!isShown)}
         className="absolute inset-y-0 right-1 my-auto text-muted-foreground hover:text-foreground"
       >
         <Icon />
-      </Button>
+      </IconButton>
     </div>
   );
 }

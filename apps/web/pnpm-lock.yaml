@@ -11,12 +11,12 @@ importers:
       '@base-ui/react':
         specifier: 1.10.0
         version: 1.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@fontsource-variable/anek-latin':
-        specifier: 5.3.1
-        version: 5.3.1
-      '@fontsource/martel':
-        specifier: 5.3.1
-        version: 5.3.1
+      '@fontsource-variable/figtree':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@fontsource-variable/source-serif-4':
+        specifier: 6.0.0
+        version: 6.0.0
       '@tanstack/react-query':
         specifier: 5.108.9
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
@@ -273,11 +273,11 @@ packages:
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
 
-  '@fontsource-variable/anek-latin@5.3.1':
-    resolution: {integrity: sha512-lDmFd9E4p4hd9d7gB/2MTGTHrXElLiT/uJQ/tVaBCGjA7A95l00i3DusqIStikvd+f7+J3cvwIMEwa1JXT51Yw==}
+  '@fontsource-variable/figtree@6.0.0':
+    resolution: {integrity: sha512-fJjZUuNjKa3b/zyJzZC6+47M28sVtfJbaQjHziDSazPwhd+YpV9M967ygkPwVSvm6KHoZWBLG1aOruprrYh2Iw==}
 
-  '@fontsource/martel@5.3.1':
-    resolution: {integrity: sha512-xyZm+RNJpnwsKWr1zcLgRvxGK9XjtXCdXOJFrlQ85YODIXKwwIvZmrPgnpLy3a24xUlZTLlZWb09lTbCHuejMg==}
+  '@fontsource-variable/source-serif-4@6.0.0':
+    resolution: {integrity: sha512-i6JxhZAlKfcba3twICp/GYWIBB5Yg+0CipG0hugNdfsvAdSJe17LDbo8HGSpqJKQeV9MiGxlt7W6DvQq70OaBg==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2411,9 +2411,9 @@ snapshots:
 
   '@floating-ui/utils@0.2.13': {}
 
-  '@fontsource-variable/anek-latin@5.3.1': {}
+  '@fontsource-variable/figtree@6.0.0': {}
 
-  '@fontsource/martel@5.3.1': {}
+  '@fontsource-variable/source-serif-4@6.0.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

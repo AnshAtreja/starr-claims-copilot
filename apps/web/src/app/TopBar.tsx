@@ -1,9 +1,9 @@
-import { ChartColumnIcon, FilePlusIcon, InboxIcon, LogOutIcon } from "lucide-react";
+import { ChartColumnIcon, FilePlusIcon, InboxIcon } from "lucide-react";
 import { NavLink } from "react-router";
-import { Button } from "@/components/ui/button";
 import { Brand } from "@/components/Brand";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
-import { type Me, useSignOut } from "@/features/session/api/session";
+import type { Me } from "@/features/session/api/session";
+import { ProfileMenu } from "@/features/session/components/ProfileMenu";
 
 const PLACES = [
   { to: "/", name: "Queue", Icon: InboxIcon, colour: "text-blue" },
@@ -12,9 +12,8 @@ const PLACES = [
 ];
 
 export function TopBar({ me }: { me: Me }) {
-  const signOut = useSignOut();
   return (
-    <header className="z-20 flex min-h-(--top-bar) flex-wrap items-center gap-x-3 gap-y-1 border-b bg-card px-4 py-2 sm:gap-x-6 sm:px-6 lg:sticky lg:top-0">
+    <header className="z-20 flex min-h-(--top-bar) flex-wrap items-center gap-x-3 gap-y-1 border-b bg-card px-4 py-2 sm:gap-x-6 sm:px-6 lg:sticky lg:top-(--away)">
       <a
         href="#content"
         className="absolute -top-20 left-4 z-20 rounded-md border bg-card px-3 py-2 focus:top-2"
@@ -35,11 +34,8 @@ export function TopBar({ me }: { me: Me }) {
         ))}
       </nav>
       <div className="ml-auto flex items-center gap-1">
-        <p className="mr-2 text-sm font-medium max-md:hidden">{me.name}</p>
         <ThemeSwitch />
-        <Button variant="ghost" busy={signOut.isPending} onClick={() => signOut.mutate()}>
-          <LogOutIcon aria-hidden /> <span className="max-lg:sr-only">Sign out</span>
-        </Button>
+        <ProfileMenu me={me} />
       </div>
     </header>
   );
