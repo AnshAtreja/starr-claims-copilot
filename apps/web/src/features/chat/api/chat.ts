@@ -8,23 +8,15 @@ const WAITING_MS = 400; // a sentence is on the screen as soon as the server has
 
 const chatKey = (claimId: string) => [...claimKey(claimId), "questions"];
 const path = (claimId: string) => ({ params: { path: { claim_id: claimId } } });
-const waiting = (chat: Chat) => chat.questions.filter((question) => question.waiting).length;
-const closed = (chat: Chat) => chat.questions.length - waiting(chat);
+const isWaiting = (chat: Chat) => chat.questions.some((question) => question.waiting);
 
 /** All that was asked about the claim. While a question waits, what there is of its answer
- * is looked for again and again; once it is whole, the claim's history has something new as well. */
+ * is looked for again and again. */
 export function useChat(claimId: string) {
-  const client = useQueryClient();
   return useQuery({
     queryKey: chatKey(claimId),
-    queryFn: async () => {
-      const before = client.getQueryData<Chat>(chatKey(claimId));
-      const chat = await send(api.GET("/api/claims/{claim_id}/questions", path(claimId)));
-      if (before && closed(chat) > closed(before))
-        void client.invalidateQueries({ queryKey: [...claimKey(claimId), "history"] });
-      return chat;
-    },
-    refetchInterval: ({ state }) => (state.data && waiting(state.data) ? WAITING_MS : false),
+    queryFn: () => send(api.GET("/api/claims/{claim_id}/questions", path(claimId))),
+    refetchInterval: ({ state }) => (state.data && isWaiting(state.data) ? WAITING_MS : false),
   });
 }
 

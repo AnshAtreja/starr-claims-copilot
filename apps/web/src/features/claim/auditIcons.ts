@@ -1,5 +1,4 @@
 import {
-  CalculatorIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CircleIcon,
@@ -7,27 +6,20 @@ import {
   FilePenLineIcon,
   HospitalIcon,
   InboxIcon,
-  type LucideIcon,
-  MessageCircleQuestionMarkIcon,
   RefreshCwIcon,
-  StampIcon,
   Trash2Icon,
   TriangleAlertIcon,
   Undo2Icon,
 } from "lucide-react";
-
-interface Look {
-  Icon: LucideIcon;
-  colour: string;
-}
+import { DECISION_LOOKS, type Look } from "@/lib/looks";
+import type { Decision } from "@/lib/words";
+import type { AuditEntry } from "./types";
 
 const LOOKS: Partial<Record<string, Look>> = {
   claim_received: { Icon: InboxIcon, colour: "text-blue" },
   fraud_signals: { Icon: TriangleAlertIcon, colour: "text-amber" },
-  adjudicated: { Icon: CalculatorIcon, colour: "text-violet" },
   draft_decision: { Icon: FilePenLineIcon, colour: "text-violet" },
-  claim_opened: { Icon: EyeIcon, colour: "text-teal" },
-  decided: { Icon: StampIcon, colour: "text-green" },
+  review_started: { Icon: EyeIcon, colour: "text-teal" },
   core_confirmed: { Icon: CircleCheckIcon, colour: "text-green" },
   core_push_failed: { Icon: CircleAlertIcon, colour: "text-red" },
   core_drift: { Icon: RefreshCwIcon, colour: "text-amber" },
@@ -36,12 +28,10 @@ const LOOKS: Partial<Record<string, Look>> = {
   claim_restored: { Icon: Undo2Icon, colour: "text-green" },
   retry_requested: { Icon: RefreshCwIcon, colour: "text-blue" },
   network_set: { Icon: HospitalIcon, colour: "text-teal" },
-  question_asked: { Icon: MessageCircleQuestionMarkIcon, colour: "text-blue" },
-  question_answered: { Icon: MessageCircleQuestionMarkIcon, colour: "text-violet" },
-  question_unanswered: { Icon: CircleAlertIcon, colour: "text-amber" },
 };
 
-/** The icon of an audit entry. A kind the server adds later has a plain ring. */
-export function auditIcon(eventType: string): Look {
-  return LOOKS[eventType] ?? { Icon: CircleIcon, colour: "text-muted-foreground" };
+/** The icon of an audit entry. A kind without one here has a plain ring. */
+export function auditIcon({ event_type, payload }: AuditEntry): Look {
+  if (event_type === "decided") return DECISION_LOOKS[payload.decision as Decision];
+  return LOOKS[event_type] ?? { Icon: CircleIcon, colour: "text-muted-foreground" };
 }

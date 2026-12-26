@@ -29,7 +29,6 @@ function open(claim: Claim, address = `/claims/${claim.id}`) {
     "GET /api/session": ASHA,
     "GET /api/claims": queueOf(claim),
     [`GET ${PATH}`]: claim,
-    [`GET ${PATH}/audit`]: [],
     [`GET ${PATH}/questions`]: NO_CHAT,
     [`POST ${PATH}/open`]: done,
   });
@@ -100,6 +99,7 @@ test("a refusal for an unchecked flag leads to its tick, which is then sent alon
   await screen.findByText("On its way to the core system");
   expect(lastDecision()).toMatchObject({ checked_flags: ["total_mismatch"] });
 });
+
 test("each flag says what it means, and so does the tick that it needs", async () => {
   const { user } = open({ ...CLAIM, flags: [TOTAL_FLAG] });
   await user.click(
@@ -112,7 +112,6 @@ test("each flag says what it means, and so does the tick that it needs", async (
   );
   expect(screen.getByRole("checkbox", { name: "I have checked this" })).not.toBeChecked();
 });
-
 
 test("what is missing is said beside its field, and what was typed stays", async () => {
   const { server, user } = open(CLAIM);
@@ -227,11 +226,11 @@ test("a decision that the core system never got is not on its way any more", asy
 });
 
 test("what opens at the foot is moved up when it ends below the window's edge", async () => {
-  let grow: VoidFunction = () => undefined;
+  const watching: VoidFunction[] = [];
   class Sizes extends ResizeObserver {
     constructor(onChange: ResizeObserverCallback) {
       super(onChange);
-      grow = () => onChange([], this);
+      watching.push(() => onChange([], this));
     }
   }
   vi.stubGlobal("ResizeObserver", Sizes);
@@ -242,7 +241,7 @@ test("what opens at the foot is moved up when it ends below the window's edge", 
   const size = vi.spyOn(Element.prototype, "getBoundingClientRect");
   onTestFinished(() => size.mockRestore());
   size.mockReturnValue({ bottom: window.innerHeight + 240 } as DOMRect);
-  act(grow);
+  act(() => watching.forEach((grow) => grow()));
   expect(scrollBy).toHaveBeenCalledExactlyOnceWith(0, 240);
 });
 

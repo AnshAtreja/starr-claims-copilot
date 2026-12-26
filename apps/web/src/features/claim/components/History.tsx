@@ -4,81 +4,83 @@ import { IconText } from "@/components/IconText";
 import { Loading } from "@/components/Loading";
 import { Section } from "@/components/Section";
 import { LinesSkeleton } from "@/components/Skeletons";
-import { moment } from "@/lib/format";
+import { Button } from "@/components/ui/button";
 import { useHistory } from "../api/claim";
-import { auditIcon } from "../auditIcons";
-import { actorName, describe } from "../auditWords";
 import type { AuditEntry, Claim } from "../types";
+import { Timeline } from "./Timeline";
 
-const HEAD = { title: "History", icon: HistoryIcon, colour: "text-violet" };
+const HINT = (
+  <>
+    <p>What the copilot and people decided or changed on this claim, the latest first.</p>
+    <p>
+      Nobody can edit or delete an entry. Each one is sealed together with the entry before it, so a
+      change would show here.
+    </p>
+  </>
+);
 
-/** The claim's audit trail. Entries are never edited, and one that was would show here. */
+/** The claim's audit trail, asked for only where it is shown. */
 export function History({ claim }: { claim: Claim }) {
-  const history = useHistory(claim);
-  if (history.isError) {
-    return (
-      <Section {...HEAD}>
-        <CouldNotLoad
-          what="The history"
-          why={history.error.message}
-          isTrying={history.isFetching}
-          onRetry={history.refetch}
-        />
-      </Section>
-    );
-  }
-  if (history.isPending) {
-    return (
-      <Section {...HEAD}>
-        <Loading what="the history">
-          <LinesSkeleton lines={4} />
-        </Loading>
-      </Section>
-    );
-  }
-  const intact = history.data.every((entry) => entry.intact);
   return (
-    <Section {...HEAD}>
-      <ol className="grid gap-3">
-        {history.data.map((entry) => (
-          <Entry key={entry.id} entry={entry} />
-        ))}
-      </ol>
-      <p className="border-t pt-3">
-        {intact ? (
-          <IconText icon={ShieldCheckIcon} colour="text-green">
-            Every entry carries a seal, and none has been changed.
-          </IconText>
-        ) : (
-          <IconText icon={ShieldAlertIcon} colour="text-red">
-            An entry was changed after it was written. Tell your supervisor.
-          </IconText>
-        )}
-      </p>
+    <Section title="What happened" icon={HistoryIcon} colour="text-violet" hint={HINT}>
+      <Entries claim={claim} />
     </Section>
   );
 }
 
-function Entry({ entry }: { entry: AuditEntry }) {
-  const { what, said } = describe(entry);
-  const { Icon, colour } = auditIcon(entry.event_type);
+function Entries({ claim }: { claim: Claim }) {
+  const history = useHistory(claim);
+  const entries = history.data?.pages.flatMap((page) => page.entries) ?? [];
+  if (history.isPending) {
+    return (
+      <Loading what="the history">
+        <LinesSkeleton lines={6} />
+      </Loading>
+    );
+  }
   return (
-    <li className="flex gap-3">
-      <Icon aria-hidden className={`mt-0.5 size-4 ${colour}`} />
-      <div>
-        <p>{what}</p>
-        {said.filter(Boolean).map((words) => (
-          <p key={words}>{words}</p>
-        ))}
-        {!entry.intact && (
-          <IconText icon={ShieldAlertIcon} colour="text-red">
-            Changed after it was written
-          </IconText>
-        )}
-        <p className="text-muted-foreground">
-          {actorName(entry.actor)}, <time dateTime={entry.at}>{moment(entry.at)}</time>
-        </p>
-      </div>
-    </li>
+    <>
+      <Timeline entries={entries} />
+      {history.isError ? (
+        <CouldNotLoad
+          what={history.isFetchNextPageError ? "What came before" : "The history"}
+          why={history.error.message}
+          isTrying={history.isFetching}
+          onRetry={history.isFetchNextPageError ? history.fetchNextPage : history.refetch}
+        />
+      ) : (
+        <>
+          {history.hasNextPage && (
+            <Button
+              variant="outline"
+              className="mb-5"
+              busy={history.isFetchingNextPage}
+              onClick={() => void history.fetchNextPage()}
+            >
+              Show earlier
+            </Button>
+          )}
+          <Seal entries={entries} />
+        </>
+      )}
+    </>
+  );
+}
+
+function Seal({ entries }: { entries: AuditEntry[] }) {
+  const changed = entries.filter((entry) => !entry.intact).length;
+  return (
+    <p className="border-t pt-3">
+      {changed === 0 ? (
+        <IconText icon={ShieldCheckIcon} colour="text-green">
+          Sealed, and nothing here has been changed since
+        </IconText>
+      ) : (
+        <IconText icon={ShieldAlertIcon} colour="text-red">
+          Changed after it was written: {changed} of these {entries.length} entries. Tell your
+          supervisor.
+        </IconText>
+      )}
+    </p>
   );
 }

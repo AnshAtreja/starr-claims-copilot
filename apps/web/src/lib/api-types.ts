@@ -247,7 +247,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** History */
+        /**
+         * History
+         * @description What happened to the claim, the latest first, a few entries at a time. `before` is the id of
+         *     the last one that is already there.
+         */
         get: operations["history_api_claims__claim_id__audit_get"];
         put?: never;
         post?: never;
@@ -818,6 +822,13 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** History */
+        History: {
+            /** Entries */
+            entries: components["schemas"]["AuditEntry"][];
+            /** Has Earlier */
+            has_earlier: boolean;
         };
         /**
          * Kind
@@ -1729,7 +1740,9 @@ export interface operations {
     };
     history_api_claims__claim_id__audit_get: {
         parameters: {
-            query?: never;
+            query?: {
+                before?: number | null;
+            };
             header?: never;
             path: {
                 claim_id: string;
@@ -1744,7 +1757,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AuditEntry"][];
+                    "application/json": components["schemas"]["History"];
                 };
             };
             /** @description Validation Error */

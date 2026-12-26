@@ -46,7 +46,6 @@ function open(chat: Chat, claim: Claim = CLAIM) {
   const server = pretendServer({
     "GET /api/session": ASHA,
     [`GET ${PATH}`]: claim,
-    [`GET ${PATH}/audit`]: [],
     [`GET ${PATH}/questions`]: chat,
     [`POST ${PATH}/open`]: done,
     [ASK]: Response.json({ id: ASKED.id }, { status: 201 }),
@@ -104,15 +103,12 @@ test("an example is asked with one press, and its answer appears when it is ther
   expect(chat.getByRole("button", { name: "Ask" })).toBeDisabled(); // one question at a time
   expect(server.sent("POST").at(-1)).toMatchObject({ body: { question: waiting.question } });
 
-  const history = () => server.calls.filter(({ path }) => path === `${PATH}/audit`).length;
-  const before = history();
   const statements = [say("Room rent is capped.", IN_THE_CLAUSE, IN_THE_WORKING)];
   show([{ ...waiting, waiting: false, answer: { ...ANSWER, statements } }]);
   expect(await chat.findByText("Room rent is capped.", {}, { timeout: 3_000 })).toBeVisible();
   expect((await chat.findByText("up to 1% of the sum insured")).tagName).toBe("MARK"); // in the clause
   expect(chat.getByText("₹5,000 × 6 days")).toBeVisible();
   expect(chat.getByRole("button", { name: "Ask" })).toBeEnabled();
-  await waitFor(() => expect(history()).toBeGreaterThan(before));
 });
 
 test("the words a statement rests on lead to their place on the page", async () => {
@@ -333,7 +329,7 @@ test("without a model nothing can be asked, but what was asked can be read", asy
 
 test("without a model and without questions the claim shows no chat", async () => {
   open(NO_CHAT);
-  await screen.findByRole("region", { name: "History" });
+  await screen.findByRole("tab", { name: "History" });
   expect(screen.queryByRole("button", { name: /Ask about/ })).not.toBeInTheDocument();
 });
 

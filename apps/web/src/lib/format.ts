@@ -1,6 +1,8 @@
 /** How amounts, dates and durations are written. The office is in India, so its clock is used
  * wherever the browser is; an audit trail should not depend on who looks at it. */
 
+const OFFICE = "Asia/Kolkata";
+
 const rupeeFormat = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
@@ -26,8 +28,15 @@ const momentFormat = new Intl.DateTimeFormat("en-IN", {
   month: "short",
   hour: "numeric",
   minute: "2-digit",
-  timeZone: "Asia/Kolkata",
+  timeZone: OFFICE,
 });
+
+const clockFormat = new Intl.DateTimeFormat("en-IN", {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: OFFICE,
+});
+const dateFormat = new Intl.DateTimeFormat("en-CA", { timeZone: OFFICE }); // 2026-12-24
 
 /** "83767.00" is ₹83,767. */
 export function rupees(amount: string | number): string {
@@ -61,6 +70,16 @@ export function count(number: number): string {
 /** A moment as the office's clock shows it: 22 Dec, 9:10 pm. */
 export function moment(at: string): string {
   return momentFormat.format(new Date(at));
+}
+
+/** The time alone, where the day stands above it: 9:10 pm. */
+export function clock(at: string): string {
+  return clockFormat.format(new Date(at));
+}
+
+/** The office's day of a moment, as a date: "2026-12-24". */
+export function dateOf(at: string | number): string {
+  return dateFormat.format(new Date(at));
 }
 
 /** 95 seconds is "2 min"; the two largest units are enough. */

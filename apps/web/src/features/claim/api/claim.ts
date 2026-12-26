@@ -1,4 +1,10 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useEffect } from "react";
 import { QUEUE } from "@/features/queue/api/queue";
 import { api, send } from "@/lib/api";
@@ -25,11 +31,17 @@ export function useClaim(id: string) {
   });
 }
 
-/** What happened to the claim. Every change of status adds something to it. */
+/** What happened to the claim, the latest first, some entries at a time. Every change of status adds
+ * something to it. */
 export function useHistory({ id, status }: Claim) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: [...claimKey(id), "history", status],
-    queryFn: () => send(api.GET("/api/claims/{claim_id}/audit", path(id))),
+    queryFn: ({ pageParam }) => {
+      const params = { ...path(id).params, query: { before: pageParam } };
+      return send(api.GET("/api/claims/{claim_id}/audit", { params }));
+    },
+    initialPageParam: null as number | null,
+    getNextPageParam: ({ entries, has_earlier }) => (has_earlier ? entries.at(-1)?.id : null),
     placeholderData: keepPreviousData,
   });
 }

@@ -11,7 +11,6 @@ function open(claim: Claim) {
   const server = pretendServer({
     "GET /api/session": ASHA,
     [`GET ${PATH}`]: claim,
-    [`GET ${PATH}/audit`]: [],
     [`GET ${PATH}/questions`]: NO_CHAT,
     [`POST ${PATH}/open`]: done,
     [`POST ${PATH}/retry`]: done,
