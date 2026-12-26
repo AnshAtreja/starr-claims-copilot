@@ -1,9 +1,11 @@
-import { CircleAlertIcon, CircleCheckIcon, TimerIcon } from "lucide-react";
+import { CircleCheckIcon, ClockAlertIcon, TimerIcon } from "lucide-react";
 import { IconText } from "@/components/IconText";
 import { Section } from "@/components/Section";
-import { duration } from "@/lib/format";
+import { count, duration } from "@/lib/format";
 import type { Metrics } from "../api/metrics";
 import { Bar } from "./Bar";
+import { Change } from "./Change";
+import { Figure } from "./Figure";
 
 const DAY_S = 86_400;
 
@@ -17,29 +19,33 @@ export function Turnaround({ metrics }: { metrics: Metrics }) {
 }
 
 function Median({ metrics }: { metrics: Metrics }) {
-  const { turnaround_s, slowest_s, turnaround_target_days: allowed } = metrics;
-  if (turnaround_s === null || slowest_s === null) {
-    return <p>No claim has been decided in this time.</p>;
-  }
-  const inTime = turnaround_s <= allowed * DAY_S;
+  const { turnaround_s, decided, in_time, turnaround_target_days: allowed } = metrics;
+  if (turnaround_s === null) return <p>No claim has been decided in this time.</p>;
+  const isAll = in_time === decided;
   return (
     <>
-      <p>
-        <span className="block text-5xl font-semibold">{duration(turnaround_s)}</span>
-        from receiving a claim to deciding it
-      </p>
-      <div className="overflow-hidden rounded-[4px] bg-secondary">
-        <Bar value={turnaround_s} of={allowed * DAY_S} />
+      <Figure value={duration(turnaround_s)}>
+        from receiving a claim to deciding it, as the median
+      </Figure>
+      <div className="flex items-center gap-3">
+        <div className="flex-1 overflow-hidden rounded-[4px] bg-secondary">
+          <Bar value={turnaround_s} of={allowed * DAY_S} />
+        </div>
+        {allowed} days
       </div>
-      <p>
-        <IconText
-          icon={inTime ? CircleCheckIcon : CircleAlertIcon}
-          colour={inTime ? "text-green" : "text-red"}
-        >
-          {inTime ? "Within" : "Over"} the {allowed} days allowed. This is the median; nine in ten
-          claims were decided within {duration(slowest_s)}.
-        </IconText>
-      </p>
+      <IconText
+        icon={isAll ? CircleCheckIcon : ClockAlertIcon}
+        colour={isAll ? "text-green" : "text-amber"}
+      >
+        {isAll ? `All ${count(decided)}` : `${count(in_time)} of ${count(decided)}`} decided within
+        the {allowed} days allowed
+      </IconText>
+      <Change
+        kind="time"
+        now={turnaround_s}
+        before={metrics.before.turnaround_s}
+        days={metrics.days}
+      />
     </>
   );
 }

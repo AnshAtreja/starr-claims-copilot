@@ -1,53 +1,49 @@
 import {
-  BotIcon,
-  CircleQuestionMarkIcon,
-  ClockAlertIcon,
-  HourglassIcon,
   IndianRupeeIcon,
   type LucideIcon,
-  TriangleAlertIcon,
-  UserRoundIcon,
+  UserRoundCheckIcon,
+  UserRoundPenIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { IconText } from "@/components/IconText";
 import { Card } from "@/components/ui/card";
-import { duration, rupees, secondsSince } from "@/lib/format";
+import { count } from "@/lib/format";
 import type { Metrics } from "../api/metrics";
+import { KINDS } from "../kinds";
+import { Change } from "./Change";
 
-const time = (seconds: number | null) => (seconds === null ? "Not known yet" : duration(seconds));
-
+/** What the officer who looks has done, how often the copilot is right, and what it costs. */
 export function Facts({ metrics }: { metrics: Metrics }) {
-  const { waiting, oldest, late, drafted, turnaround_target_days: allowed } = metrics;
+  const { before, days, decided, mine, mine_today } = metrics;
+  const { accepted = 0, overridden = 0 } = metrics.decided_by_kind;
   return (
-    <dl className="grid grid-cols-2 gap-4 lg:grid-cols-3">
-      <Fact name="Waiting now" icon={HourglassIcon} colour="text-amber">
-        {waiting === 0 ? "None" : waiting}
-        {oldest && <Detail>the oldest for {duration(secondsSince(oldest))}</Detail>}
-        {late > 0 && (
-          <Detail>
-            <IconText icon={ClockAlertIcon} colour="text-red">
-              {late} for longer than the {allowed} days allowed
-            </IconText>
-          </Detail>
-        )}
+    <dl className="grid grid-cols-2 gap-4 max-lg:*:first:col-span-2 lg:grid-cols-3">
+      <Fact name="Claims you decided" icon={UserRoundPenIcon} colour="text-blue">
+        <span className="text-2xl font-semibold">{count(mine)}</span>
+        <span>
+          of {count(decided)} by everybody, {count(mine_today)} of yours today
+        </span>
       </Fact>
-      <Fact name="Officer's time on a claim" icon={UserRoundIcon} colour="text-blue">
-        {time(metrics.handling_s)}
+      <Fact name="Drafts kept" icon={UserRoundCheckIcon} colour="text-green">
+        <Value kind="share" now={kept(metrics)} before={kept(before)} days={days}>
+          {count(accepted)} of {count(accepted + overridden)} drafted answers
+        </Value>
       </Fact>
-      <Fact name="Copilot's time on a claim" icon={BotIcon} colour="text-violet">
-        {time(metrics.processing_s)}
-      </Fact>
-      <Fact name="Cost of the models per claim" icon={IndianRupeeIcon} colour="text-green">
-        {metrics.cost_per_claim_inr === null ? "Not known yet" : rupees(metrics.cost_per_claim_inr)}
-      </Fact>
-      <Fact name="Drafts with a flag" icon={TriangleAlertIcon} colour="text-amber">
-        {metrics.flagged} of {drafted}
-      </Fact>
-      <Fact name="Drafts that are queries" icon={CircleQuestionMarkIcon} colour="text-blue">
-        {metrics.queries} of {drafted}
+      <Fact name="Cost of the AI per claim" icon={IndianRupeeIcon} colour="text-green">
+        <Value kind="money" now={cost(metrics)} before={cost(before)} days={days} />
       </Fact>
     </dl>
   );
+}
+
+/** The share of the copilot's answers that officers kept. A query is not an answer. */
+function kept({ decided_by_kind }: Metrics["before"]): number | null {
+  const { accepted = 0, overridden = 0 } = decided_by_kind;
+  return accepted + overridden === 0 ? null : accepted / (accepted + overridden);
+}
+
+function cost({ cost_per_claim_inr: each }: Metrics["before"]): number | null {
+  return each === null ? null : Number(each);
 }
 
 interface FactProps {
@@ -65,11 +61,19 @@ function Fact({ name, icon, colour, children }: FactProps) {
           {name}
         </IconText>
       </dt>
-      <dd className="text-xl font-semibold">{children}</dd>
+      <dd className="grid gap-1">{children}</dd>
     </Card>
   );
 }
 
-function Detail({ children }: { children: ReactNode }) {
-  return <span className="block text-sm font-normal">{children}</span>;
+function Value({ children, ...change }: Parameters<typeof Change>[0] & { children?: ReactNode }) {
+  const { kind, now } = change;
+  if (now === null) return <span className="text-muted-foreground">Not known yet</span>;
+  return (
+    <>
+      <span className="text-2xl font-semibold">{KINDS[kind].show(now)}</span>
+      {children && <span>{children}</span>}
+      <Change {...change} />
+    </>
+  );
 }

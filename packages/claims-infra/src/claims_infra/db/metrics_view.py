@@ -1,68 +1,111 @@
 """How the pilot is doing, against the targets of docs/discovery/rollout-plan.md.
 
+A period is a number of days in India up to today, so what is counted adds up to the days shown. The
+numbers a target is set for are worked out for the period before as well.
+
 Turnaround runs from the moment a claim is received to its first decision, so a decision that is
 changed later does not count twice. Times are medians: one claim left open over a weekend should
 not hide what a normal one takes.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, LiteralString
+from uuid import UUID
 
 from psycopg import AsyncConnection
 
+from claims_core.contract import Decision, FraudFlag
 from claims_core.review import Kind
+from claims_infra.db.queue_view import SENT_AGAIN
 
 type Conn = AsyncConnection[dict[str, Any]]
 
+_BOUNDS = """
+select (today + 1 - 2 * %(days)s)::timestamp at time zone 'Asia/Kolkata' as began,
+       (today + 1 - %(days)s)::timestamp at time zone 'Asia/Kolkata' as begins,
+       (today + 1)::timestamp at time zone 'Asia/Kolkata' as ends
+  from (select (now() at time zone 'Asia/Kolkata')::date as today) in_india
+"""
 _DECIDED = """
 with first as (
-    select d.kind, extract(epoch from d.decided_at - c.created_at) as turnaround,
-           extract(epoch from d.decided_at - c.review_started_at) as handling
+    select d.kind, d.actor, d.decided_at,
+           extract(epoch from d.decided_at - c.created_at) as turnaround
       from decisions d join claims c on c.id = d.claim_id
-     where d.decided_at > now() - make_interval(days => %(days)s)
+     where d.decided_at >= %(begins)s and d.decided_at < %(ends)s
        and not exists (select 1 from decisions earlier where earlier.claim_id = d.claim_id
                           and (earlier.decided_at, earlier.id) < (d.decided_at, d.id)))
 select count(*) as decided,
-       percentile_cont(0.5) within group (order by turnaround) as turnaround,
-       percentile_cont(0.9) within group (order by turnaround) as slowest,
-       percentile_cont(0.5) within group (order by handling) as handling,
+       count(*) filter (where actor = %(actor)s) as mine,
+       count(*) filter (where turnaround <= %(target_days)s * 86400) as in_time,
+       percentile_cont(0.5) within group (order by turnaround) as turnaround_s,
        count(*) filter (where kind = 'accepted') as accepted,
        count(*) filter (where kind = 'settled') as settled,
        count(*) filter (where kind = 'overridden') as overridden
   from first
 """
+_COST = """
+select round(coalesce(sum(cost_usd), 0) * %(usd_inr_rate)s / nullif(
+           (select count(*) from claims where draft_decision is not null
+               and created_at >= %(begins)s and created_at < %(ends)s), 0), 2) as cost_per_claim_inr
+  from llm_calls
+ where created_at >= %(begins)s and created_at < %(ends)s and claim_id is not null
+   and outcome <> 'cache_hit'  -- its row carries the first call's price, but nothing was paid
+"""
+_WAITING = """
+select count(*) as waiting, min(created_at) as oldest,
+       count(*) filter (where created_at < now() - make_interval(days => %(target_days)s)) as late,
+       count(*) filter (where created_at >= now() - make_interval(days => %(target_days)s)
+           and created_at < now() - make_interval(days => %(target_days)s - 1)) as due_soon
+  from claims where status in ('ready', 'in_review')
+"""
+_MINE_TODAY = """
+select count(distinct claim_id) as mine_today from decisions
+ where actor = %(actor)s and decided_at >= %(ends)s - interval '1 day' and decided_at < %(ends)s
+"""
+_FAILED: LiteralString = f"""
+select count(*) as failed from claims c where c.status = 'failed' and not {SENT_AGAIN}
+"""
+_UNDELIVERED = """
+select d.claim_id as id, d.external_id, count(*) over () as undelivered
+  from jobs j join decisions d on d.id = (j.payload ->> 'decision_id')::uuid
+ where j.kind = 'push_decision' and j.status = 'dead'
+   and d.core_reference is null and not d.superseded
+ order by d.decided_at limit 3
+"""
 _RECEIVED = """
 select count(*) as received,
        count(*) filter (where draft_decision is not null) as drafted,
        count(*) filter (where draft_decision = 'query') as queries,
-       count(*) filter (where exists (select 1 from fraud_signals s where s.claim_id = c.id))
-           as flagged
-  from claims c where created_at > now() - make_interval(days => %(days)s)
+       count(*) filter (where exists (
+           select 1 from fraud_signals s where s.claim_id = c.id)) as flagged
+  from claims c where created_at >= %(begins)s and created_at < %(ends)s
 """
-_WAITING = """
-select count(*) as waiting, min(created_at) as oldest,
-       count(*) filter (where created_at < now() - make_interval(days => %(target_days)s)) as late
-  from claims where status in ('ready', 'in_review')
+_OUTCOMES = """
+select d.decision, count(*) as claims,
+       coalesce(sum(coalesce(a.billed, (  -- without a policy there is no adjudication
+           select (facts #>> '{fields,total_billed,value}')::numeric
+             from claims where id = d.claim_id))), 0) as billed,
+       sum(d.payable) filter (where d.decision <> 'query') as payable
+  from decisions d left join adjudications a on a.id = d.adjudication_id
+ where not d.superseded and d.decided_at >= %(begins)s and d.decided_at < %(ends)s
+ group by rollup (d.decision) order by d.decision
 """
-_PROCESSING = """
-select percentile_cont(0.5) within group (order by seconds) as processing
-  from (select sum(s.duration_ms) / 1000.0 as seconds
-          from stage_runs s join claims c on c.id = s.claim_id
-         where c.created_at > now() - make_interval(days => %(days)s)
-           and c.draft_decision is not null
-         group by s.claim_id) per_claim
-"""
-_COST = """
-select coalesce(sum(l.cost_usd), 0) as cost_usd
-  from llm_calls l join claims c on c.id = l.claim_id
- where c.created_at > now() - make_interval(days => %(days)s)
-   and l.outcome <> 'cache_hit'  -- its row carries the first call's price, but nothing was paid
+_FLAGS = """
+select code, count(*) as claims, count(*) filter (where decision = 'reject') as rejected,
+       count(*) filter (where decision in ('approve', 'partial')) as paid,
+       count(*) filter (where coalesce(decision, 'query') = 'query') as open
+  from (select distinct s.code, s.claim_id, d.decision
+          from claims c join fraud_signals s on s.claim_id = c.id
+          left join lateral (select decision from decisions where claim_id = c.id
+                              order by decided_at desc, id desc limit 1) d on true
+         where c.created_at >= %(begins)s and c.created_at < %(ends)s) per_claim
+ group by code order by count(*) desc, code
 """
 _REASONS = """
 select reason_code, count(*) as decisions from decisions
- where reason_code is not null and decided_at > now() - make_interval(days => %(days)s)
+ where reason_code is not null and decided_at >= %(begins)s and decided_at < %(ends)s
  group by reason_code order by count(*) desc, reason_code
 """
 _DAILY = """
@@ -80,6 +123,45 @@ select day,
 
 
 @dataclass(frozen=True)
+class Period:
+    """What the pilot is judged by."""
+
+    decided: int
+    mine: int  # of these, decided by whoever asks
+    in_time: int  # of these, decided within the turnaround target
+    decided_by_kind: dict[Kind, int]
+    turnaround_s: float | None  # median
+    cost_per_claim_inr: Decimal | None  # what was paid for the models, for each claim they drafted
+
+
+@dataclass(frozen=True)
+class ClaimRef:
+    id: UUID
+    external_id: str
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """The decisions that stand."""
+
+    decision: Decision | None  # None for all of them together, which come last
+    claims: int
+    billed: Decimal
+    payable: Decimal | None  # None for a query, on which nothing is paid
+
+
+@dataclass(frozen=True)
+class FlagCount:
+    """What became of the claims with a flag."""
+
+    code: FraudFlag
+    claims: int
+    rejected: int
+    paid: int
+    open: int  # not decided yet, or sent back with a query
+
+
+@dataclass(frozen=True)
 class Day:
     day: date  # in India
     received: int
@@ -87,47 +169,62 @@ class Day:
 
 
 @dataclass(frozen=True)
-class Metrics:
+class Metrics(Period):
+    before: Period
+    mine_today: int  # claims that whoever asks has decided since midnight in India
+    waiting: int  # now, as are the next six
+    oldest: datetime | None  # when the claim that has waited longest was received
+    late: int  # claims waiting longer than the turnaround target
+    due_soon: int  # claims that will be, within a day
+    failed: int  # claims that could not be read
+    undelivered: int  # decisions that the core never took and that are not sent again by themselves
+    undelivered_claims: list[ClaimRef]  # the first few of them
     received: int
     drafted: int
     queries: int  # drafts that need a person's answer
     flagged: int
-    waiting: int
-    oldest: datetime | None  # when the claim that has waited longest was received
-    late: int  # claims waiting longer than the turnaround target
-    decided: int
-    decided_by_kind: dict[Kind, int]
-    turnaround_s: float | None  # median
-    slowest_s: float | None  # nine in ten claims are decided faster than this
-    handling_s: float | None  # median, from opening a claim to deciding it
-    processing_s: float | None  # median, the copilot's own work on a claim
-    cost_usd: Decimal  # what was paid for the model calls of the claims received
-    reasons: dict[str, int] = field(default_factory=dict)  # why decisions departed from the draft
-    daily: list[Day] = field(default_factory=list)
+    outcomes: list[Outcome]
+    flags: list[FlagCount]
+    reasons: dict[str, int]  # why decisions departed from the draft
+    daily: list[Day]
 
 
-async def measure(conn: Conn, *, days: int, target_days: int) -> Metrics:
-    params = {"days": days, "target_days": target_days}
+async def measure(
+    conn: Conn, *, actor: str, days: int, target_days: int, usd_inr_rate: Decimal
+) -> Metrics:
+    """`actor` is whoever asks: their own decisions are counted, too."""
+    params: dict[str, Any] = {
+        "actor": actor, "days": days, "target_days": target_days, "usd_inr_rate": usd_inr_rate,
+    }  # fmt: skip
 
-    async def one(query: str) -> dict[str, Any]:
-        row = await (await conn.execute(query, params)).fetchone()
-        assert row is not None, "every query aggregates to one row"
-        return row
-
-    async def every(query: str) -> list[dict[str, Any]]:
+    async def every(query: LiteralString) -> list[dict[str, Any]]:
         return await (await conn.execute(query, params)).fetchall()
 
-    received, waiting, decided = await one(_RECEIVED), await one(_WAITING), await one(_DECIDED)
+    async def one(query: LiteralString) -> dict[str, Any]:
+        (row,) = await every(query)  # each of these aggregates to one row
+        return row
+
+    async def period() -> Period:
+        decided = await one(_DECIDED)
+        by_kind = {kind: decided.pop(kind.value) for kind in Kind}
+        return Period(**decided, decided_by_kind=by_kind, **await one(_COST))
+
+    bounds = await one(_BOUNDS)
+    params |= {"begins": bounds["began"], "ends": bounds["begins"]}
+    before = await period()
+    params |= {"begins": bounds["begins"], "ends": bounds["ends"]}
+    undelivered = await every(_UNDELIVERED)
     return Metrics(
-        **received,
-        **waiting,
-        decided=decided["decided"],
-        decided_by_kind={kind: decided[kind.value] for kind in Kind},
-        turnaround_s=decided["turnaround"],
-        slowest_s=decided["slowest"],
-        handling_s=decided["handling"],
-        processing_s=(await one(_PROCESSING))["processing"],
-        cost_usd=(await one(_COST))["cost_usd"],
+        **asdict(await period()),
+        before=before,
+        **await one(_MINE_TODAY),
+        **await one(_WAITING),
+        **await one(_FAILED),
+        undelivered=undelivered[0]["undelivered"] if undelivered else 0,
+        undelivered_claims=[ClaimRef(row["id"], row["external_id"]) for row in undelivered],
+        **await one(_RECEIVED),
+        outcomes=[Outcome(**row) for row in await every(_OUTCOMES)],
+        flags=[FlagCount(**row) for row in await every(_FLAGS)],
         reasons={row["reason_code"]: row["decisions"] for row in await every(_REASONS)},
         daily=[Day(**row) for row in await every(_DAILY)],
     )

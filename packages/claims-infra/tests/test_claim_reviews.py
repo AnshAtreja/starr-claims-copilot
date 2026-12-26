@@ -294,8 +294,10 @@ def test_old_decisions_are_not_read_to_show_a_page_or_a_week(db) -> None:
             )  # fmt: skip
             for_a_page = await rows_read()
             assert for_a_page < 1000
-            found = await measure(conn, days=7, target_days=4)
-            assert (found.received, found.decided, len(found.daily)) == (167, 167, 7)
+            found = await measure(
+                conn, actor="user:x", days=7, target_days=4, usd_inr_rate=Decimal(88)
+            )
+            assert 6 * 24 <= found.received == found.decided <= 7 * 24  # one an hour
             # Postgres may read a table as small as this one whole, but not once for every day.
             assert await rows_read() - for_a_page < 3 * 4000
 

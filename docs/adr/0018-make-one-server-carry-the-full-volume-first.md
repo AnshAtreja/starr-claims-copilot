@@ -17,7 +17,7 @@ claims:
 |---|---|---|
 | The queue page after a month, after a year | 6 s, about 2 minutes | 10 ms |
 | The list of decided claims after a year | over 6 s | 20 ms |
-| All metrics of 30 days after a year | about 8 s | 0.8 s |
+| All metrics of 30 days after a year | about 8 s | 0.3 s |
 | 400 officers at once: 95% of the answers come within | 3.3 s | 10 ms, at 161 requests a second |
 | Memory of a worker that reads a scan of 40 pages, of the 1,000 MB it may use | 1,023 MB | 379 MB |
 | A claim that takes its worker down every time | tried for ever | given up after five tries |
@@ -26,8 +26,9 @@ claims:
 
 ## Decision
 1. **A list reads only what it shows.** Claims and decisions are kept, so the tables only grow. Each order that a
-   list or a metric needs has its index (migration `0012`). A page picks its 50 claims first and looks up what belongs
-   to them afterwards. A test counts the rows that are read, because a slow query is not slow in a small database.
+   list or a metric needs has its index (migrations `0012` and `0014`). A page picks its 50 claims first and looks up
+   what belongs to them afterwards. A test counts the rows that are read, because a slow query is not slow in a small
+   database.
 2. **A PDF is drawn page by page,** so its length does not matter for the memory. The images are the same, byte for
    byte.
 3. **A try counts even if nobody could report it.** A worker that is killed cannot say that its job failed. So the
@@ -54,7 +55,7 @@ claims:
   claims and what does not.
 - The hours for reading are an estimate from claims with five pages on average. The pilot will show the real number:
   `stage_runs` has the time of every step.
-- The new indexes take 69 MB beside a year of claims (937 MB), and every new claim and decision has to keep them.
+- The new indexes take 88 MB beside a year of claims (937 MB), and every new claim and decision has to keep them.
 - A claim that takes its worker down is given up after about ten minutes, because each time its lease of two minutes
   has to end first.
 - If a worker reads several claims at a time (the live one reads one), a claim that is read beside such a claim loses

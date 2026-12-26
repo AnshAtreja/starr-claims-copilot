@@ -531,6 +531,16 @@ export interface components {
             /** Candidates */
             candidates: components["schemas"]["FieldCandidate"][];
         };
+        /** ClaimRef */
+        ClaimRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** External Id */
+            external_id: string;
+        };
         /**
          * ClaimType
          * @description What kind of claim it is, as the client's change request names them (CR-001).
@@ -731,6 +741,18 @@ export interface components {
          * @enum {string}
          */
         FindingKind: "claim_type" | "reject" | "officer" | "note";
+        /** FlagCount */
+        FlagCount: {
+            code: components["schemas"]["FraudFlag"];
+            /** Claims */
+            claims: number;
+            /** Rejected */
+            rejected: number;
+            /** Paid */
+            paid: number;
+            /** Open */
+            open: number;
+        };
         /** FlagRaised */
         FlagRaised: {
             code: components["schemas"]["FraudFlag"];
@@ -831,6 +853,16 @@ export interface components {
             /** Id */
             id: string | null;
         };
+        /** Outcome */
+        Outcome: {
+            decision: components["schemas"]["Decision"] | null;
+            /** Claims */
+            claims: number;
+            /** Billed */
+            billed: string;
+            /** Payable */
+            payable: string | null;
+        };
         /** Page */
         Page: {
             /**
@@ -867,8 +899,59 @@ export interface components {
             english: string;
             source: components["schemas"]["Source"];
         };
+        /**
+         * Period
+         * @description The numbers that a target is set for.
+         */
+        Period: {
+            /** Decided */
+            decided: number;
+            /** Mine */
+            mine: number;
+            /** In Time */
+            in_time: number;
+            /** Decided By Kind */
+            decided_by_kind: {
+                [key: string]: number;
+            };
+            /** Turnaround S */
+            turnaround_s: number | null;
+            /** Cost Per Claim Inr */
+            cost_per_claim_inr: string | null;
+        };
         /** PilotMetrics */
         PilotMetrics: {
+            /** Decided */
+            decided: number;
+            /** Mine */
+            mine: number;
+            /** In Time */
+            in_time: number;
+            /** Decided By Kind */
+            decided_by_kind: {
+                [key: string]: number;
+            };
+            /** Turnaround S */
+            turnaround_s: number | null;
+            /** Cost Per Claim Inr */
+            cost_per_claim_inr: string | null;
+            before: components["schemas"]["Period"];
+            /** Mine Today */
+            mine_today: number;
+            /** Waiting */
+            waiting: number;
+            /** Oldest */
+            oldest: string | null;
+            /** Late */
+            late: number;
+            /** Due Soon */
+            due_soon: number;
+            /** Failed */
+            failed: number;
+            /** Undelivered */
+            undelivered: number;
+            /** Undelivered Claims */
+            undelivered_claims: components["schemas"]["ClaimRef"][];
             /** Received */
             received: number;
             /** Drafted */
@@ -877,26 +960,10 @@ export interface components {
             queries: number;
             /** Flagged */
             flagged: number;
-            /** Waiting */
-            waiting: number;
-            /** Oldest */
-            oldest: string | null;
-            /** Late */
-            late: number;
-            /** Decided */
-            decided: number;
-            /** Decided By Kind */
-            decided_by_kind: {
-                [key: string]: number;
-            };
-            /** Turnaround S */
-            turnaround_s: number | null;
-            /** Slowest S */
-            slowest_s: number | null;
-            /** Handling S */
-            handling_s: number | null;
-            /** Processing S */
-            processing_s: number | null;
+            /** Outcomes */
+            outcomes: components["schemas"]["Outcome"][];
+            /** Flags */
+            flags: components["schemas"]["FlagCount"][];
             /** Reasons */
             reasons: {
                 [key: string]: number;
@@ -907,8 +974,6 @@ export interface components {
             days: number;
             /** Turnaround Target Days */
             turnaround_target_days: number;
-            /** Cost Per Claim Inr */
-            cost_per_claim_inr: string | null;
         };
         /**
          * Question

@@ -1485,6 +1485,25 @@
     "title": "ClaimField",
     "description": "One value for the claim, chosen among what its documents say."
    },
+   "ClaimRef": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "external_id": {
+      "type": "string",
+      "title": "External Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "external_id"
+    ],
+    "title": "ClaimRef"
+   },
    "ClaimType": {
     "type": "string",
     "enum": [
@@ -2123,6 +2142,38 @@
     ],
     "title": "FindingKind"
    },
+   "FlagCount": {
+    "properties": {
+     "code": {
+      "$ref": "#/components/schemas/FraudFlag"
+     },
+     "claims": {
+      "type": "integer",
+      "title": "Claims"
+     },
+     "rejected": {
+      "type": "integer",
+      "title": "Rejected"
+     },
+     "paid": {
+      "type": "integer",
+      "title": "Paid"
+     },
+     "open": {
+      "type": "integer",
+      "title": "Open"
+     }
+    },
+    "type": "object",
+    "required": [
+     "code",
+     "claims",
+     "rejected",
+     "paid",
+     "open"
+    ],
+    "title": "FlagCount"
+   },
    "FlagRaised": {
     "properties": {
      "code": {
@@ -2477,6 +2528,47 @@
     ],
     "title": "NextClaim"
    },
+   "Outcome": {
+    "properties": {
+     "decision": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Decision"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "claims": {
+      "type": "integer",
+      "title": "Claims"
+     },
+     "billed": {
+      "type": "string",
+      "title": "Billed"
+     },
+     "payable": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Payable"
+     }
+    },
+    "type": "object",
+    "required": [
+     "decision",
+     "claims",
+     "billed",
+     "payable"
+    ],
+    "title": "Outcome"
+   },
    "Page": {
     "properties": {
      "id": {
@@ -2586,47 +2678,19 @@
     "title": "PageLine",
     "description": "One line of a page in Hindi: its words, and what a model says they are in English."
    },
-   "PilotMetrics": {
+   "Period": {
     "properties": {
-     "received": {
-      "type": "integer",
-      "title": "Received"
-     },
-     "drafted": {
-      "type": "integer",
-      "title": "Drafted"
-     },
-     "queries": {
-      "type": "integer",
-      "title": "Queries"
-     },
-     "flagged": {
-      "type": "integer",
-      "title": "Flagged"
-     },
-     "waiting": {
-      "type": "integer",
-      "title": "Waiting"
-     },
-     "oldest": {
-      "anyOf": [
-       {
-        "type": "string",
-        "format": "date-time"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Oldest"
-     },
-     "late": {
-      "type": "integer",
-      "title": "Late"
-     },
      "decided": {
       "type": "integer",
       "title": "Decided"
+     },
+     "mine": {
+      "type": "integer",
+      "title": "Mine"
+     },
+     "in_time": {
+      "type": "integer",
+      "title": "In Time"
      },
      "decided_by_kind": {
       "additionalProperties": {
@@ -2649,29 +2713,55 @@
       ],
       "title": "Turnaround S"
      },
-     "slowest_s": {
+     "cost_per_claim_inr": {
       "anyOf": [
        {
-        "type": "number"
+        "type": "string"
        },
        {
         "type": "null"
        }
       ],
-      "title": "Slowest S"
+      "title": "Cost Per Claim Inr"
+     }
+    },
+    "type": "object",
+    "required": [
+     "decided",
+     "mine",
+     "in_time",
+     "decided_by_kind",
+     "turnaround_s",
+     "cost_per_claim_inr"
+    ],
+    "title": "Period",
+    "description": "The numbers that a target is set for."
+   },
+   "PilotMetrics": {
+    "properties": {
+     "decided": {
+      "type": "integer",
+      "title": "Decided"
      },
-     "handling_s": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Handling S"
+     "mine": {
+      "type": "integer",
+      "title": "Mine"
      },
-     "processing_s": {
+     "in_time": {
+      "type": "integer",
+      "title": "In Time"
+     },
+     "decided_by_kind": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/Kind"
+      },
+      "type": "object",
+      "title": "Decided By Kind"
+     },
+     "turnaround_s": {
       "anyOf": [
        {
         "type": "number"
@@ -2680,7 +2770,94 @@
         "type": "null"
        }
       ],
-      "title": "Processing S"
+      "title": "Turnaround S"
+     },
+     "cost_per_claim_inr": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cost Per Claim Inr"
+     },
+     "before": {
+      "$ref": "#/components/schemas/Period"
+     },
+     "mine_today": {
+      "type": "integer",
+      "title": "Mine Today"
+     },
+     "waiting": {
+      "type": "integer",
+      "title": "Waiting"
+     },
+     "oldest": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Oldest"
+     },
+     "late": {
+      "type": "integer",
+      "title": "Late"
+     },
+     "due_soon": {
+      "type": "integer",
+      "title": "Due Soon"
+     },
+     "failed": {
+      "type": "integer",
+      "title": "Failed"
+     },
+     "undelivered": {
+      "type": "integer",
+      "title": "Undelivered"
+     },
+     "undelivered_claims": {
+      "items": {
+       "$ref": "#/components/schemas/ClaimRef"
+      },
+      "type": "array",
+      "title": "Undelivered Claims"
+     },
+     "received": {
+      "type": "integer",
+      "title": "Received"
+     },
+     "drafted": {
+      "type": "integer",
+      "title": "Drafted"
+     },
+     "queries": {
+      "type": "integer",
+      "title": "Queries"
+     },
+     "flagged": {
+      "type": "integer",
+      "title": "Flagged"
+     },
+     "outcomes": {
+      "items": {
+       "$ref": "#/components/schemas/Outcome"
+      },
+      "type": "array",
+      "title": "Outcomes"
+     },
+     "flags": {
+      "items": {
+       "$ref": "#/components/schemas/FlagCount"
+      },
+      "type": "array",
+      "title": "Flags"
      },
      "reasons": {
       "additionalProperties": {
@@ -2706,39 +2883,35 @@
      "turnaround_target_days": {
       "type": "integer",
       "title": "Turnaround Target Days"
-     },
-     "cost_per_claim_inr": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Cost Per Claim Inr"
      }
     },
     "type": "object",
     "required": [
+     "decided",
+     "mine",
+     "in_time",
+     "decided_by_kind",
+     "turnaround_s",
+     "cost_per_claim_inr",
+     "before",
+     "mine_today",
+     "waiting",
+     "oldest",
+     "late",
+     "due_soon",
+     "failed",
+     "undelivered",
+     "undelivered_claims",
      "received",
      "drafted",
      "queries",
      "flagged",
-     "waiting",
-     "oldest",
-     "late",
-     "decided",
-     "decided_by_kind",
-     "turnaround_s",
-     "slowest_s",
-     "handling_s",
-     "processing_s",
+     "outcomes",
+     "flags",
      "reasons",
      "daily",
      "days",
-     "turnaround_target_days",
-     "cost_per_claim_inr"
+     "turnaround_target_days"
     ],
     "title": "PilotMetrics"
    },

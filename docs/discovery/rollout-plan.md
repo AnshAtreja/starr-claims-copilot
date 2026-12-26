@@ -21,14 +21,14 @@ ones.
 
 | Metric | Baseline | Pilot target | Source |
 |---|---|---|---|
-| Turnaround (last document received → decision) | 4 days (brief) | Median under 1 working day for pilot claims | Claim timestamps |
-| Officer handling time per claim | Measured in week 1 | −50% by the end of stage 2; at least −40% to go on to stage 3 | Metrics page: from opening a claim to deciding it |
-| Decision agreement (copilot draft vs final decision) | n/a | ≥ 90% in shadow, ≥ 95% to enter stage 3 | `decisions` table |
+| Turnaround (last document received → decision) | 4 days (brief) | Median under 1 working day for pilot claims | Metrics page, beside the 4 days allowed |
+| Officer handling time per claim | Measured in week 1 | −50% by the end of stage 2; at least −40% to go on to stage 3 | Audit trail: from `claim_opened` to `decided`, worked out once a week for the pilot review |
+| Decision agreement (copilot draft vs final decision) | n/a | ≥ 90% in shadow, ≥ 95% to enter stage 3 | Metrics page: drafts kept |
 | Payable accuracy | n/a | Within ₹1 on ≥ 90% of claims where the decision agrees | Evals + officer outcomes |
 | Field accuracy (F1) | n/a | ≥ 0.95 printed documents, ≥ 0.85 handwriting | Evals |
-| Fraud flags | n/a | Recall ≥ 90% on known cases, precision ≥ 70% | SIU review |
+| Fraud flags | n/a | Recall ≥ 90% on known cases, precision ≥ 70% | SIU review; the Metrics page shows what officers decided on flagged claims |
 | Override rate and reasons | n/a | Falling week on week; top reasons fixed | Metrics page |
-| Cost per claim | n/a | Model and infra cost reported per claim in rupees | `llm_calls` + infra bill |
+| Cost per claim | n/a | Model and infra cost reported per claim in rupees | Metrics page + infra bill |
 
 **Guardrails (any breach rolls back one stage):** a systematic overpayment found in QA; a false
 rejection reaching a customer; any personal data processed outside approved regions; audit trail
