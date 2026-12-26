@@ -163,3 +163,27 @@ def test_a_server_that_never_finishes_is_given_up_and_tried_later() -> None:
     with pytest.raises(DownloadError, match="not complete") as error:
         asyncio.run(go())
     assert error.value.retryable
+
+
+def test_an_address_that_changed_after_the_check_gets_no_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DNS rebinding: the first answer is a public address, the second one leads inside."""
+    received: list[bytes] = []
+
+    async def inside(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        received.append(await reader.read(100))
+        writer.close()
+
+    async def go() -> None:
+        server = await asyncio.start_server(inside, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        monkeypatch.setattr("claims_infra.download.check_url", lambda url: ("localhost", port))
+        async with server, httpx2.AsyncClient(trust_env=False) as client:
+            await download(f"http://localhost:{port}/a.pdf", client, max_bytes=1000,
+                           resolver=resolver({"localhost": PUBLIC}))  # type: ignore[arg-type]  # fmt: skip
+
+    with pytest.raises(DownloadError, match="connects to a non-public") as error:
+        asyncio.run(go())
+    assert not error.value.retryable
+    assert received in ([], [b""])  # connected, and hung up without a word

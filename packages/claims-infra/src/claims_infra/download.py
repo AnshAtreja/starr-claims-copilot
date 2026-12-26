@@ -5,20 +5,23 @@
   the next rule closes; the workbench's own uploads never use this path;
 - the host must resolve only to public addresses: no loopback, private, link-local, carrier-grade
   NAT, multicast or reserved ranges, IPv4 or IPv6 (cloud metadata at 169.254.169.254 included);
+- the address that was really connected to is checked once more, before anything is sent: DNS may
+  have changed its answer since the first check;
 - redirects are followed by hand, at most three, and every hop is checked the same way;
 - the body is streamed and cut off at the size limit; it must sniff as PDF, JPEG or PNG;
 - a file has two minutes in all, so a server that sends it byte by byte cannot hold a worker;
 - the client must be built with trust_env=False, so no .netrc credentials or proxy settings from
   the environment are ever sent to a host a request named.
 
-Residual risk: DNS can change between the check and the connection (rebinding). In production
-an egress proxy enforces the same rule at connect time; this check is the first line, not the only.
+In production an egress proxy enforces the same rule for the whole server; these checks are the
+first line, not the only one.
 """
 
 import asyncio
 import ipaddress
 import socket
 from collections.abc import Awaitable, Callable
+from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import httpx2
@@ -119,7 +122,9 @@ async def _download(
     for _ in range(MAX_REDIRECTS + 1):
         await check_host(*check_url(url), resolver)
         try:
-            async with client.stream("GET", url, follow_redirects=False) as response:
+            async with client.stream(
+                "GET", url, follow_redirects=False, extensions={"trace": _check_connected}
+            ) as response:
                 if response.is_redirect and "location" in response.headers:
                     url = urljoin(url, response.headers["location"])
                     continue
@@ -132,6 +137,17 @@ async def _download(
             raise DownloadError("not a PDF, JPEG or PNG file", problem, retryable=False)
         return data
     raise DownloadError("too many redirects", retryable=False)
+
+
+async def _check_connected(event: str, info: dict[str, Any]) -> None:
+    """The HTTP client reports each step. A connection is refused as soon as it stands, before the
+    request goes out. One that is used again was checked when it was made."""
+    if event != "connection.connect_tcp.complete":
+        return
+    connection = info["return_value"]
+    if not is_public(connection.get_extra_info("server_addr")[0]):
+        await connection.aclose()
+        raise DownloadError("host connects to a non-public address", retryable=False)
 
 
 def _check_status(status: int) -> None:
