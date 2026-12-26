@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/Hint";
 import { Notice } from "@/components/Notice";
 import { Unfold } from "@/components/Unfold";
 import type { DraftedClaim } from "@/features/claim/types";
@@ -20,6 +21,7 @@ interface Props {
 /** Accept the draft, decide otherwise, or see what was decided. */
 export function DecisionBar({ claim, form, aside, className }: Props) {
   const { draft, decision } = claim;
+  const accept = doIt(form.drafted.action, draft.payable);
   const problem = form.error && notBesideAControl(form);
   useFocusRefused(form.error);
 
@@ -42,11 +44,24 @@ export function DecisionBar({ claim, form, aside, className }: Props) {
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <Button busy={form.isSending} onClick={form.acceptDraft}>
-                {doIt(form.drafted.action, draft.payable)}
+                {accept}
               </Button>
               <Button variant="outline" disabled={form.isSending} onClick={form.open}>
                 Decide otherwise
               </Button>
+              {/* On a phone the buttons take the whole line, and the form has its own hint. */}
+              <span className="inline-flex @max-sm:hidden">
+                <Hint about="Your decision">
+                  <p>
+                    <span className="font-medium">{accept}</span> accepts the copilot&apos;s draft
+                    as it is and sends it to the core system.
+                  </p>
+                  <p>
+                    <span className="font-medium">Decide otherwise</span> lets you pay another
+                    amount, reject the claim or raise a query. You say why.
+                  </p>
+                </Hint>
+              </span>
               <div className="ml-auto">{aside}</div>
             </div>
           )}

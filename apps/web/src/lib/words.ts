@@ -25,6 +25,14 @@ export const FLAGS: Record<Flag, string> = {
   name_age_mismatch: "Name or age differs",
 };
 
+/** What each check looks for. */
+export const FLAG_MEANINGS: Record<Flag, string> = {
+  duplicate_bill: "Another claim came in with this bill before.",
+  impossible_dates: "The discharge or the bill is dated before the admission.",
+  total_mismatch: "The total on the bill is not the sum of its lines.",
+  name_age_mismatch: "The papers do not seem to be about one and the same person.",
+};
+
 export const REASON_CODES: Record<Schemas["ReasonCode"], string> = {
   misread: "A document was misread",
   wrong_rule: "A policy rule was applied wrongly",

@@ -10,7 +10,17 @@ import { Ledger } from "./Ledger";
 export function DraftSummary({ claim }: { claim: DraftedClaim }) {
   const { draft, adjudication } = claim;
   return (
-    <Section title="The copilot's draft" icon={FilePenLineIcon} colour="text-violet">
+    <Section
+      title="The copilot's draft"
+      icon={FilePenLineIcon}
+      colour="text-violet"
+      hint={
+        <p>
+          A proposal. The policy&apos;s rules worked out the amount, and an AI model did not.
+          Nothing goes to the core system until an officer has decided.
+        </p>
+      }
+    >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p className="money text-5xl font-semibold">{rupees(draft.payable)}</p>
         <div>

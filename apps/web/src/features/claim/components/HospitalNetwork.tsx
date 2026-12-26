@@ -8,6 +8,18 @@ import type { DraftedClaim } from "../types";
 
 const RULE = "NON_NETWORK_CO_PAY";
 
+const HEAD = {
+  title: "Hospital network",
+  icon: HospitalIcon,
+  colour: "text-teal",
+  hint: (
+    <p>
+      A hospital in the network has a contract with the insurer. Outside it, the member may have to
+      pay a share of the bill.
+    </p>
+  ),
+};
+
 const SAID_BY = {
   sender: "The claim came in marked so.",
   officer: "An officer said so on this claim.",
@@ -32,7 +44,7 @@ export function HospitalNetwork({ claim }: { claim: DraftedClaim }) {
       />
     );
   return (
-    <Section title="Hospital network" icon={HospitalIcon} colour="text-teal">
+    <Section {...HEAD}>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <div>
           <p>
@@ -63,7 +75,7 @@ interface QuestionProps {
 function Question({ claim, about, onCancel }: QuestionProps) {
   const answer = useNetworkAnswer(claim.id);
   return (
-    <Section title="Hospital network" icon={HospitalIcon} colour="text-teal">
+    <Section {...HEAD}>
       <div className="appear">
         <p className="font-semibold">Is {about} in Starr Health&apos;s network?</p>
         <p className="text-muted-foreground">

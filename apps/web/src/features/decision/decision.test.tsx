@@ -100,6 +100,19 @@ test("a refusal for an unchecked flag leads to its tick, which is then sent alon
   await screen.findByText("On its way to the core system");
   expect(lastDecision()).toMatchObject({ checked_flags: ["total_mismatch"] });
 });
+test("each flag says what it means, and so does the tick that it needs", async () => {
+  const { user } = open({ ...CLAIM, flags: [TOTAL_FLAG] });
+  await user.click(
+    await screen.findByRole("button", { name: "What is this: Total does not match" }),
+  );
+  expect(await screen.findByRole("dialog")).toHaveTextContent("is not the sum of its lines");
+  await user.click(screen.getByRole("button", { name: "What is this: I have checked this" }));
+  expect(await screen.findByRole("dialog", { name: "I have checked this" })).toHaveTextContent(
+    "Without the tick nothing can be decided",
+  );
+  expect(screen.getByRole("checkbox", { name: "I have checked this" })).not.toBeChecked();
+});
+
 
 test("what is missing is said beside its field, and what was typed stays", async () => {
   const { server, user } = open(CLAIM);

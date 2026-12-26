@@ -15,7 +15,17 @@ export function ClauseAnswers({ adjudication }: { adjudication: Adjudication }) 
   const { answers, clauses } = adjudication;
   if (answers.length === 0) return null;
   return (
-    <Section title="How the policy was read" icon={BookOpenTextIcon} colour="text-blue">
+    <Section
+      title="How the policy was read"
+      icon={BookOpenTextIcon}
+      colour="text-blue"
+      hint={
+        <p>
+          Questions that the bill alone does not answer. An answer counts only with words that stand
+          in the policy.
+        </p>
+      }
+    >
       {answers.map(({ question, applies, item, source, citation, note }) => (
         <div key={question} className="grid gap-2">
           <p>

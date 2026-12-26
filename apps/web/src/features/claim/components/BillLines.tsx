@@ -8,7 +8,17 @@ import { BillLine } from "./BillLine";
 export function BillLines({ adjudication }: { adjudication: Adjudication }) {
   const { lines, steps, clauses, billed } = adjudication;
   return (
-    <Section title="The bill, line by line" icon={ReceiptTextIcon} colour="text-green">
+    <Section
+      title="The bill, line by line"
+      icon={ReceiptTextIcon}
+      colour="text-green"
+      hint={
+        <p>
+          Press a line to see where it stands on the bill, how its amount came about, and the words
+          of the policy behind it.
+        </p>
+      }
+    >
       <table className="w-full border-collapse text-left">
         <thead className="text-muted-foreground">
           <tr>

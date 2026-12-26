@@ -1,6 +1,8 @@
 import { SearchIcon } from "lucide-react";
 import type { SubmitEvent } from "react";
 import { DECISIONS, type Decision } from "@/lib/words";
+import { AboutFlags } from "@/components/AboutFlags";
+import { Hint } from "@/components/Hint";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,24 +39,40 @@ export function QueueFilters({ filter, onChange }: Props) {
           className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
         />
       </form>
-      <Label>
-        Draft
-        <NativeSelect
-          value={filter.draft ?? ""}
-          onChange={(event) => onChange({ draft: (event.target.value || null) as Decision | null })}
-        >
-          <option value="">Any</option>
-          {Object.entries(DECISIONS).map(([decision, name]) => (
-            <option key={decision} value={decision}>
-              {name}
-            </option>
-          ))}
-        </NativeSelect>
-      </Label>
-      <Label>
-        <Checkbox checked={filter.flagged} onCheckedChange={(flagged) => onChange({ flagged })} />
-        Only with flags
-      </Label>
+      <div className="flex items-center gap-2">
+        <Label>
+          Draft
+          <NativeSelect
+            value={filter.draft ?? ""}
+            onChange={(event) =>
+              onChange({ draft: (event.target.value || null) as Decision | null })
+            }
+          >
+            <option value="">Any</option>
+            {Object.entries(DECISIONS).map(([decision, name]) => (
+              <option key={decision} value={decision}>
+                {name}
+              </option>
+            ))}
+          </NativeSelect>
+        </Label>
+        <Hint about="Draft">
+          <p>
+            What the copilot proposes, with a dashed outline. Nothing is approved or rejected until
+            an officer has decided.
+          </p>
+          <p>A query was raised where the copilot has a doubt that a person must settle.</p>
+        </Hint>
+      </div>
+      <div className="flex items-center gap-2">
+        <Label>
+          <Checkbox checked={filter.flagged} onCheckedChange={(flagged) => onChange({ flagged })} />
+          Only with flags
+        </Label>
+        <Hint about="Flags">
+          <AboutFlags />
+        </Hint>
+      </div>
     </div>
   );
 }

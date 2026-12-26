@@ -1,4 +1,5 @@
 import { TriangleAlertIcon } from "lucide-react";
+import { AboutFlags } from "@/components/AboutFlags";
 import { Section } from "@/components/Section";
 import { count } from "@/lib/format";
 import { FLAGS } from "@/lib/words";
@@ -9,7 +10,7 @@ import { Tally } from "./Tally";
  * rejection may be a false alarm. */
 export function Flags({ metrics }: { metrics: Metrics }) {
   return (
-    <Section title="Flags" icon={TriangleAlertIcon} colour="text-amber">
+    <Section title="Flags" icon={TriangleAlertIcon} colour="text-amber" hint={<AboutFlags />}>
       <p>
         {count(metrics.flagged)} of {count(metrics.drafted)} drafts have a flag.
       </p>

@@ -192,7 +192,7 @@ test("once the claim is decided, its hospital's network can only be read", async
   openWithNetwork(true, { status, decision });
   const card = within(await screen.findByRole("region", { name: "Hospital network" }));
   expect(card.getByText("City Care Hospital is in the network.")).toBeVisible();
-  expect(card.queryByRole("button")).not.toBeInTheDocument();
+  expect(card.queryByRole("button", { name: "Change" })).not.toBeInTheDocument();
 });
 
 test.each([

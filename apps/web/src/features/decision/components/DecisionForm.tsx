@@ -1,8 +1,9 @@
-import { type ReactNode, type SubmitEvent, useEffect, useRef, useState } from "react";
+import { type ReactNode, type SubmitEvent, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Confirm } from "@/components/Confirm";
 import { DecisionIcon } from "@/components/DecisionIcon";
 import { Field } from "@/components/Field";
+import { Hint } from "@/components/Hint";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -26,6 +27,7 @@ export function DecisionForm({ claim, form, aside }: Props) {
   const { choice, change, error } = form;
   const does = doIt(choice.action, choice.amount);
   const limit = useSession().data?.limit;
+  const title = useId();
   const first = useRef<HTMLElement>(null);
   const [isAsking, setAsking] = useState(false);
 
@@ -39,9 +41,21 @@ export function DecisionForm({ claim, form, aside }: Props) {
 
   return (
     <form onSubmit={submit} className="grid gap-4">
-      <fieldset>
-        <legend className="mb-2 font-semibold">Your decision</legend>
+      <div>
+        <div className="mb-2 flex items-center gap-2">
+          <h3 id={title} className="font-semibold">
+            Your decision
+          </h3>
+          <Hint about="Pay, reject or query">
+            {ACTIONS.map(({ action, name, means }) => (
+              <p key={action}>
+                <span className="font-medium">{name}</span>: {means}
+              </p>
+            ))}
+          </Hint>
+        </div>
         <RadioGroup
+          aria-labelledby={title}
           value={choice.action}
           onValueChange={(action: Action) => change({ action })}
           className="flex flex-wrap gap-2"
@@ -57,7 +71,7 @@ export function DecisionForm({ claim, form, aside }: Props) {
             </Label>
           ))}
         </RadioGroup>
-      </fieldset>
+      </div>
       {choice.action === "pay" && (
         <Field
           label="Amount in rupees"

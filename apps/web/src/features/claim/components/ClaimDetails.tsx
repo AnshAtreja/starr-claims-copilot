@@ -11,7 +11,17 @@ import { SourceLink } from "./SourceLink";
 
 export function ClaimDetails({ fields }: { fields: ClaimField[] }) {
   return (
-    <Section title="What the papers say" icon={ScanTextIcon} colour="text-teal">
+    <Section
+      title="What the papers say"
+      icon={ScanTextIcon}
+      colour="text-teal"
+      hint={
+        <p>
+          Press a value to see where it stands on the page. &ldquo;Compare with the page&rdquo;
+          means that it was hard to read.
+        </p>
+      }
+    >
       <dl className="grid gap-y-2.5 sm:grid-cols-[9rem_1fr]">
         {inReadingOrder(fields).map((field) => (
           <Detail key={field.name} field={field} />

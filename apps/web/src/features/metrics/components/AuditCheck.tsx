@@ -8,7 +8,17 @@ import { useAuditCheck } from "../api/metrics";
 export function AuditCheck() {
   const { data, error, isFetching, refetch } = useAuditCheck();
   return (
-    <Section title="Audit trail" icon={ShieldCheckIcon} colour="text-green">
+    <Section
+      title="Audit trail"
+      icon={ShieldCheckIcon}
+      colour="text-green"
+      hint={
+        <p>
+          Works out the seal of every entry again, for all claims and from the first entry on. An
+          entry that somebody changed, added or took out in between breaks the chain.
+        </p>
+      }
+    >
       <Button
         variant="outline"
         className="self-start"

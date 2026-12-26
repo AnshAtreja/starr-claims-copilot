@@ -5,6 +5,7 @@ import {
   UserRoundPenIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { Hint } from "@/components/Hint";
 import { IconText } from "@/components/IconText";
 import { Card } from "@/components/ui/card";
 import { count } from "@/lib/format";
@@ -24,12 +25,22 @@ export function Facts({ metrics }: { metrics: Metrics }) {
           of {count(decided)} by everybody, {count(mine_today)} of yours today
         </span>
       </Fact>
-      <Fact name="Drafts kept" icon={UserRoundCheckIcon} colour="text-green">
+      <Fact
+        name="Drafts kept"
+        icon={UserRoundCheckIcon}
+        colour="text-green"
+        hint="How often officers decided just as the copilot had drafted. Drafts that raised a query are not counted, because there the copilot gave no answer."
+      >
         <Value kind="share" now={kept(metrics)} before={kept(before)} days={days}>
           {count(accepted)} of {count(accepted + overridden)} drafted answers
         </Value>
       </Fact>
-      <Fact name="Cost of the AI per claim" icon={IndianRupeeIcon} colour="text-green">
+      <Fact
+        name="Cost of the AI per claim"
+        icon={IndianRupeeIcon}
+        colour="text-green"
+        hint="What was paid for the AI models, divided by the claims they drafted. The server is not in it."
+      >
         <Value kind="money" now={cost(metrics)} before={cost(before)} days={days} />
       </Fact>
     </dl>
@@ -50,16 +61,18 @@ interface FactProps {
   name: string;
   icon: LucideIcon;
   colour: string; // the icon's
+  hint?: string;
   children: ReactNode;
 }
 
-function Fact({ name, icon, colour, children }: FactProps) {
+function Fact({ name, icon, colour, hint, children }: FactProps) {
   return (
     <Card size="sm" className="gap-1.5 px-(--card-spacing)">
-      <dt className="text-muted-foreground">
+      <dt className="flex items-center gap-2 text-muted-foreground">
         <IconText icon={icon} colour={colour}>
-          {name}
+          <span>{name}</span>
         </IconText>
+        {hint && <Hint about={name}>{hint}</Hint>}
       </dt>
       <dd className="grid gap-1">{children}</dd>
     </Card>

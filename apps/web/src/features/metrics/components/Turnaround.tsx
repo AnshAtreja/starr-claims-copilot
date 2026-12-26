@@ -12,7 +12,17 @@ const DAY_S = 86_400;
 /** The number the pilot is about: from receiving a claim to deciding it. */
 export function Turnaround({ metrics }: { metrics: Metrics }) {
   return (
-    <Section title="Turnaround" icon={TimerIcon} colour="text-blue">
+    <Section
+      title="Turnaround"
+      icon={TimerIcon}
+      colour="text-blue"
+      hint={
+        <p>
+          The median is the claim in the middle: half of them were decided faster, and half took
+          longer. One claim that lay for a week hardly moves it.
+        </p>
+      }
+    >
       <Median metrics={metrics} />
     </Section>
   );

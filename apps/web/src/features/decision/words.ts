@@ -2,10 +2,27 @@ import { rupees } from "@/lib/format";
 import type { Decision } from "@/lib/words";
 import type { Action } from "./api/decisions";
 
-export const ACTIONS: { action: Action; name: string; look: Decision }[] = [
-  { action: "pay", name: "Pay", look: "approve" },
-  { action: "reject", name: "Reject", look: "reject" },
-  { action: "query", name: "Query", look: "query" },
+interface Choosable {
+  action: Action;
+  name: string;
+  look: Decision;
+  means: string;
+}
+
+export const ACTIONS: Choosable[] = [
+  {
+    action: "pay",
+    name: "Pay",
+    look: "approve",
+    means: "the claim is approved, in full or in part, with the amount you enter.",
+  },
+  { action: "reject", name: "Reject", look: "reject", means: "nothing is paid." },
+  {
+    action: "query",
+    name: "Query",
+    look: "query",
+    means: "something has to be cleared up first, so nothing is paid yet.",
+  },
 ];
 
 /** What a button does, in full: "Pay ₹83,767". */
