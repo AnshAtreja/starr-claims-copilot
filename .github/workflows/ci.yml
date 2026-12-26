@@ -102,6 +102,7 @@ jobs:
         run: |
           sed -e 's/^CORE_USE_MOCK=.*/CORE_USE_MOCK=true/' -e 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=mock/' \
             settings.example.env > settings.env
+          echo HTTPS_PORT=8443 >> settings.env # a program of GitHub's holds 443 on some machines
           sudo ./starr install < /dev/null
           curl --fail --silent --show-error http://localhost/healthz
 
