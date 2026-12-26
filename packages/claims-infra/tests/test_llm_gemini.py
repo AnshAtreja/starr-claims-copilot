@@ -137,6 +137,56 @@ def test_a_network_timeout_can_be_retried() -> None:
     assert caught.value.retryable
 
 
+def streamed(*pieces: dict[str, Any]) -> Callable[[httpx2.Request], httpx2.Response]:
+    lines = "".join(f"data: {json.dumps(piece)}\n\n" for piece in pieces)
+    return lambda _: httpx2.Response(200, text=lines, headers={"content-type": "text/event-stream"})
+
+
+def listen(respond: Callable[[httpx2.Request], httpx2.Response]) -> tuple[Reply, list[str], str]:
+    heard: list[str] = []
+    seen: list[httpx2.Request] = []
+
+    async def listener(so_far: str) -> None:
+        heard.append(so_far)
+
+    provider = gemini(respond, seen)
+    reply = asyncio.run(provider.generate("gemini-helium", REQUEST, PageType, listener))
+    return reply, heard, seen[0].url.path
+
+
+def piece(text: str) -> dict[str, Any]:
+    first = answer(text)
+    del first["candidates"][0]["finishReason"]
+    return first | {"usageMetadata": {"promptTokenCount": 1290}}
+
+
+def test_a_listener_gets_the_reply_in_pieces_and_the_same_reply_at_the_end() -> None:
+    reply, heard, path = listen(streamed(piece('{"doc_type"'), answer(': "bill"}')))
+    assert path.endswith("/models/gemini-helium:streamGenerateContent")
+    assert heard == ['{"doc_type"', '{"doc_type": "bill"}']
+    assert reply == Reply('{"doc_type": "bill"}', Usage(1290, 42, 1000))
+
+
+def test_a_streamed_answer_that_stops_early_says_why() -> None:
+    reply, _, _ = listen(streamed(piece('{"doc'), answer("_ty", "MAX_TOKENS")))
+    assert (reply.stop, reply.json_text, reply.usage.output_tokens) == ("max_tokens", "", 42)
+    blocked = {"promptFeedback": {"blockReason": "PROHIBITED_CONTENT"}, "usageMetadata": USAGE}
+    assert listen(streamed(blocked))[0].stop == "refused"
+
+
+def test_a_stream_that_breaks_off_is_no_answer() -> None:
+    with pytest.raises(ProviderError, match="broke off") as caught:
+        listen(streamed(piece('{"doc_type": "bill"}')))
+    assert caught.value.retryable
+
+
+def test_a_refused_stream_says_whether_a_retry_can_help() -> None:
+    error = {"error": {"code": 429, "message": "Quota.", "status": "RESOURCE_EXHAUSTED"}}
+    with pytest.raises(ProviderError, match="HTTP 429") as caught:
+        listen(lambda _: httpx2.Response(429, json=error))
+    assert caught.value.retryable
+
+
 def test_listing_models_strips_the_models_prefix() -> None:
     listing = {"models": [{"name": "models/gemini-helium"}, {"name": "models/gemini-4-neon"}]}
     provider = gemini(lambda _: httpx2.Response(200, json=listing))

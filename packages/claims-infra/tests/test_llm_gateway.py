@@ -22,7 +22,15 @@ from claims_infra.llm.pricing import Price, PriceTable
 from claims_infra.llm.providers.fake import FakeProvider
 from claims_infra.llm.residency import ResidencyGuard
 from claims_infra.llm.routing import Route, RouteTable
-from claims_infra.llm.types import ImagePart, LlmRequest, LlmTask, Reply, StopReason, Usage
+from claims_infra.llm.types import (
+    ImagePart,
+    LlmRequest,
+    LlmTask,
+    Reply,
+    ReplyListener,
+    StopReason,
+    Usage,
+)
 from claims_infra.settings import LlmCacheMode
 
 
@@ -189,7 +197,11 @@ class StallingProvider(FakeProvider):
     """Never answers in time."""
 
     async def generate(
-        self, model: str, request: LlmRequest, output_type: type[BaseModel]
+        self,
+        model: str,
+        request: LlmRequest,
+        output_type: type[BaseModel],
+        listener: ReplyListener | None = None,
     ) -> Reply:
         await asyncio.sleep(60)
         return await super().generate(model, request, output_type)
@@ -199,7 +211,11 @@ class BrokenProvider(FakeProvider):
     """Fails in a way no adapter should: a bug, not a provider outage."""
 
     async def generate(
-        self, model: str, request: LlmRequest, output_type: type[BaseModel]
+        self,
+        model: str,
+        request: LlmRequest,
+        output_type: type[BaseModel],
+        listener: ReplyListener | None = None,
     ) -> Reply:
         raise RuntimeError("adapter bug")
 
@@ -265,3 +281,22 @@ def test_an_adapter_bug_is_not_hidden_behind_a_fallback() -> None:
     with pytest.raises(RuntimeError, match="adapter bug"):
         asyncio.run(gateway(broken, backup, route=BOTH).run(REQUEST, PageType))
     assert backup.calls == []
+
+
+def test_a_listener_hears_the_reply_grow_and_when_the_next_model_starts_again() -> None:
+    heard: list[str] = []
+
+    async def listen(so_far: str) -> None:
+        heard.append(so_far)
+
+    cut = FakeProvider("primary", "global", [reply("other", stop="max_tokens")])
+    llm = gateway(cut, FakeProvider("backup", "global", [reply()]), route=BOTH)
+    asyncio.run(llm.run(REQUEST, PageType, listen))
+    first, second = heard.index(reply("other").json_text), len(heard) - 1
+    assert heard[0] == ""
+    assert (heard[first + 1], heard[second]) == ("", reply().json_text)
+    assert heard[1:3] == ["{", '{"']
+
+    heard.clear()
+    asyncio.run(llm.run(REQUEST, PageType, listen))
+    assert heard == ["", "", reply().json_text]  # the first is asked again; the second is on record

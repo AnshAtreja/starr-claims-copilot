@@ -1,5 +1,6 @@
 """Provider-neutral types for the LLM gateway. Nothing here knows which vendor answers."""
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
@@ -88,6 +89,11 @@ class Reply:
     usage: Usage
     latency_ms: int = 0  # set by the gateway and cached, so a replayed eval reports live latency
     stop: StopReason = "end"
+
+
+# Hears a reply while it is written: the JSON so far, from its beginning. It is empty when a model
+# begins, also when that is the next one on the route. Nobody has validated it: only the result is.
+type ReplyListener = Callable[[str], Awaitable[None]]
 
 
 @dataclass(frozen=True)

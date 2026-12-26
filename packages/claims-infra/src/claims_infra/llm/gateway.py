@@ -29,7 +29,7 @@ from claims_infra.llm.pricing import PriceTable
 from claims_infra.llm.providers.base import LlmProvider
 from claims_infra.llm.residency import ResidencyGuard
 from claims_infra.llm.routing import RouteTable
-from claims_infra.llm.types import LlmRequest, LlmResult, ModelRef, Reply
+from claims_infra.llm.types import LlmRequest, LlmResult, ModelRef, Reply, ReplyListener
 from claims_infra.settings import LlmCacheMode
 
 type Outcome = Literal["ok", "cache_hit", "invalid_output", "incomplete", "provider_error"]
@@ -92,13 +92,15 @@ class LlmGateway:
             self._prices.price(ref)
             guard.check(provider.name, provider.region)
 
-    async def run[T: BaseModel](self, request: LlmRequest, output_type: type[T]) -> LlmResult[T]:
+    async def run[T: BaseModel](
+        self, request: LlmRequest, output_type: type[T], listener: ReplyListener | None = None
+    ) -> LlmResult[T]:
         """Answer with the first model on the task's route that returns a valid reply."""
         failures: list[str] = []
         retryable = False
         for ref in self._routes.chain(request.task):
             try:
-                return await self._attempt(ref, request, output_type)
+                return await self._attempt(ref, request, output_type, listener)
             except CacheMissError as exc:
                 failures.append(str(exc))
             except ProviderError as exc:
@@ -112,17 +114,26 @@ class LlmGateway:
         raise LlmUnavailableError(summary, retryable=retryable)
 
     async def _attempt[T: BaseModel](
-        self, ref: ModelRef, request: LlmRequest, output_type: type[T]
+        self,
+        ref: ModelRef,
+        request: LlmRequest,
+        output_type: type[T],
+        listener: ReplyListener | None,
     ) -> LlmResult[T]:
         key = cache_key(ref, request, output_type)
         if self._cache_mode is not LlmCacheMode.OFF:
             recorded = await self._cache.get(key)
             if recorded is not None:
                 output = output_type.model_validate_json(recorded.json_text)
+                if listener:
+                    await listener("")
+                    await listener(recorded.json_text)
                 return self._finish(ref, request, output, recorded, cache_hit=True)
         if self._cache_mode is LlmCacheMode.READ_ONLY:
             raise CacheMissError(f"{ref}: no recorded reply")
-        reply = await self._call(ref, request, output_type)
+        if listener:
+            await listener("")
+        reply = await self._call(ref, request, output_type, listener)
         cost = self._prices.cost_usd(ref, reply.usage)  # billed even when the reply is unusable
         if reply.stop != "end":
             detail = f"stopped: {reply.stop}"
@@ -139,13 +150,17 @@ class LlmGateway:
         return self._finish(ref, request, output, reply, cache_hit=False)
 
     async def _call(
-        self, ref: ModelRef, request: LlmRequest, output_type: type[BaseModel]
+        self,
+        ref: ModelRef,
+        request: LlmRequest,
+        output_type: type[BaseModel],
+        listener: ReplyListener | None,
     ) -> Reply:
         started = self._clock()
         provider = self._providers[ref.provider]
         try:
             async with asyncio.timeout(self._timeout_s):
-                reply = await provider.generate(ref.model, request, output_type)
+                reply = await provider.generate(ref.model, request, output_type, listener)
         except TimeoutError:
             detail = f"no answer within {self._timeout_s:g} s"
             self._record(

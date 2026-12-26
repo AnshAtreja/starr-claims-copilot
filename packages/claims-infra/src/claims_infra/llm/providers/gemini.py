@@ -8,7 +8,7 @@ includes cached tokens. SDK and network failures become `ProviderError`; an answ
 blocked comes back with its stop reason, so the gateway can bill it and move on.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import httpx2
@@ -17,7 +17,16 @@ from google.genai import errors, types
 from pydantic import BaseModel
 
 from claims_infra.errors import LlmConfigError, ProviderError
-from claims_infra.llm.types import Effort, ImagePart, LlmRequest, Part, Reply, StopReason, Usage
+from claims_infra.llm.types import (
+    Effort,
+    ImagePart,
+    LlmRequest,
+    Part,
+    Reply,
+    ReplyListener,
+    StopReason,
+    Usage,
+)
 
 # The SDK's own transient codes: timeout, rate limit, server errors, overload.
 _RETRYABLE_STATUS = frozenset({408, 429, 500, 502, 503, 504, 529})
@@ -102,7 +111,11 @@ class GeminiProvider:
         return self._region
 
     async def generate(
-        self, model: str, request: LlmRequest, output_type: type[BaseModel]
+        self,
+        model: str,
+        request: LlmRequest,
+        output_type: type[BaseModel],
+        listener: ReplyListener | None = None,
     ) -> Reply:
         config = types.GenerateContentConfig(
             system_instruction=request.instructions,
@@ -113,6 +126,8 @@ class GeminiProvider:
         )
         contents = types.Content(role="user", parts=[_part(part) for part in request.parts])
         try:
+            if listener:
+                return await self._written(model, contents, config, listener)
             response = await self._client.aio.models.generate_content(
                 model=model, contents=contents, config=config
             )
@@ -122,7 +137,26 @@ class GeminiProvider:
             raise ProviderError("the response was not JSON", retryable=True) from exc
         except httpx2.TransportError as exc:  # timeouts, connection and protocol errors
             raise ProviderError(f"network: {type(exc).__name__}", retryable=True) from exc
-        return _reply(response)
+        return _reply([response])
+
+    async def _written(
+        self,
+        model: str,
+        contents: types.Content,
+        config: types.GenerateContentConfig,
+        listener: ReplyListener,
+    ) -> Reply:
+        """The same call, with the reply in pieces as the model writes it."""
+        pieces: list[types.GenerateContentResponse] = []
+        async for piece in await self._client.aio.models.generate_content_stream(
+            model=model, contents=contents, config=config
+        ):
+            pieces.append(piece)
+            if piece.text:
+                await listener(_text(pieces))
+        if not any(_finish(piece) or piece.prompt_feedback for piece in pieces):
+            raise ProviderError("the answer broke off", retryable=True)
+        return _reply(pieces)
 
     async def list_models(self) -> frozenset[str]:
         try:
@@ -148,14 +182,23 @@ def _describe(exc: errors.APIError) -> str:
     return f"HTTP {exc.code}{status}: {message}"
 
 
-def _reply(response: types.GenerateContentResponse) -> Reply:
-    usage = _usage(response.usage_metadata)
-    if not response.candidates:  # the prompt itself was blocked, or nothing came back
-        feedback = response.prompt_feedback
-        blocked = feedback is not None and feedback.block_reason is not None
+def _reply(pieces: Sequence[types.GenerateContentResponse]) -> Reply:
+    """From the one response of a plain call, or from all the pieces of a streamed one."""
+    counted = [piece.usage_metadata for piece in pieces if piece.usage_metadata]
+    usage = _usage(counted[-1] if counted else None)  # each piece counts all before it as well
+    if not any(piece.candidates for piece in pieces):  # the prompt was blocked, or nothing came
+        blocked = any(p.prompt_feedback and p.prompt_feedback.block_reason for p in pieces)
         return Reply(json_text="", usage=usage, stop="refused" if blocked else "other")
-    stop = _stop(response.candidates[0].finish_reason)
-    return Reply(json_text=(response.text or "") if stop == "end" else "", usage=usage, stop=stop)
+    stop = _stop(next(filter(None, map(_finish, reversed(pieces))), None))
+    return Reply(json_text=_text(pieces) if stop == "end" else "", usage=usage, stop=stop)
+
+
+def _text(pieces: Sequence[types.GenerateContentResponse]) -> str:
+    return "".join(piece.text or "" for piece in pieces)
+
+
+def _finish(piece: types.GenerateContentResponse) -> types.FinishReason | None:
+    return piece.candidates[0].finish_reason if piece.candidates else None
 
 
 def _stop(reason: types.FinishReason | None) -> StopReason:

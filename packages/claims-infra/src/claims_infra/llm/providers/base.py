@@ -10,7 +10,7 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
-from claims_infra.llm.types import LlmRequest, Reply
+from claims_infra.llm.types import LlmRequest, Reply, ReplyListener
 
 
 class LlmProvider(Protocol):
@@ -27,9 +27,13 @@ class LlmProvider(Protocol):
         ...
 
     async def generate(
-        self, model: str, request: LlmRequest, output_type: type[BaseModel]
+        self,
+        model: str,
+        request: LlmRequest,
+        output_type: type[BaseModel],
+        listener: ReplyListener | None = None,
     ) -> Reply:
-        """Call the model with output constrained to the schema."""
+        """Call the model with output constrained to the schema. A listener hears the reply grow."""
         ...
 
     async def list_models(self) -> frozenset[str]:

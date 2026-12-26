@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from pydantic import BaseModel
 
 from claims_infra.errors import ProviderError
-from claims_infra.llm.types import LlmRequest, Reply
+from claims_infra.llm.types import LlmRequest, Reply, ReplyListener
 
 
 class FakeProvider:
@@ -35,7 +35,11 @@ class FakeProvider:
         return self._region
 
     async def generate(
-        self, model: str, request: LlmRequest, output_type: type[BaseModel]
+        self,
+        model: str,
+        request: LlmRequest,
+        output_type: type[BaseModel],
+        listener: ReplyListener | None = None,
     ) -> Reply:
         self.calls.append((model, request))
         if not self._script:
@@ -43,6 +47,9 @@ class FakeProvider:
         step = self._script.popleft()
         if isinstance(step, ProviderError):
             raise step
+        if listener:  # one character after the other: a listener has to cope with any cut
+            for end in range(1, len(step.json_text) + 1):
+                await listener(step.json_text[:end])
         return step
 
     async def list_models(self) -> frozenset[str]:
