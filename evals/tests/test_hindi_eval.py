@@ -28,6 +28,7 @@ from claims_evals.hindi import main, run_cases
 from claims_evals.hindi_cases import (
     BadlyPhotographed,
     Case,
+    InOtherHands,
     Tried,
     compare,
     copied,
@@ -39,7 +40,7 @@ from claims_infra.documents.ocr import TesseractOcr
 from claims_infra.rulesets import load_rulebook
 from claims_worker.context import Deps
 
-CASES, BOOK = load_cases(), load_rulebook(RULESETS)
+CASES, HANDS, BOOK = load_cases(), load_cases(InOtherHands), load_rulebook(RULESETS)
 KINDS = {
     "bill": DocType.BILL, "summary": DocType.DISCHARGE_SUMMARY, "card": DocType.ID_CARD,
 }  # fmt: skip
@@ -48,7 +49,7 @@ DIGIT = "[0-9०-९]"
 ANY, DATE = "(.+)", f"(.*{DIGIT}.*)"
 LABELS = (
     ("patient_name", "(?:(?:रोगी|मरीज़) का )?नाम|मरीज़", ANY),
-    ("age", "उम्र", ANY),
+    ("age", "उम्र|आयु", ANY),
     ("sex", "लिंग", ANY),
     ("policy_number", r"पॉलिसी(?: नं\.)?", ANY),
     ("bill_date", r"दिनांक|ता\.", DATE),
@@ -136,28 +137,40 @@ def deps(case: Case) -> Deps:
     return Deps(TesseractOcr(), first, BOOK, InMemoryBillRegister(), hindi=second)
 
 
-@pytest.fixture(scope="module")
-def tried() -> list[Tried]:
+def try_all(cases: Sequence[Case]) -> list[Tried]:
     """Every claim, with readers that copy its pages without a mistake."""
     if shutil.which("tesseract") is None:
         pytest.skip("tesseract is not installed")
 
     async def run_all() -> list[Tried]:
         guard = SpendGuard(None)
-        one_by_one = [await run_cases([case], deps(case), guard, CallCollector()) for case in CASES]
+        one_by_one = [await run_cases([case], deps(case), guard, CallCollector()) for case in cases]
         return [one for ones in one_by_one for one in ones]
 
     return asyncio.run(run_all())
 
 
-def test_every_page_in_hindi_has_its_picture() -> None:
-    assert len(CASES) == 7
-    pictures = {case.picture(side) for case in CASES for side in case.written}
+@pytest.fixture(scope="module")
+def tried() -> list[Tried]:
+    return try_all(CASES)
+
+
+@pytest.fixture(scope="module")
+def in_other_hands() -> list[Tried]:
+    return try_all(HANDS)
+
+
+@pytest.mark.parametrize(("cases", "how_many"), [(CASES, 7), (HANDS, 6)])
+def test_every_page_in_hindi_has_its_picture(cases: Sequence[Case], how_many: int) -> None:
+    assert len(cases) == how_many
+    pictures = {case.picture(side) for case in cases for side in case.written}
     assert pictures == set(next(iter(pictures)).parent.iterdir())
 
 
-def test_a_right_copy_gives_every_value_in_the_labels(tried: list[Tried]) -> None:
-    for one in tried:
+def test_a_right_copy_gives_every_value_in_the_labels(
+    tried: list[Tried], in_other_hands: list[Tried]
+) -> None:
+    for one in (*tried, *in_other_hands):
         pages = one.pages()
         assert pages.keys() == one.case.written.keys()
         for side, page in pages.items():

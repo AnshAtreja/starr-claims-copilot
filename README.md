@@ -27,6 +27,7 @@ is on record. It runs on one server in Mumbai, and the same Compose file install
 | The client's change request, on 13 made-up claims | 13 of 13 decisions and amounts, against 8 and 5 before it |
 | The officer chat, on 22 questions that it was not improved with | 21 right when first asked, none wrong; 22 since a repair of our check |
 | Papers in Hindi, on 7 made-up claims with 13 drawn pages | 7 of 7 decisions and amounts; as bad phone photos 7 and 6 |
+| 6 more in Hindi, each in a handwriting of its own | 5 of 6 decisions, 6 of 6 amounts. Missed: a discharge date before the admission, which both models read as one that fits |
 
 The copilot was built with these 60 claims at hand, so new ones may well show something that these did not.
 [`evals/`](evals/) has the reports, where the right answers come from, and how to repeat everything. The
@@ -48,7 +49,7 @@ reports on made-up claims can be repeated by anyone, without a key: `make eval-c
 | Live link | Works without us until 31 Jan, eval hook on | **Up** since 23 Dec, on one small server in AWS Mumbai. A push to `main` goes live once all checks have passed; a version that does not start is undone, and the server repairs itself ([how, what it costs, and what we broke on purpose](docs/deployment/aws.md)) |
 | Bonus | On-prem install with Docker Compose | **Done.** The same file and script as the live link ([guide](docs/deployment/on-prem.md)) |
 | Bonus | Officer chat about one claim | **Live** since 25 Dec. A model answers from the claim's pages, the policy and the working. Code looks up every quote and number first and leaves out what it cannot prove ([ADR-0016](docs/adr/0016-the-chat-shows-only-what-code-can-prove.md)). About ₹1.25 a question |
-| Bonus | Handwritten papers in Hindi | **Live** since 25 Dec. Two models copy the page, and code compares the copies and checks their English with our own list of hospital words, so a translation never decides alone what is paid ([ADR-0017](docs/adr/0017-in-hindi-a-second-model-and-our-word-list-replace-ocr.md)). Tried on drawn pages; real handwriting is harder |
+| Bonus | Handwritten papers in Hindi | **Live** since 25 Dec. Two models copy the page, and code compares the copies and checks their English with our own list of hospital words, so a translation never decides alone what is paid ([ADR-0017](docs/adr/0017-in-hindi-a-second-model-and-our-word-list-replace-ocr.md)). Tried on drawn pages in eight hands; a real hand is harder |
 
 ## How it works
 

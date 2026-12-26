@@ -6,7 +6,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
-from typing import Literal
+from typing import ClassVar, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
@@ -26,8 +26,7 @@ from claims_evals.papers import Papers, draw_claim
 from claims_infra.llm.gateway import LlmCall
 from claims_worker.context import ClaimFile, ClaimRun, Page
 
-LABELS = ROOT / "evals" / "labels" / "hindi.yaml"
-PICTURES = LABELS.with_suffix("")
+LABELS = ROOT / "evals" / "labels"
 _WORD = re.compile(f"[0-9a-z{HINDI}]+")
 
 type Side = Literal["bill", "summary"]
@@ -43,6 +42,8 @@ class Expected(BaseModel):
 
 
 class Case(Papers):
+    labels: ClassVar[Path] = LABELS / "hindi.yaml"  # the pictures lie in the folder of its name
+
     tries: str
     plan: str
     network: bool | None = None
@@ -61,7 +62,7 @@ class Case(Papers):
         ]  # fmt: skip
 
     def picture(self, side: str) -> Path:
-        return PICTURES / f"{self.id}-{side}.jpg"
+        return self.labels.with_suffix("") / f"{self.id}-{side}.jpg"
 
     def photo(self, side: str) -> bytes:
         return self.picture(side).read_bytes()
@@ -92,6 +93,12 @@ class BadlyPhotographed(Case):
         return as_bad_photo(super().photo(side), f"{self.id}-{side}")
 
 
+class InOtherHands(Case):
+    """Six more claims, each written in a hand of its own."""
+
+    labels = LABELS / "hindi-hands.yaml"
+
+
 @dataclass(frozen=True)
 class Tried:
     case: Case
@@ -118,7 +125,7 @@ class Value:
 
 
 def load_cases(kind: type[Case] = Case) -> tuple[Case, ...]:
-    labels = yaml.safe_load(LABELS.read_text(encoding="utf-8"))
+    labels = yaml.safe_load(kind.labels.read_text(encoding="utf-8"))
     return tuple(kind.model_validate(claim) for claim in labels["claims"])
 
 

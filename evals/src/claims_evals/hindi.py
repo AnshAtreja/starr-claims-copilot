@@ -1,7 +1,7 @@
 """Try claims whose papers are in Hindi: python -m claims_evals.hindi.
 
 No page of the claims pack is in Hindi, so `make eval` says only that everything else stays as it
-was. The claims in evals/labels/hindi.yaml say how much is read right and whether the claims end as
+was. The claims in evals/labels/hindi*.yaml say how much is read right and whether the claims end as
 they should. Each goes through the worker's own stages twice: without the stage for Hindi, and with
 it. The models' answers come from evals/recorded/ unless --allow-spend is given.
 """
@@ -13,7 +13,7 @@ from collections.abc import Sequence
 
 from claims_evals.budget import SpendGuard
 from claims_evals.configs import MADE_UP_ANSWERS, CallCollector, build_deps
-from claims_evals.hindi_cases import BadlyPhotographed, Case, Tried, load_cases
+from claims_evals.hindi_cases import BadlyPhotographed, Case, InOtherHands, Tried, load_cases
 from claims_evals.options import REPORTS, parse, shown
 from claims_evals.report_hindi import as_it_should_be, write_report
 from claims_infra.errors import LlmError
@@ -59,9 +59,15 @@ async def run_cases(
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--config", default="default", help="default, or hindi=<route>")
-    parser.add_argument(
-        "--bad-photos", action="store_true", help="the same pages, but hard to read (bad_photo.py)"
-    )
+    which = parser.add_mutually_exclusive_group()
+    which.add_argument(
+        "--bad-photos", action="store_const", dest="kind", const=BadlyPhotographed, default=Case,
+        help="the same pages, but hard to read (bad_photo.py)",
+    )  # fmt: skip
+    which.add_argument(
+        "--other-hands", action="store_const", dest="kind", const=InOtherHands,
+        help="six more claims, each in a handwriting of its own",
+    )  # fmt: skip
     parser.add_argument("--claims", help="comma-separated ids, if not all of them")
     return parse(parser, argv)
 
@@ -72,7 +78,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     guard = SpendGuard(args.max_spend_inr / settings.usd_inr_rate if args.allow_spend else None)
     deps = build_deps(args.config, settings, collector, allow_spend=args.allow_spend,
                       answers=MADE_UP_ANSWERS, on=args.date)  # fmt: skip
-    cases = load_cases(BadlyPhotographed if args.bad_photos else Case)
+    cases = load_cases(args.kind)
     if args.claims:
         cases = tuple(case for case in cases if case.id in args.claims.split(","))
     tried = asyncio.run(run_cases(cases, deps, guard, collector))

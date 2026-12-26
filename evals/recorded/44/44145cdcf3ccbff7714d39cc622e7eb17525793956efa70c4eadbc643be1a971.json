@@ -1,0 +1,1 @@
+{"json_text": "{\n  \"member_name\": \"Gopal Das Vaishnav\",\n  \"policy_number\": \"TEST-HI-11\",\n  \"plan\": \"Starr Senior Care\",\n  \"dob\": \"1951-12-12\",\n  \"sum_insured\": \"Rs 500,000\"\n}", "usage": {"input_tokens": 1218, "output_tokens": 78, "cached_input_tokens": 0}, "latency_ms": 1260, "stop": "end"}

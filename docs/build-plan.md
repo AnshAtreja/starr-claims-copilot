@@ -169,8 +169,9 @@ Phase 7 hardens a running system instead of deploying for the first time.
   every test run, read by scripted models that copy the pages without a mistake, and one test goes all the way
   from the test hook to the workbench. Read by Gemini (`make eval-hindi`), all seven end as they should. As
   bad phone photos they get the right decisions too, one with a wrong amount that an officer is asked about: 8 of
-  134 values are wrong, all marked. The pages are drawn, so how well a real hand is read is still open. Both are
-  on the live link since 25 Dec.
+  134 values are wrong, all marked. Six more claims, each in a hand of its own, get 5 right decisions and 6 right
+  amounts. The pages are drawn, so how well a real hand is read is still open. Both are on the live link since
+  25 Dec.
 
 ### Phase 9: Submission
 

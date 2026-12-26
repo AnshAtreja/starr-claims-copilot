@@ -551,7 +551,7 @@ therefore read only what they show: each order has its index, and a test counts 
 - **Evals** ([`evals/`](evals/README.md)) put claims whose right answers are known through the worker's own
   stages. What a model answers is recorded under a hash of the model, the prompt, the schema and the page, so a
   report can be made again without a key, word for word. The answers about made-up claims are in the repo, and
-  CI makes their eleven reports again at every push. Those about the claims pack stay out, because they repeat
+  CI makes their twelve reports again at every push. Those about the claims pack stay out, because they repeat
   what stands in its documents.
 
 ## 15. Deployment

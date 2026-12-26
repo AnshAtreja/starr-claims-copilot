@@ -86,6 +86,16 @@ network. The answers were worked out by hand from the clauses before any model h
   as the 14th, three times on one bill. They differed on the year, so those dates would have been marked without
   the new rules too. The run shows that the marks hold on pages that no rule was made for. It does not prove the
   new rules.
+- **In other hands** (27 Dec, `make eval-hindi ARGS=--other-hands`,
+  [report](../../evals/reports/2026-12-27-hindi-other-hands.md)): six more claims, drawn as a neat clerk, a doctor in
+  a hurry, a felt pen, a hand that trembles, a pencil and a broad nib would write them. Five end as worked out by
+  hand, and all six amounts are right. Of 141 values 138 are right. One line is only spelled in another way
+  ("theater"), and one date is wrong on both pages of HI-10. The patient leaves there on "11/8", three days before
+  the admission. Both models read "17/8" on both pages, which is what fits a stay of three days from the 14th, so the
+  draft says "approve" and no flag is raised. A person can read "11" on the bill. The prompts already say to copy
+  and to correct nothing. The bill was marked, for another number, but the claim showed the date as sure "also on
+  the bill". This is where the last sentence of point 2 comes from: the officer is now asked to compare the date.
+  The draft is still "approve".
 - **The same mistake in both copies** (free, on the recorded copies of the clear pages): one digit misread alike by
   both, and another number of the page misread by one of them. In 3,886 of 7,470 such cases the claim got a fraud
   flag that it did not deserve, such as "discharge before admission", because two equal copies counted as proof.
@@ -106,6 +116,12 @@ network. The answers were worked out by hand from the clauses before any model h
   place of its picture. The answers stay the same.
 - The rules on numbers were made after seeing four of the claims as bad photos, and the three that came later would
   have passed without them. So these rules have not yet been needed on a page that they were not made for.
+- A model may read what makes sense instead of what is written. That hides just the dates that a fraud check looks
+  for, and no comparison of models shows it. What may help is to have each date read again from a cutting that
+  shows nothing else of the page, so that there is nothing to make it fit. OCR would do that for nothing, so we
+  measured it on 320 date lines drawn in four hands: it found 49 of 160 wrong dates and doubted 11 of 160 right
+  ones. Nearly all claims are honest, so it would mostly raise false alarms, and it is not used. A model has not
+  been tried on cuttings.
 - Two models can make the same mistake. If it is the only one on a page, nothing shows it: a wrong value looks sure,
   and it can raise a flag. That is the number to watch in the report. A model of another maker as the second reader
   is one setting (ADR-0008).

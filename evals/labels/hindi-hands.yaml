@@ -1,0 +1,298 @@
+# Made-up claims in Hindi, each in a hand of its own. No person, doctor, hospital or bill here is real.
+# The answers were worked out by hand from the clauses on 27 Dec 2026, before any model saw a page.
+claims:
+  - id: HI-8
+    tries: Everything in Hindi digits, a room above the limit and a co-payment, in a neat hand
+    plan: smart
+    patient: Kamla Devi Soni
+    born: 1963-04-02
+    sum_insured: 500000
+    hospital: Jeevan Jyoti Hospital, Bhilwara
+    admitted: 2026-11-05
+    discharged: 2026-11-09
+    diagnosis: gallstones or gallstone or gall stone or gallbladder stone or gall bladder stone or cholelithiasis or gallbladder stones or gall bladder stones
+    procedure: operation or surgery or removal or removed, gallbladder or gall bladder or cholecystectomy
+    room: {type: Semi-private room, rate: 6250, days: 4}
+    bill:
+      - [room, 25000]
+      - [nurse or nursing, 4000]
+      - [surgeon, 30000]
+      - [anaesthetist or anesthetist or anaesthesia or anesthesia or anaesthesiologist or anesthesiologist, 8000]
+      - [operation theatre or ot, 12000]
+      - [medicines or medicine or drugs, 9640]
+      - [sonography or ultrasound, 1800]
+      - [attendant or attendant's or companion or caretaker, 1200]
+    written:
+      bill:
+        - जीवन ज्योति हॉस्पिटल, भीलवाड़ा
+        - अंतिम बिल
+        - "बिल नं.: ३०५ | दिनांक: ९/११/२०२६"
+        - "मरीज़ का नाम: कमला देवी सोनी | आयु: ६३ | लिंग: महिला"
+        - "पॉलिसी नं.: TEST-HI-8"
+        - "भर्ती: ५/११/२०२६ | छुट्टी: ९/११/२०२६"
+        - "कमरा: सेमी प्राइवेट, ६,२५० प्रतिदिन, ४ दिन"
+        - विवरण | राशि (रु.)
+        - कमरे का भाड़ा | २५,०००
+        - नर्स चार्ज | ४,०००
+        - सर्जन की फीस | ३०,०००
+        - बेहोशी के डॉक्टर | ८,०००
+        - ओ.टी. चार्ज | १२,०००
+        - दवाइयाँ | ९,६४०
+        - सोनोग्राफी | १,८००
+        - साथ वाले का खाना | १,२००
+        - कुल | ९१,६४०
+      summary:
+        - जीवन ज्योति हॉस्पिटल, भीलवाड़ा
+        - डिस्चार्ज कार्ड
+        - "मरीज़ का नाम: कमला देवी सोनी | आयु: ६३ | लिंग: महिला"
+        - "भर्ती: ५/११/२०२६ | छुट्टी: ९/११/२०२६"
+        - "निदान: पित्त की थैली में पथरी"
+        - "इलाज: ऑपरेशन से पित्त की थैली निकाली"
+        - "सलाह: तला हुआ खाना न लें"
+        - "डॉक्टर: डॉ. विनोद लोढ़ा"
+    expect: {decision: partial, payable: 67176}
+    worked_out: >-
+      91,640 billed. The room limit is 5,000 of 6,250 a day, so 20,000 of the room rent is paid (4.1), and
+      nurse, surgeon, anaesthetist and theatre at 5/6.25, which is 3,200, 24,000, 6,400 and 9,600 (4.2). Medicines
+      9,640 and sonography 1,800 are paid in full, the attendant's food is not (5.1). That is 74,640, less 10% (6.1).
+
+  - id: HI-9
+    tries: A doctor's fast hand without the line over the letters, a stamp over it, a child in the ICU
+    plan: family
+    patient: Aarav Meena
+    born: 2022-02-18
+    sum_insured: 500000
+    hospital: Balaji Children Hospital, Dausa
+    admitted: 2026-09-21
+    discharged: 2026-09-23
+    diagnosis: pneumonia
+    procedure: oxygen
+    room: {type: ICU, rate: 9500, days: 2}
+    bill:
+      - [icu, 19000]
+      - [doctor, 4500]
+      - [oxygen, 3200]
+      - [medicines or medicine or drugs, 8740]
+      - [x-ray or xray, 900]
+      - [soap or toiletries, 350]
+    written:
+      bill:
+        - बालाजी चिल्ड्रन हॉस्पिटल, दौसा
+        - "बिल 1174 | दिनांक 23-9-2026"
+        - "नाम: आरव मीणा | उम्र 4 | पुरुष"
+        - पॉलिसी TEST-HI-9
+        - भर्ती 21-9-2026 | छुट्टी 23-9-2026
+        - आई.सी.यू. 9,500 x 2 दिन
+        - आई.सी.यू. का किराया | 19,000
+        - डॉक्टर विज़िट | 4,500
+        - ऑक्सीजन | 3,200
+        - दवा और इंजेक्शन | 8,740
+        - छाती का एक्स-रे | 900
+        - साबुन, तौलिया | 350
+        - कुल | 36,690
+      summary:
+        - बालाजी चिल्ड्रन हॉस्पिटल, दौसा
+        - "नाम: आरव मीणा | उम्र 4 | पुरुष"
+        - भर्ती 21-9-2026 | छुट्टी 23-9-2026
+        - "बीमारी: निमोनिया, तेज़ बुखार"
+        - "इलाज: ऑक्सीजन और दवा दी"
+        - 5 दिन बाद दिखाएँ
+        - डॉ. संजय गुर्जर
+    expect: {decision: approve, payable: 36340}
+    worked_out: 36,690 less 350 for soap and a towel, which are toiletries (5.1). The ICU is within 12,000 a day.
+
+  - id: HI-10
+    tries: A discharge dated before the admission, written with a felt pen
+    plan: smart
+    patient: Rekha Nishad
+    born: 1998-01-30
+    sum_insured: 300000
+    hospital: Ganga Seva Hospital, Ballia
+    admitted: 2026-08-14
+    discharged: 2026-08-17
+    diagnosis: malaria
+    procedure: medicines or medicine or medication or drugs
+    room: {type: General ward, rate: 1200, days: 3}
+    bill:
+      - [ward or room or bed, 3600]
+      - [nurse or nursing, 900]
+      - [doctor, 1800]
+      - [blood, 1350]
+      - [medicines or medicine or drugs, 2640]
+      - [drip or saline or iv, 560]
+    instead: {discharge_date: "2026-08-11"}
+    written:
+      bill:
+        - गंगा सेवा हॉस्पिटल, बलिया
+        - बिल
+        - "बिल नं.: 88 | दिनांक: 17/8/2026"
+        - "रोगी का नाम: रेखा निषाद | उम्र: 28 | लिंग: महिला"
+        - "पॉलिसी नं.: TEST-HI-10"
+        - "भर्ती: 14/8/2026 | छुट्टी: 11/8/2026"
+        - "वार्ड: जनरल वार्ड, 1,200 रोज़, 3 दिन"
+        - विवरण | रुपये
+        - बेड चार्ज | 3,600
+        - नर्सिंग | 900
+        - डॉक्टर विज़िट | 1,800
+        - खून की जाँच | 1,350
+        - दवाई | 2,640
+        - ड्रिप | 560
+        - कुल | 10,850
+      summary:
+        - गंगा सेवा हॉस्पिटल, बलिया
+        - डिस्चार्ज कार्ड
+        - "रोगी का नाम: रेखा निषाद | उम्र: 28 | लिंग: महिला"
+        - "भर्ती की तारीख: 14/8/2026"
+        - "छुट्टी की तारीख: 11/8/2026"
+        - "रोग: मलेरिया"
+        - "इलाज: दवा और ड्रिप"
+        - "डॉक्टर: डॉ. नीलम राय"
+    expect: {decision: query, payable: 10850, flags: [impossible_dates]}
+    worked_out: Nothing is deducted from 10,850, but nobody leaves on 11 August who came on 14 August (7.4).
+
+  - id: HI-11
+    tries: Cataract of both eyes, in a hand that trembles
+    plan: senior
+    patient: Gopal Das Vaishnav
+    born: 1951-12-12
+    sum_insured: 500000
+    hospital: Netra Jyoti Hospital, Pali
+    admitted: 2026-10-12
+    discharged: 2026-10-13
+    diagnosis: cataract, both or bilateral
+    procedure: cataract, operation or surgery
+    bill:
+      - [operation theatre or ot, 22000]
+      - [surgeon, 48000]
+      - [lens or lenses, 26000]
+      - [medicines or medicine or drugs, 2400]
+      - [bandage or dressing, 600]
+    written:
+      bill:
+        - नेत्र ज्योति हॉस्पिटल, पाली
+        - बिल
+        - "बिल नं.: 512 | दिनांक: 13/10/2026"
+        - "मरीज़ का नाम: गोपाल दास वैष्णव | उम्र: 74 | लिंग: पुरुष"
+        - "पॉलिसी नं.: TEST-HI-11"
+        - "भर्ती: 12/10/2026 | छुट्टी: 13/10/2026"
+        - विवरण | राशि (रु.)
+        - ऑपरेशन थिएटर | 22,000
+        - सर्जन की फीस | 48,000
+        - दो लेंस | 26,000
+        - आँख की दवा | 2,400
+        - पट्टी | 600
+        - कुल | 99,000
+      summary:
+        - नेत्र ज्योति हॉस्पिटल, पाली
+        - डिस्चार्ज कार्ड
+        - "मरीज़ का नाम: गोपाल दास वैष्णव | उम्र: 74 | लिंग: पुरुष"
+        - "भर्ती की तारीख: 12/10/2026"
+        - "छुट्टी की तारीख: 13/10/2026"
+        - "निदान: दोनों आँखों में मोतियाबिंद"
+        - "इलाज: दोनों आँखों में मोतियाबिंद का ऑपरेशन"
+        - "डॉक्टर: डॉ. हेमंत ओझा"
+    expect: {decision: partial, payable: 48000}
+    worked_out: 99,000 is cut to 30,000 for each of two eyes (4.3), which is 60,000, less 20% (6.1).
+
+  - id: HI-12
+    tries: Pencil on ruled paper, an amount struck out and written again, a long bill
+    plan: family
+    patient: Firoz Ansari
+    born: 1988-08-08
+    sum_insured: 500000
+    hospital: City Trauma Centre, Bijnor
+    admitted: 2026-12-10
+    discharged: 2026-12-13
+    diagnosis: fracture or fractured or broken, left, leg or tibia
+    procedure: operation or surgery or operated, rod or nail
+    room: {type: Private room, rate: 7500, days: 3}
+    bill:
+      - [room, 22500]
+      - [nurse or nursing, 3000]
+      - [surgeon, 20000]
+      - [anaesthetist or anesthetist or anaesthesia or anesthesia or anaesthesiologist or anesthesiologist, 5000]
+      - [operation theatre or ot, 10000]
+      - [implant or implants or rod, 14500]
+      - [medicines or medicine or drugs, 4260]
+      - [x-ray or xray, 1100]
+      - [attendant or attendant's, 900]
+      - [phone or telephone, 120]
+    written:
+      bill:
+        - सिटी ट्रॉमा सेंटर, बिजनौर
+        - "बिल नं. 2093 | दिनांक 13 दिसंबर 2026"
+        - "मरीज़: फ़िरोज़ अंसारी | उम्र 38 | पुरुष"
+        - पॉलिसी नं. TEST-HI-12
+        - भर्ती 10 दिसंबर 2026 | छुट्टी 13 दिसंबर 2026
+        - प्राइवेट कमरा 7,500 रोज़, 3 दिन
+        - कमरे का किराया | 22,500
+        - नर्सिंग | 3,000
+        - सर्जन फीस | 20,000
+        - बेहोशी के डॉक्टर | 5,000
+        - ऑपरेशन थिएटर | 10,000
+        - इम्प्लांट (रॉड) | 14,500
+        - दवाई | 4,260
+        - एक्स-रे | 1,100
+        - अटेंडेंट का खाना | 900
+        - फोन | 120
+        - कुल | 81,380
+      summary:
+        - सिटी ट्रॉमा सेंटर, बिजनौर
+        - "मरीज़: फ़िरोज़ अंसारी | उम्र 38 | पुरुष"
+        - भर्ती 10 दिसंबर 2026 | छुट्टी 13 दिसंबर 2026
+        - "बीमारी: सड़क दुर्घटना, बाएँ पैर की हड्डी टूटी"
+        - "इलाज: ऑपरेशन करके रॉड डाली"
+        - 6 हफ़्ते पैर पर वज़न न दें
+        - डॉ. अजय त्यागी
+    expect: {decision: partial, payable: 68260}
+    worked_out: >-
+      81,380 billed. The room limit is 6,000 of 7,500 a day, so 18,000 of the room rent is paid (4.1), and nurse,
+      surgeon, anaesthetist and theatre at 6/7.5, which is 2,400, 16,000, 4,000 and 8,000 (4.2). The implant 14,500,
+      medicines 4,260 and the x-ray 1,100 are paid in full, the attendant's food and the phone are not (5.1).
+
+  - id: HI-13
+    tries: The bill of HI-9 once more, copied out by somebody else and sent in on another policy
+    plan: family
+    patient: Aarav Meena
+    born: 2022-02-18
+    sum_insured: 300000
+    hospital: Balaji Children Hospital, Dausa
+    admitted: 2026-09-21
+    discharged: 2026-09-23
+    diagnosis: pneumonia
+    procedure: oxygen
+    room: {type: ICU, rate: 9500, days: 2}
+    bill:
+      - [icu, 19000]
+      - [doctor, 4500]
+      - [oxygen, 3200]
+      - [medicines or medicine or drugs, 8740]
+      - [x-ray or xray, 900]
+      - [soap or toiletries, 350]
+    written:
+      bill:
+        - बालाजी चिल्ड्रन हॉस्पिटल, दौसा
+        - अंतिम बिल
+        - "बिल नं.: 1174 | दिनांक: 23/9/2026"
+        - "मरीज़ का नाम: आरव मीणा | उम्र: 4 | लिंग: पुरुष"
+        - "पॉलिसी नं.: TEST-HI-13"
+        - "भर्ती: 21/9/2026 | छुट्टी: 23/9/2026"
+        - "वार्ड: आई.सी.यू., 9,500 रोज़, 2 दिन"
+        - विवरण | रुपये
+        - आई.सी.यू. चार्ज | 19,000
+        - डॉक्टर की विज़िट | 4,500
+        - ऑक्सीजन | 3,200
+        - दवाइयाँ, इंजेक्शन | 8,740
+        - एक्स-रे | 900
+        - साबुन, तौलिया | 350
+        - कुल | 36,690
+      summary:
+        - बालाजी चिल्ड्रन हॉस्पिटल, दौसा
+        - डिस्चार्ज समरी
+        - "मरीज़ का नाम: आरव मीणा | उम्र: 4 | लिंग: पुरुष"
+        - "भर्ती: 21/9/2026 | छुट्टी: 23/9/2026"
+        - "निदान: निमोनिया"
+        - "इलाज: ऑक्सीजन और दवा"
+        - "डॉक्टर: डॉ. संजय गुर्जर"
+    expect: {decision: query, payable: 36340, flags: [duplicate_bill]}
+    worked_out: The bill is that of HI-9, with its number, stay and total (7.4). The amount is worked out as there.

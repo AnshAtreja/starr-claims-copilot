@@ -13,6 +13,7 @@ from claims_core.signals import flags
 from claims_evals.hindi_cases import (
     BadlyPhotographed,
     Case,
+    InOtherHands,
     Tried,
     Value,
     compare,
@@ -32,6 +33,13 @@ HARD = (
     "light (`bad_photo.py`). A person can still read it, with effort. So this shows what happens "
     "when the models misread: whether the officer is asked."
 )
+HANDS = (
+    "Here each claim has a hand of its own: a neat clerk, a doctor in a hurry, a felt pen, a hand "
+    "that trembles, a pencil, a broad nib. A script drew them, so **a real hand is still harder**."
+)
+OPTIONS = {BadlyPhotographed: "--bad-photos", InOtherHands: "--other-hands"}
+TITLES = {"--bad-photos": ", badly photographed", "--other-hands": ", in other hands"}
+ABOUT = {"--bad-photos": HARD, "--other-hands": HANDS}
 NOT_FOUND = "Not found"
 KINDS = ("Right", "Right, marked", NOT_FOUND, "Wrong, marked", "Wrong, unmarked")
 
@@ -49,7 +57,7 @@ def write_report(
     tried: Sequence[Tried], out: Path, today: date, config: str, usd_inr: Decimal
 ) -> Path:
     out.mkdir(parents=True, exist_ok=True)
-    name = "-bad-photos" if _hard_to_read(tried) else ""
+    name = _option(tried)[1:]  # "-bad-photos"
     name += "" if config == "default" else f"-{config.rpartition(':')[2]}"
     lines = [
         *_header(tried, today, config), *_scores(tried), *_pages(_read(tried)),
@@ -73,18 +81,19 @@ def _right(case: Case, run: ClaimRun | None) -> tuple[bool, bool, bool]:
     return got.decision == want.decision, got.payable == want.payable, rest
 
 
-def _hard_to_read(tried: Sequence[Tried]) -> bool:
-    return any(isinstance(one.case, BadlyPhotographed) for one in tried)
+def _option(tried: Sequence[Tried]) -> str:
+    """Which claims these are, as hindi.py is told; "" for the first seven."""
+    return OPTIONS.get(type(tried[0].case), "")
 
 
 def _left_out(tried: Sequence[Tried]) -> list[str]:
     ids = {one.case.id for one in tried}
-    return [case.id for case in load_cases() if case.id not in ids]
+    return [case.id for case in load_cases(type(tried[0].case)) if case.id not in ids]
 
 
 def _command(tried: Sequence[Tried], config: str) -> str:
     """What to type for the same report."""
-    options = ["--bad-photos"] * _hard_to_read(tried)
+    options = [option] if (option := _option(tried)) else []
     options += [f"--config {config}"] * (config != "default")
     if _left_out(tried):
         options.append(f"--claims {','.join(one.case.id for one in tried)}")
@@ -92,15 +101,16 @@ def _command(tried: Sequence[Tried], config: str) -> str:
 
 
 def _header(tried: Sequence[Tried], today: date, config: str) -> list[str]:
-    hard, left_out = _hard_to_read(tried), _left_out(tried)
+    option, left_out = _option(tried), _left_out(tried)
+    labels = tried[0].case.labels.name
     models = {call.model for one in tried for call in one.calls if call.task == LlmTask.READ_HINDI}
     return [
-        f"# Papers in Hindi on made-up claims{', badly photographed' * hard}, {today.isoformat()}",
+        f"# Papers in Hindi on made-up claims{TITLES.get(option, '')}, {today.isoformat()}",
         "",
         "No page of the claims pack is in Hindi, so papers in Hindi are tried on made-up claims "
-        "(`evals/labels/hindi.yaml`), whose answers were worked out by hand first. Each goes "
+        f"(`evals/labels/{labels}`), whose answers were worked out by hand first. Each goes "
         "through the worker's own stages twice: *before* is without the stage for Hindi, *after* "
-        "is with it. The pages were drawn to look like handwriting. " + (HARD if hard else EASY),
+        "is with it. The pages were drawn to look like handwriting. " + ABOUT.get(option, EASY),
         "",
         f"Read a second time by {', '.join(sorted(models)) or 'no model'}. Reproduce with "
         f"`{_command(tried, config)}`.",

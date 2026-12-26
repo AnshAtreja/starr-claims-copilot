@@ -30,6 +30,7 @@ MADE_UP = {  # a report's name without its date, and the eval that makes it
     "chat-parts-gemini-3.5-flash-lite": ("chat", "--questions", "chat-parts", "--config", LITE),
     "hindi": ("hindi",),
     "hindi-bad-photos": ("hindi", "--bad-photos"),
+    "hindi-other-hands": ("hindi", "--other-hands"),
 }
 AT_ONCE = 3
 
