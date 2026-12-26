@@ -183,6 +183,8 @@ Phase 7 hardens a running system instead of deploying for the first time.
   now, with a redirect, a broken download and two files of the same name. And the documents described the system of
   some days ago. The history was searched for secrets and has none. On 26 Dec the system was tried at the client's
   full volume, with a year of claims and 400 officers at once. Seven things did not hold and are fixed (ADR-0018).
+  Then every part was made to fail, to see what an officer reads: each message now says what happened and what to do
+  about it (ADR-0019). A claim that came in by mistake can be deleted and restored, and stays on record (ADR-0020).
 
 ## Cut list (if we fall behind, cut from the top)
 

@@ -87,7 +87,13 @@ stateDiagram-v2
   processing --> ready: draft decision, lines, flags computed
   processing --> failed: retries exhausted (dead letter)
   failed --> received: an officer has it read again
+  ready --> received: read again, after the AI service was away
   ready --> in_review: officer opens the claim
+  ready --> deleted: an officer deletes it, and says why
+  in_review --> deleted
+  failed --> deleted
+  deleted --> ready: restored
+  deleted --> failed: restored, had it failed
   in_review --> decided: draft accepted, or decided otherwise with a reason
   in_review --> received: an officer says whether the hospital is in the network
   decided --> synced: the core confirmed the decision
@@ -98,7 +104,8 @@ stateDiagram-v2
 ```
 
 Eval hook status mapping: `received` → `queued`; `processing` → `processing`; `ready`,
-`in_review`, `decided`, `synced`, `sync_retrying` → `ready`; `failed` → `failed`.
+`in_review`, `decided`, `synced`, `sync_retrying` → `ready`; `failed` → `failed`. A deleted claim keeps the
+status it had, so whoever sent it still gets its result.
 
 ## 5. Processing pipeline
 
@@ -375,9 +382,11 @@ A React app (`apps/web`) over the API's `/api/session`, `/api/claims`,
 cookie never leaves the site.
 
 - **Queue:** claims to decide, the longest wait first, with the draft, its amount and its flags;
-  claims being read, with progress; decided claims. The arrow keys go from claim to claim. After a
-  decision, the longest-waiting claim that nobody has opened is offered next, so officers who work
-  side by side are not sent to the same one. A claim that a colleague has open says so.
+  claims being read, with progress; decided claims. The arrow keys go from claim to claim. A claim that a
+  colleague has open says so. The officer chooses how many claims a page has. The way back from a claim leads to the list as it was left.
+- **Next claim:** after a decision the server hands out the claim that has waited longest, of those that
+  nobody has opened and that the officer's filter of the queue lets through. It chooses the claim and opens
+  it in one transaction (`db/next_claim.py`), so officers who ask at the same moment get one each.
 - **Claim:** the pages on the left, the working on the right. Each value leads to its place on the
   page it was read from, and a place on the page leads back to its value. The draft says what was
   taken off the bill, by which clause (`claims_core.deductions`; the parts add up to the
@@ -389,9 +398,9 @@ cookie never leaves the site.
 - **Decision:** accept the draft with one press, or pay another amount, reject or query. The rules
   for this are in `claims_core.review`, and only there: the page sends what the officer chose and
   shows each refusal beside its control (ADR-0011). A decision names the draft it was made on, and is
-  refused if the claim has been worked out again since.
+  refused if the claim has been worked out again since. It stands at the foot of the claim, always in view.
 - **Questions (ADR-0016):** an officer can ask about the claim: which medicines were prescribed, why
-  the nursing was cut. A model sees the pages, the policy's clauses and the working, and answers in statements,
+  the nursing was cut. The chat opens above the decision, beside the papers. A model sees the pages, the policy's clauses and the working, and answers in statements,
   each with the words it rests on. Code looks up every quote and every number before anything is shown
   (`claims_core.chat`). What it cannot prove is left out, and the officer is told how much and where to look.
   A quote leads to its place on the page, and the clauses that the quoted working names can be opened under
@@ -400,8 +409,16 @@ cookie never leaves the site.
 - **Papers in Hindi (ADR-0017):** a value read from Hindi stands in English with the words on the page
   under it, on the claim and on every line of the bill. "This page in English" opens a translation of the whole
   page, and each of its lines leads to its place on the paper.
+- **Deleting (ADR-0020):** a claim without a decision can be taken out of the lists, with a reason. Its papers,
+  its draft and its history stay, and it can be restored. A decided claim cannot be deleted, because the core has it.
+- **Before what is hard to take back** the app asks, and says what follows: a decision other than the draft, a
+  changed decision, deleting, reading again, leaving chosen files behind. Accepting the draft stays one press.
 - **History:** the claim's audit trail in words, each entry checked against its hash. A supervisor
   can check the whole chain.
+- **When something fails (ADR-0019):** the page says what happened and what the officer can do: which file is
+  damaged and needs a new copy, which pages were read without the AI service, that the server is away and the
+  page may be out of date, that the core system did not take a decision. The program's own error stays on the
+  server, for operators.
 - **Metrics:** section 14.
 
 It is black and white, in a light or a dark look, and its icons have the colour: green pays, red does
@@ -413,6 +430,10 @@ until the officer presses the button that changes it. The controls are our own c
 The same pages serve a phone and a wide screen. Where the columns of the queue do not fit, each claim
 stands on a few lines instead; where the papers and the working do not fit side by side, they stand one
 above the other.
+
+While something loads, its outline stands in its place (`components/Loading.tsx`). What opens and closes does so in
+200 ms, through one shared component (`components/ui/collapsible.tsx`), or at once for somebody who has asked their
+computer for less motion.
 
 The app decides nothing: amounts, reasons, flags and "compare with the page" marks are shown as the API sent
 them. Its types are generated from the API's OpenAPI schema (`make web-types`), a test fails when
@@ -447,7 +468,7 @@ erDiagram
 
 | Table | Purpose (key columns) |
 |---|---|
-| `claims` | One row per claim: external id, policy no, source (upload, eval hook, seed), claim type, network flag and who said it, status, progress; the draft an officer works from (decision, payable, reasons, the adjudication behind it); who opened it for review, and when |
+| `claims` | One row per claim: external id, policy no, source (upload, eval hook, seed), claim type, network flag and who said it, status (for a deleted claim also the one it had), progress; the draft an officer works from (decision, payable, reasons, the adjudication behind it); who opened it for review, and when; if it could not be read, the error for operators, and which file is to blame |
 | `claim_files` | Originals: name, source URL, SHA-256, MIME, size, storage key |
 | `pages` | Rendered pages: image key, size, SHA-256, OCR words with boxes (JSONB) and engine, doc type, classifier, reader, duplicate-of; for a page in Hindi, its lines with their English and boxes |
 | `extracted_fields` | Field values per page: as printed and normalised, who read it (OCR, a model, both, two models), confidence, box, what the other reader saw |
@@ -514,12 +535,14 @@ therefore read only what they show: each order has its index, and a test counts 
 
 - JSON logs bound to claim, job and stage ids; no PII.
 - `stage_runs` give the time of each step; `llm_calls` give the cost and time of each call, and how it ended.
-- Workbench metrics (`GET /api/metrics`), for the targets of the rollout plan: turnaround from
-  receipt to the first decision (median, and what nine in ten claims stay under); claims waiting,
-  the oldest, and how many are past the 4-day target; drafts kept, queries settled and drafts
-  overridden, with the reasons counted; share of queries and of flagged claims; an officer's time
-  and the copilot's time on a claim; model cost per claim, with the questions asked about it. All come from
-  tables that exist for other reasons; nothing is counted separately.
+- Workbench metrics (`GET /api/metrics`), for the targets of the rollout plan. What needs somebody now: claims
+  waiting, the oldest, those past the 4-day target or within a day of it, claims that could not be read, and decisions that the core
+  never took. Over 7 days, 30 days or 13 weeks: turnaround from receipt to the first decision (the median, and how
+  many claims were in time), what the officer who asks has decided, drafts kept, queries settled and
+  drafts overridden, with the reasons counted, and the model cost per claim, with the questions asked about it; most
+  of them beside the same number for the period before. Then what was decided, in rupees, what became of the claims
+  with a flag, and the claims received and decided on each day. All come from tables that exist for other reasons;
+  nothing is counted separately.
 - **Evals** ([`evals/`](evals/README.md)) put claims whose right answers are known through the worker's own
   stages. What a model answers is recorded under a hash of the model, the prompt, the schema and the page, so a
   report can be made again without a key, word for word. The answers about made-up claims are in the repo, and

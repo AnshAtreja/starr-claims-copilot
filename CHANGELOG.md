@@ -2,6 +2,56 @@
 
 Notable changes, newest first. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## 26 Dec 2026: what went wrong, and what to do about it
+
+Nothing changes in the test hook. The workbench's own API changes: a claim and the metrics have new fields, claims can
+be deleted and restored, and the program's error texts no longer go to the browser (ADR-0019, ADR-0020).
+
+### Added
+- "Queue" at the top of a claim leads back to the list as the officer left it: the same filter, at the same place.
+- The chat opens at the foot of the claim, beside the decision, which is always in view. The papers stay in sight.
+  Before, it was below the bill, far down the page.
+- While the server does not answer, a line at the top says so, and that what is on the screen may be out of date. The
+  page fills itself in when the server is back.
+- A claim that was read while the AI service did not answer names the pages that this concerns. An officer can have it
+  read again and gets a new draft. What was read already is not paid for twice.
+- A claim with a file that cannot be used can be sent again with its id and policy number filled in.
+- Metrics: what needs somebody now, with the way there; each number beside the period before; what was decided, in
+  rupees; what became of the claims with a flag; and a chart of the claims received and decided.
+- An officer chooses how many claims the queue shows at a time: 10, 25, 50 or 100. It starts at 10,
+  and the browser remembers the choice. In the API, `GET /api/claims` takes `page_size`.
+- An officer can delete a claim that has no decision yet, for example one that was uploaded twice, and says why. It
+  leaves the queue and the metrics. Nothing is erased: "Deleted" in the queue lists such claims, and each can be
+  restored (ADR-0020).
+- The app asks before a decision other than the draft, before a decision is changed, before a claim is deleted or read
+  again, and before chosen files are lost. Accepting the draft stays one press.
+- Buttons that are only an icon say what they do when the pointer or the keyboard is on them.
+- Migrations `0013_bad_file.sql`, `0014_metrics.sql` and `0015_deleted_claims.sql`: two columns, a status and three
+  indexes.
+
+### Changed
+- The server chooses the next claim and opens it in the same step: of those that nobody has opened and that the
+  officer's filter lets through, the one that has waited longest. Before, the browser chose among the first 50 and
+  ignored the filter, and two officers who pressed at the same moment got the same claim.
+- A file that cannot be used is named with what is wrong with it: damaged, locked with a password, too long, too large,
+  of another type, or not to be had from its link. Before, the page showed the program's own error and offered to read
+  the same file again, also where that could not help.
+- When no model answers a question, the chat says that the AI service did not answer and that the question is kept. After
+  20 seconds it says that the answer takes longer than usual.
+- When the core system has not taken a decision after a day of tries, the claim says that we have stopped trying, and
+  whom to tell. Before, it went on saying that we keep trying.
+- What opens on a page unfolds and folds away smoothly: the clauses, the lines of the bill, the questions, the decision
+  form and the chat. Whoever has asked their computer for less motion sees it at once.
+- While a page loads it shows its own outline in grey, in place of a line that says "Loading".
+- A refused upload says beside the field what is wrong, and with which file.
+- The metrics show how many claims the officer has decided, in the period and today, and how many will be late within a
+  day. The officer's time and the copilot's time on a claim are gone: nobody could act on them. The first can still be
+  worked out from the audit trail, the second is in the evals for each step.
+- The name and "Sign out" are behind the icon of a person, and the button for light and dark is an icon.
+- The typefaces are Figtree, and Source Serif 4 for the words of the policy.
+- The metrics cover whole days in India, so that their totals are the sums of the days: 7 days, 30 days or 13 weeks. They
+  say how many claims were decided within the days allowed, instead of what nine in ten claims stay under.
+
 ## 26 Dec 2026: the client's full volume
 
 Tried with a year of claims at 40,000 a month, 400 officers at once, long scans, killed workers and a full disk
