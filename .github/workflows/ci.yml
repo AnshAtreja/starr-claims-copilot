@@ -13,6 +13,11 @@ permissions:
 concurrency: # one run after the other on a branch, so an older version never goes live after a newer one
   group: ${{ github.workflow }}-${{ github.ref }}
 
+env:
+  # As in our image: one core for each page. Otherwise Tesseract takes all of them for every page that
+  # is read at the same time, and the pages wait for each other.
+  OMP_THREAD_LIMIT: 1
+
 jobs:
   python:
     runs-on: ubuntu-latest

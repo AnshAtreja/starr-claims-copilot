@@ -1,3 +1,6 @@
+# One core for each page that Tesseract reads, as in our image.
+export OMP_THREAD_LIMIT ?= 1
+
 .DEFAULT_GOAL := help
 .PHONY: help install lint fmt typecheck test check data seed claims up down logs api worker web web-check \
 	web-types user core-mock core-sync reconcile core-check submit images deploy live-secrets eval eval-live \
