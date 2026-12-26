@@ -81,6 +81,10 @@ class AuditEvent:
     intact: bool  # what is stored still gives this hash
 
 
+# Written until ADR-0023. They cannot be deleted from the chain, and the chat has them all.
+_CHAT_EVENTS = ["question_asked", "question_answered", "question_unanswered"]
+
+
 async def claim_events(
     conn: AsyncConnection[dict[str, Any]],
     claim_id: UUID,
@@ -88,12 +92,13 @@ async def claim_events(
     before: int | None = None,
     limit: int | None = None,
 ) -> list[AuditEvent]:
-    """What happened to a claim, the latest first: all of it, or so many before an event's id."""
+    """What happened to a claim, the latest first: all of it, or so many before an event's id.
+    What was asked in the chat stands there and not here."""
     cursor = await conn.execute(
         "select e.*, u.name from audit_events e left join users u on e.actor = 'user:' || u.id"
         " where e.claim_id = %(claim)s and (%(before)s::bigint is null or e.id < %(before)s)"
-        " order by e.id desc limit %(limit)s",
-        {"claim": claim_id, "before": before, "limit": limit},
+        " and e.event_type <> all(%(chat)s) order by e.id desc limit %(limit)s",
+        {"claim": claim_id, "before": before, "chat": _CHAT_EVENTS, "limit": limit},
     )
     return [
         AuditEvent(row["id"], row["at"], row["name"] or row["actor"], row["event_type"],

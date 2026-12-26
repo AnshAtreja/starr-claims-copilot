@@ -33,8 +33,9 @@ Who looked at a claim must still be known: a claim is somebody's medical papers.
 
 ## Consequences
 - Opening a claim writes to the trail only the first time, when its review starts.
-- What is in the trail already stays there. An entry of a kind that is not written any more is shown under its
-  own name.
+- What is in the trail already stays there. A claim's history leaves out the old entries about the chat, because
+  the chat has them all; the check of the whole chain still covers them. Any other entry of a kind that is not
+  written any more is shown under its own name.
 - Nothing empties `access_log` yet. How long it is kept is the insurer's to say, and then it is one `DELETE`.
 - Who has looked at a claim is a question for operators (`docs/deployment/on-prem.md`). There is no page for it.
 - Somebody with full rights to the database can change `access_log` without a trace. That is the price of being

@@ -130,6 +130,23 @@ def test_a_long_history_comes_in_parts_the_latest_first(workbench: Any) -> None:
     assert earlier["has_earlier"] is False
 
 
+def test_an_old_entry_about_the_chat_is_not_in_the_history(workbench: Any) -> None:
+    claim_id = workbench.claim()
+
+    async def add_entries(conn: Any) -> None:
+        for kind in ("question_asked", "question_answered", "question_unanswered"):
+            await append_event(
+                conn, actor="system:test", event_type=kind, payload={}, claim_id=claim_id
+            )
+
+    workbench.run(add_entries)
+    workbench.sign_in()
+    history = workbench.client.get(f"/api/claims/{claim_id}/audit").json()
+    assert [entry["event_type"] for entry in history["entries"]] == [
+        "draft_decision", "claim_received",
+    ]  # fmt: skip
+
+
 def test_spaces_around_an_id_are_dropped_and_spaces_alone_are_no_id(workbench: Any) -> None:
     workbench.sign_in()
     scan = ("bill.pdf", SCAN)
