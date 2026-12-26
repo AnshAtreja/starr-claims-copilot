@@ -1,0 +1,29 @@
+# Asks the live link every half hour if it is well. When it is not, this run fails, and GitHub writes an
+# e-mail to whoever last changed the schedule below.
+name: watch
+
+on:
+  schedule:
+    - cron: "7,37 * * * *" # not on the hour, when GitHub starts many runs late
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      LIVE: https://starr-claims.13-206-153-33.sslip.io
+      ASK: curl --silent --show-error --max-time 20 --retry 5 --retry-delay 30 --retry-all-errors
+    steps:
+      - name: The page opens and the API answers
+        run: |
+          $ASK --fail --output /dev/null "$LIVE/"
+          $ASK --fail "$LIVE/healthz"
+      - name: The database answers (404, because no claim has this id)
+        run: |
+          status=$($ASK --output /dev/null --write-out '%{http_code}' \
+            "$LIVE/api/eval/claims/00000000-0000-0000-0000-000000000000")
+          echo "$status"
+          test "$status" = 404

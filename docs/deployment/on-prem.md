@@ -82,8 +82,9 @@ what has to be settled first for real claims.
   tool. The documents are files in `DATA_DIR/documents`.
 - **A restore** loads the saved database beside the present one and swaps them at the end. If loading
   fails, nothing has changed. The replaced database stays as `starr_replaced` until the next restore.
-- **Is it well?** `GET /healthz` answers 200 while the API can reach the database. Point your monitoring
-  at it. Docker starts a part that stops again. A part that runs but no longer answers shows as
+- **Is it well?** `GET /healthz` answers 200 while the API runs, and `GET /api/eval/claims/` with a UUID that no claim has
+  answers 404 while it can also reach the database (with the test hook switched on). Point your monitoring
+  at them. Docker starts a part that stops again. A part that runs but no longer answers shows as
   `unhealthy` in `./starr status`; to have such a part restarted too, run this every minute (cron):
   `docker ps -q --filter health=unhealthy | xargs -r docker restart -t 10`.
 - **Watch the free disk space** with your monitoring. With less than 2 GB free the copilot takes no new claims, so
